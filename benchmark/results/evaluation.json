@@ -1,0 +1,64 @@
+{
+  "labels": {
+    "BenchmarkTest00003": true,
+    "BenchmarkTest00029": true,
+    "BenchmarkTest00046": true,
+    "BenchmarkTest00070": true,
+    "BenchmarkTest00071": true,
+    "BenchmarkTest00073": true,
+    "BenchmarkTest00074": true,
+    "BenchmarkTest00141": true,
+    "BenchmarkTest00143": true,
+    "BenchmarkTest00223": true,
+    "BenchmarkTest00226": true,
+    "BenchmarkTest00227": true,
+    "BenchmarkTest00009": false,
+    "BenchmarkTest00022": false,
+    "BenchmarkTest00069": false,
+    "BenchmarkTest00072": false,
+    "BenchmarkTest00075": false,
+    "BenchmarkTest00076": false,
+    "BenchmarkTest00142": false,
+    "BenchmarkTest00224": false,
+    "BenchmarkTest00225": false,
+    "BenchmarkTest00228": false,
+    "BenchmarkTest00229": false,
+    "BenchmarkTest00270": false
+  },
+  "metrics": {
+    "pmd": {
+      "tp": 6,
+      "fp": 0,
+      "fn": 6,
+      "tn": 12,
+      "precision": 1.0,
+      "recall": 0.5
+    },
+    "semgrep": {
+      "tp": 6,
+      "fp": 0,
+      "fn": 6,
+      "tn": 12,
+      "precision": 1.0,
+      "recall": 0.5
+    },
+    "union": {
+      "tp": 6,
+      "fp": 0,
+      "fn": 6,
+      "tn": 12,
+      "precision": 1.0,
+      "recall": 0.5
+    },
+    "grouped": {
+      "tp": 6,
+      "fp": 0,
+      "fn": 6,
+      "tn": 12,
+      "precision": 1.0,
+      "recall": 0.5
+    }
+  },
+  "alerts": 16,
+  "groups": 8
+}

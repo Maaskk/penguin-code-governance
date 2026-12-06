@@ -48,33 +48,17 @@ def compare(folder, tools):
     return status, findings
 
 
+if __package__:
+    from .agents import audit, markdown, sarif
+else:
+    from agents import audit, markdown, sarif
+
+
 def write_report(report, output):
     output.mkdir(parents=True, exist_ok=True)
-    # Preserve raw evidence. Combine only matching rule families at the same location.
-    families = {"B101": "assert-check", "review-python-assert": "assert-check",
-                "B324": "hash-policy", "review-md5": "hash-policy"}
-    groups = collections.defaultdict(list)
-    for row in report["findings"]:
-        family = families.get(row["rule"].split(".")[-1], row["tool"] + "/" + row["rule"])
-        groups[(row["file"], row["line"], family)].append(row)
-    report["reviews"] = []
-    for (file, line, family), evidence in groups.items():
-        levels = {r["severity"] for r in evidence}
-        review = dict(file=file, line=line, family=family, evidence=evidence,
-                      priority=next((k for k in ("error", "warning", "note") if k in levels), "unknown"),
-                      needs_review=len(levels) > 1, asvs_topic="ASVS 5.0 V11 Cryptography" if family == "hash-policy" else None)
-        report["reviews"].append(review)
-    lines = ["# " + report["title"], "", "Revision: " + report["commit"], "",
-             ", ".join(f"{k}: {v}" for k,v in report["tools"].items())]
-    for review in report["reviews"]:
-        lines.extend(["", f"## {review['file']}:{review['line']}", "Priority: " + review["priority"]])
-        for row in review["evidence"]:
-            lines.append(f"* {row['tool']} ({row['rule']}): {row['severity']}, {row['state']}")
-        if review["needs_review"]:
-            lines.append("Reviewer decision requested because scanner levels differ.")
-        if review["asvs_topic"]:
-            lines.append("Manual verification topic: " + review["asvs_topic"])
-    (output / "review.md").write_text("\n".join(lines) + "\n")
+    audit(report)
+    (output / "review.md").write_text(markdown(report))
+    (output / "review.sarif").write_text(json.dumps(sarif(report)))
     payload = json.dumps(report, ensure_ascii=True)
     (output / "report.json").write_text(payload)
     template = Path(__file__).with_name("review.html").read_text()

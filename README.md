@@ -20,6 +20,16 @@ The interface groups reports by exact file and line for inspection. New findings
 
 Ossama Ashad owns scanner integration and CI. Hamza Elhaddaji owns the findings list and detail panel. Work from feature branches and open a pull request for teammate review.
 
-## VPS report viewer
+## Demonstrating the audit
 
-The FastAPI container serves the published HTML at / and its source data at /api/report. Copy a verified run artifact into deploy/reports and run docker compose -f deploy/compose.yml up -d --build. The port binds to loopback for access through an authenticated SSH tunnel. Publish both files from the same run.
+PR scans run Semgrep and Bandit. The Java benchmark runs Semgrep and PMD against a pinned OWASP BenchmarkJava commit. From the repository root, run `bash benchmark/run.sh /tmp/penguin-benchmark-results` with Docker, Git and Python 3.10+. Benchmark programs are read as source. The evaluation selects the first twelve positive and twelve negative CWE-328 cases. Each scanner found six positives and flagged zero negatives on this sample. Six positives were missed. Grouping reduced sixteen alerts to eight review locations. Scores are per test file. The measured rules cover a narrow set of digest patterns.
+
+The four stages record scanner coverage, group compatible evidence by location and rule family, arbitrate severity and associate reviewed hash use with ASVS v5.0.0-11.4.1. A reviewer checks the actual cryptographic purpose. Open a finding and select **Ask the local review agent** to run the four-role model workflow. Each role selects from bounded read tools. The API stores the tool trace, advice and reviewer decisions in SQLite. The model runs only when requested. Markdown exports include human decisions. SARIF retains the original scanner evidence.
+
+## Running the team service
+
+From the repository root run `docker compose -f deploy/compose.yml --profile model up -d --build`, then `docker compose -f deploy/compose.yml exec model ollama pull qwen2.5:0.5b`. The report service binds to localhost:18793. Access the VPS through an authenticated SSH tunnel. Use the same tunnel for the API docs at /docs. POST review decisions only within the authorized team. The deployment uses a single team identity boundary.
+
+Import a report by piping a JSON object containing a report and numeric sequence into `docker compose -f deploy/compose.yml exec -T reports python store.py`. List saved scans at /api/runs. Open /?run=ID for a previous scan. Export its reviewed Markdown at /report.md?run=ID or scanner evidence at /report.sarif?run=ID. The publish workflow imports GitHub run artifacts using a separate command-restricted SSH key and pinned host key. The service reconstructs its pages from validated JSON.
+
+[OWASP Java Benchmark](https://github.com/OWASP-Benchmark/BenchmarkJava) · [ASVS cryptography requirements](https://github.com/OWASP/ASVS/blob/master/5.0/en/0x20-V11-Cryptography.md)

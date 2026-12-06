@@ -1,0 +1,51 @@
+name: Publish audit to team VPS
+on:
+  workflow_run:
+    workflows: [Penguin scan]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: Completed Penguin scan run ID
+        required: true
+permissions:
+  actions: read
+  contents: read
+jobs:
+  publish:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Retrieve the scan data
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.run_id || github.event.workflow_run.id }}
+        run: |
+          [[ "$RUN_ID" =~ ^[0-9]+$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" > run.json
+          jq -e '.name=="Penguin scan" and .event=="pull_request" and .conclusion=="success"' run.json >/dev/null
+          artifact=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/artifacts" --jq '.artifacts[] | select(.name|test("^penguin-(complete|incomplete)-[0-9]+$")) | .id' | head -1)
+          test -n "$artifact"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$artifact/zip" > artifact.zip
+          python3 - <<'PY'
+          import json, zipfile, os
+          with zipfile.ZipFile("artifact.zip") as archive:
+              info=archive.getinfo("report.json")
+              if info.file_size>7500000: raise ValueError("Report exceeds limit")
+              report=json.loads(archive.read(info))
+          run=json.load(open("run.json"))
+          if report["repo"]!=os.environ["GITHUB_REPOSITORY"] or report["commit"]!=run["head_sha"]:
+              raise ValueError("Report identity mismatch")
+          with open("envelope.json","w") as f:
+              json.dump(dict(report=report,sequence=int(run["id"])),f)
+          PY
+      - name: Import validated data
+        env:
+          PUBLISH_KEY: ${{ secrets.PENGUIN_PUBLISH_KEY }}
+          KNOWN_HOST: ${{ secrets.PENGUIN_KNOWN_HOST }}
+          DEST: ${{ secrets.PENGUIN_SSH_DEST }}
+        run: |
+          umask 077
+          printf '%s\n' "$PUBLISH_KEY" > "$RUNNER_TEMP/import-key"
+          printf '%s\n' "$KNOWN_HOST" > "$RUNNER_TEMP/known_hosts"
+          ssh -i "$RUNNER_TEMP/import-key" -p 2222 -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$RUNNER_TEMP/known_hosts" "$DEST" < envelope.json

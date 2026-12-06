@@ -1,20 +1,128 @@
-"""Serve the most recently published report behind the team's SSH tunnel."""
-from pathlib import Path
+"""Single-team report service, accessible only inside the authenticated SSH tunnel."""
 import json
+import os
+import urllib.request
+from pathlib import Path
+from typing import Literal
 from fastapi import FastAPI, HTTPException
-from fastapi.responses import FileResponse
+from fastapi.responses import HTMLResponse, PlainTextResponse
+from pydantic import BaseModel, Field
+from agents import markdown, sarif
+from store import database, read
 
-app = FastAPI(title="Penguin audit SAST orchestré multi-outils")
-root = Path("/reports")
+app=FastAPI(title="Penguin | Agent d’audit SAST orchestré multi-outils")
+
+
+def report_for(key=None):
+    try:
+        return read(key)
+    except KeyError:
+        raise HTTPException(404,"Unknown scan")
+
+
+def finding_for(key, fid):
+    for r in report_for(key)["reviews"]:
+        if r["id"]==fid:
+            return r
+    raise HTTPException(404,"Unknown finding")
+
+
+def record(key,fid,kind,value):
+    with database() as db:
+        db.execute("INSERT INTO events(run,finding,kind,body) VALUES(?,?,?,?)",(key,fid,kind,json.dumps(value)))
+    return value
+
+
+@app.get("/api/runs")
+def runs():
+    with database() as db:
+        return [dict(id=k,title=json.loads(body)["title"],commit=json.loads(body)["commit"]) for k,body in
+                db.execute("SELECT id,body FROM reports ORDER BY published DESC,rowid DESC")]
+
 
 @app.get("/api/report")
-def report():
-    if not (root / "report.json").exists():
-        raise HTTPException(404, "No report published")
-    return json.loads((root / "report.json").read_text())
+def report(run: str|None=None):
+    return report_for(run)
 
-@app.get("/")
-def dashboard():
-    if not (root / "index.html").exists():
-        raise HTTPException(404, "No report published")
-    return FileResponse(root / "index.html", media_type="text/html")
+
+@app.get("/report.md",response_class=PlainTextResponse)
+def export(run: str|None=None):
+    return markdown(report_for(run))
+
+
+@app.get("/",response_class=HTMLResponse)
+def dashboard(run: str|None=None):
+    return Path("review.html").read_text().replace("REPORT_PAYLOAD",json.dumps(report_for(run)).replace("<",r"\u003c"))
+
+
+class Decision(BaseModel):
+    status: Literal["confirmed","dismissed","deferred"]
+    priority: Literal["error","warning","note"]
+    reason: str=Field(min_length=3,max_length=1000)
+
+
+@app.post("/api/runs/{key}/findings/{fid}/decision")
+def decide(key:str,fid:str,decision:Decision):
+    finding_for(key,fid)
+    return record(key,fid,"decision",decision.model_dump())
+
+
+@app.get("/api/runs/{key}/history")
+def history(key:str):
+    report_for(key)
+    with database() as db:
+        return [dict(seq=s,finding=f,kind=k,value=json.loads(v)) for s,f,k,v in
+                db.execute("SELECT seq,finding,kind,body FROM events WHERE run=? ORDER BY seq",(key,))]
+
+
+@app.post("/api/runs/{key}/findings/{fid}/assist")
+def assist(key:str,fid:str):
+    finding=finding_for(key,fid)
+    if finding.get("advice") and finding["advice"].get("decision_seen")==finding.get("decision"):
+        return finding["advice"]
+    # The model may request only these local read tools. A reviewer owns the verdict.
+    report = report_for(key)
+    tools = {
+        "check_scanners": report["tools"],
+        "read_rules": [(r["tool"], r["rule"]) for r in finding["evidence"]],
+        "compare_locations": [(r["file"], r["line"]) for r in finding["evidence"]],
+        "compare_levels": [r["severity"] for r in finding["evidence"]],
+        "lookup_asvs": finding["asvs_topic"],
+        "recall_review": finding.get("decision"),
+    }
+    roles = [
+        ("Lanceur-Analyseurs", ["check_scanners", "read_rules"]),
+        ("Déduplicateur", ["compare_locations", "read_rules"]),
+        ("Évaluateur-Sévérité", ["compare_levels", "recall_review"]),
+        ("Rédacteur-ASVS", ["lookup_asvs", "recall_review"]),
+    ]
+    trace = []
+    context = {"family": finding["family"], "priority": finding["priority"]}
+    url=os.getenv("MODEL_ENDPOINT","http://penguin-model:11434/api/generate")
+    def ask(prompt,schema):
+        body=dict(model="qwen2.5:0.5b",prompt=prompt,format=schema,stream=False,
+                  options=dict(temperature=0,num_predict=100,num_ctx=1024))
+        req=urllib.request.Request(url,data=json.dumps(body).encode(),headers={"Content-Type":"application/json"})
+        with urllib.request.urlopen(req,timeout=90) as reply:
+            return json.loads(json.load(reply)["response"])
+    try:
+        for role, allowed in roles:
+            prompt = f"You are the {role} audit agent. Select a tool for your stage. Prior observations: {json.dumps(context)}"
+            choice = ask(prompt, {"type":"object","properties":{"tool":{"type":"string","enum":allowed}},
+                                  "required":["tool"]})["tool"]
+            if choice not in allowed:
+                raise ValueError("Unexpected tool choice")
+            context[choice] = tools[choice]
+            trace.append({"agent":role,"tool":choice,"result":tools[choice]})
+        context.update(asvs=finding["asvs_topic"], reviewer_decision=finding.get("decision"))
+        result=ask("Give one short verification question for a human reviewer. Use only these facts: "+json.dumps(context),
+                   {"type":"object","properties":{"question":{"type":"string"}},"required":["question"]})
+        if not isinstance(result["question"],str) or not result["question"].strip():
+            raise ValueError("Empty advice")
+    except (OSError,KeyError,ValueError) as error:
+        raise HTTPException(503,"Local review model unavailable. Manual review remains available.") from error
+    return record(key,fid,"advice",dict(question=result["question"][:600],trace=trace,model="qwen2.5:0.5b",decision_seen=finding.get("decision")))
+
+@app.get("/report.sarif")
+def export_sarif(run: str|None=None):
+    return sarif(report_for(run))
