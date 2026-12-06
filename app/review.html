@@ -4,15 +4,22 @@
 <title>Penguin | Code review</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#141619;color:#e5e6e8;font:15px system-ui,sans-serif}header,main{max-width:1330px;margin:auto;padding:24px 4%}header{display:flex;gap:18px;border-bottom:1px solid #383b40}header strong{letter-spacing:.12em}small,label,footer,.muted{color:#b4bac3}h1{font-size:clamp(24px,4vw,38px);font-weight:580;margin:10px 0}h2{font-size:19px}h3{font-size:16px}main{padding-top:40px}.summary{display:flex;gap:24px;flex-wrap:wrap;margin:24px 0}.work{display:grid;grid-template-columns:1fr 1.2fr;border:1px solid #41444a;border-radius:8px;overflow:hidden}.list,aside{padding:21px;min-width:0}aside{background:#1c1f23;border-left:1px solid #41444a}.filters{display:flex;gap:12px;flex-wrap:wrap;margin:16px 0}label{display:grid;gap:6px}select,button{font:inherit;background:#202328;color:inherit;border:1px solid #657080;border-radius:4px;padding:9px}button{cursor:pointer;text-align:left}button:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid #88c4ff;outline-offset:3px}.finding{display:block;width:100%;padding:13px 12px;margin:8px 0}.finding[aria-pressed=true]{background:#303e50;border-color:#a8ccf7}.finding small{display:block;margin-top:6px;overflow-wrap:anywhere}code,pre{font-size:13px;color:#d2d6dc;overflow-wrap:anywhere}pre{white-space:pre-wrap}.tag{color:#f1ca8e}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px}article{padding:14px;border:1px solid #59616b;border-radius:5px;overflow-wrap:anywhere}dt{color:#b4bac3;font-size:13px;margin-top:14px}dd{margin:4px 0;white-space:pre-wrap;overflow-wrap:anywhere}footer{padding-top:20px;font-size:13px}.skip{position:absolute;top:-100px}.skip:focus{top:8px;background:#202328;padding:10px}@media(max-width:760px){.work{display:block}aside{border-left:0;border-top:1px solid #41444a}}
+/* Review workspace */
+:root{color-scheme:light;--ink:#202b3b;--muted:#647084;--line:#e0e4e9;--orange:#c34e22}body{background:#f5f6f8;color:var(--ink);font:14px 'Segoe UI',system-ui,sans-serif}.rail{position:fixed;inset:0 auto 0 0;width:76px;background:#152334;display:flex;align-items:center;flex-direction:column;padding:24px 0;gap:24px;color:#c5d0dd;z-index:2}.brand-mark{width:38px;height:42px;border-radius:14px 14px 17px 17px;background:#f4a261;color:#152334;display:grid;place-items:center;font:bold 25px Georgia}.rail a{color:inherit;text-decoration:none;font-size:22px;padding:10px;border-radius:10px}.rail a.active{background:#304055;color:#fff}.rail-bottom{margin-top:auto;font-size:10px;letter-spacing:2px;writing-mode:vertical-rl}header,main{max-width:1720px;margin:0 auto 0 76px}header{height:76px;padding:20px 36px;align-items:center;background:#fff;border-bottom:1px solid var(--line);font-size:13px}header strong{font-size:17px;letter-spacing:-.5px}.top-right{margin-left:auto;display:flex;align-items:center;gap:16px}.avatar{width:30px;height:30px;border-radius:50%;background:#e9edf1;display:grid;place-items:center;font-size:11px;font-weight:700}main{padding:32px 36px}.eyebrow{font-size:10px;letter-spacing:1.8px;font-weight:700;color:var(--muted);text-transform:uppercase}.hero{display:flex;justify-content:space-between;gap:20px;align-items:center}.hero h1{font-size:32px;letter-spacing:-1.2px;margin:8px 0}.hero p{color:var(--muted);margin:8px 0 16px}.hero code{font:12px 'Cascadia Code',Consolas,monospace;color:var(--muted)}.hero-actions{display:flex;gap:10px;align-items:center}.hero-actions button{background:white;white-space:nowrap}.pill{border-radius:20px;padding:6px 10px;font-size:11px;background:#e8f1ed;color:#25664b;font-weight:600}.metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin:28px 0 24px}.metric{background:#fff;border:1px solid var(--line);padding:20px;border-radius:12px;position:relative;overflow:hidden}.metric span{color:var(--muted);font-size:12px}.metric strong{display:block;font-size:32px;letter-spacing:-1px;margin:10px 0}.metric small{font-size:11px}.metric .accent{position:absolute;right:20px;top:23px;width:9px;height:9px;border-radius:50%;background:#8b9cae}.metric.error .accent{background:#cf554c}.metric.warning .accent{background:#d59b36}.metric.conflict .accent{background:#8970bd}.summary{gap:10px;margin:0 0 24px;font-size:11px}.summary span{padding:7px 11px;border:1px solid var(--line);border-radius:6px;background:white;color:#4e6070}.summary .tag{background:#fff1df;color:#87501b}.work{background:#fff;grid-template-columns:minmax(320px,.9fr) minmax(0,1.35fr);border-color:var(--line);border-radius:12px;box-shadow:0 5px 18px #172a3b04}.list,aside{padding:24px}.list{background:#fff}aside{background:#fafbfc;border-color:var(--line)}h2{margin:0;font-size:17px;letter-spacing:-.3px}h3{margin:0;font-size:15px}.section-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:18px}.section-head span{font-size:10px;color:var(--muted);letter-spacing:1px}.search-wrap{position:relative}.search-wrap input{width:100%;border:1px solid var(--line);background:#f8f9fb;border-radius:7px;padding:12px 14px;font:inherit;color:var(--ink)}.filters{gap:8px;margin:12px 0}.filters label{font-size:10px;flex:1;min-width:90px;color:var(--muted);gap:5px}.filters select{width:100%;font-size:11px;min-height:34px;padding:7px;background:#fff;border-color:var(--line)}button{color:var(--ink);border-color:var(--line);border-radius:7px;font-size:12px;transition:background .15s,border-color .15s}button:hover{background:#f1f3f6;border-color:#b0bbc7}input:focus-visible{outline:3px solid #699ad4;outline-offset:2px}.list-tools{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:14px 0 20px}#count{font-size:11px;color:var(--muted);margin:0}#conflicts{font-size:10px;padding:6px 9px;background:#fff}#conflicts[aria-pressed=true]{background:#eee8f8;color:#66439b;border-color:#c3afd9}.finding{position:relative;border:1px solid var(--line);padding:18px 18px 18px 23px;margin:10px 0;border-radius:8px;background:#fff;font-weight:600;line-height:1.5}.finding:before{content:'';position:absolute;left:0;top:16px;bottom:16px;width:3px;border-radius:3px;background:#a5b1be}.finding[data-level=error]:before{background:#cf554c}.finding[data-level=warning]:before{background:#d59b36}.finding[aria-pressed=true]{background:#fff8f2;border-color:#e9b792;box-shadow:0 0 0 1px #e9b79233}.finding small{font-size:10px;color:var(--muted);font-weight:400}.finding small:last-child{margin-top:12px;color:#53667a}.detail-top{display:flex;justify-content:space-between;align-items:center;margin-bottom:18px}.detail-top .eyebrow{font-size:9px}.detail-title{font-size:21px;line-height:1.4;margin-bottom:12px;letter-spacing:-.6px}aside>code{display:block;font-size:11px;color:#647084;background:#edf0f4;padding:11px 13px;border-radius:6px;margin-bottom:20px}.tag{color:#80541d}.conflict-notice{border:1px solid #e3d4b8;border-left:3px solid #c69544;background:#fffaf0;padding:14px 16px;border-radius:6px;font-size:12px;line-height:1.6;margin:18px 0 22px}.cards{gap:12px;grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}article{border:1px solid var(--line);background:#fff;border-radius:8px;padding:18px;box-shadow:0 2px 4px #14223403}article h3{padding-bottom:16px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:8px}article h3:before{content:'';width:8px;height:8px;border-radius:50%;background:#607e99}article:nth-child(2) h3:before{background:#9477b9}dt{color:#7b8795;font-size:9px;letter-spacing:.7px;text-transform:uppercase;margin-top:18px}dd{font-size:12px;line-height:1.65;color:#33445a;margin-top:5px}dd.severity-value{display:inline-block;padding:2px 8px;border-radius:4px;background:#f9eddd;color:#845512}dd[data-level=error]{background:#fbe9e7;color:#a23c37}dd[data-level=note]{background:#eaf0f7;color:#456281}details{font-size:11px;margin-top:18px;color:var(--muted)}pre,code{color:#53667a}pre{font-size:10px}.evidence-footer{margin-top:22px;padding-top:18px;border-top:1px solid var(--line);font-size:10px;color:var(--muted);line-height:1.7}footer{display:flex;justify-content:space-between;color:#7b8795;font-size:10px;padding:20px 0}.skip:focus{z-index:5;background:white;color:#152334}.empty-state{padding:30px 8px;color:var(--muted);text-align:center;font-size:13px;line-height:1.7}@media(min-width:1500px){main,header{margin-right:auto}}@media(max-width:1050px){.metrics{gap:10px}.metric{padding:16px}.list,aside{padding:18px}main{padding:24px}.work{grid-template-columns:minmax(280px,.9fr) minmax(0,1fr)}.cards{grid-template-columns:1fr}}@media(max-width:760px){.rail{width:52px}.rail a{font-size:18px;padding:7px}.brand-mark{width:30px;height:35px;font-size:22px}header,main{margin-left:52px}header{padding:18px;height:64px}.top-right .pill{display:none}main{padding:22px 14px}.hero{align-items:flex-start;flex-direction:column}.hero h1{font-size:27px}.metrics{grid-template-columns:repeat(2,1fr);margin-top:22px}.metric strong{font-size:27px}.work{display:block}aside{border-top:1px solid var(--line);border-left:0}.cards{grid-template-columns:repeat(auto-fit,minmax(190px,1fr))}.top-right{gap:8px}footer{line-height:1.6}}@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+.metric small{color:#647084}
 </style>
 <a class="skip" href="#findings-heading">Skip to findings</a>
-<header><strong>PENGUIN</strong><span class="muted">/</span> Code review</header>
-<main><small id="repo"></small><h1 id="title"></h1><code id="commit"></code><div class="summary" id="summary"></div>
+<nav class="rail" aria-label="Workspace"><div class="brand-mark" aria-label="Penguin">p</div><a class="active" href="#findings-heading" aria-label="Findings workspace" title="Findings workspace">&#9638;</a><a href="#summary" aria-label="Scanner coverage" title="Scanner coverage">&#9673;</a><span class="rail-bottom">PENGUIN / REVIEW</span></nav>
+<header><strong>penguin<span style="color:#c34e22">.</span></strong><span class="muted">/</span><span>Review workspace</span><div class="top-right"><span class="pill">Evidence preserved</span><span class="avatar" title="Review workspace">PR</span></div></header>
+<main><div class="hero"><div><small class="eyebrow" id="repo"></small><h1 id="title"></h1><p>Every finding. Every scanner. One clear picture.</p><code id="commit"></code></div><div class="hero-actions"><button id="export" type="button">Export report &#8599;</button></div></div>
+<div class="metrics" id="metrics" aria-label="Report overview"></div><div class="summary" id="summary" aria-label="Scanner coverage"></div>
 <div class="work"><section class="list" aria-labelledby="findings-heading">
-<h2 id="findings-heading" tabindex="-1">Findings</h2><div class="filters">
+<div class="section-head"><h2 id="findings-heading" tabindex="-1">Findings inbox</h2><span>REVIEW QUEUE</span></div><div class="search-wrap"><input type="search" id="search" aria-label="Search findings" placeholder="Search files, rules, or evidence..."></div><div class="filters">
 <label for="state">Review state<select id="state"><option value="All">All states</option><option>New</option><option>Existing</option></select></label>
 <label for="severity">Severity<select id="severity"><option value="All">All severities</option><option>error</option><option>warning</option><option>note</option></select></label>
-</div><p id="count" role="status" aria-live="polite"></p><div id="rows"></div></section>
+<label for="scanner">Scanner<select id="scanner"><option value="All">All scanners</option></select></label>
+<label for="sort">Sort by<select id="sort"><option value="report">Report order</option><option value="priority">Severity first</option><option value="file">File path</option></select></label>
+</div><div class="list-tools"><p id="count" role="status" aria-live="polite"></p><button type="button" id="conflicts" aria-pressed="false">Disagreements only</button></div><div id="rows"></div></section>
 <aside id="detail" aria-labelledby="detail-heading"></aside></div><footer id="foot"></footer></main>
 <script type="application/json" id="payload">REPORT_PAYLOAD</script>
 <script>
@@ -24,7 +31,7 @@ function add(parent, type, value, cls) {
   parent.append(node);
   return node;
 }
-function heading(text) { add(el('detail'), 'h2', text).id = 'detail-heading'; }
+function heading(text) { add(el('detail'), 'h2', text, 'detail-title').id = 'detail-heading'; }
 function init(report) {
   if (!report || !Array.isArray(report.findings) || report.findings.some(r => !r || typeof r !== 'object') ||
       (report.reviews !== undefined && (!Array.isArray(report.reviews) ||
@@ -38,6 +45,11 @@ function init(report) {
     add(el('summary'), 'span', name + ' \u00b7 ' + status, status === 'incomplete' ? 'tag' : '');
   }
   el('foot').textContent = report.note || 'Original scanner evidence is preserved for review.';
+  el('export').addEventListener('click', () => {
+    const url = URL.createObjectURL(new Blob([JSON.stringify(report, null, 2)], {type:'application/json'}));
+    const link = add(document.body, 'a', ''); link.href = url; link.download = 'penguin-report.json'; link.click(); link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  });
   // The pipeline supplies rule-family groups; the older design sample supplies only findings.
   let groups;
   if (Array.isArray(report.reviews)) groups = report.reviews.filter(r => r.evidence.length).map(r => ({...r, items:r.evidence}));
@@ -50,40 +62,61 @@ function init(report) {
     }
     groups = [...locations.values()];
   }
-  for (const key of ['severity', 'state']) {
-    for (const value of new Set(groups.flatMap(g => g.items.map(r => r[key])))) {
+  for (const key of ['severity', 'state', 'scanner']) {
+    for (const value of new Set(groups.flatMap(g => g.items.map(r => r[key === 'scanner' ? 'tool' : key])))) {
       if (typeof value === 'string' && !Array.from(el(key).options).some(o => o.value === value)) add(el(key), 'option', value).value = value;
     }
+  }
+  const differs = g => new Set(g.items.map(r => r.severity)).size > 1;
+  const rank = {critical:0, error:1, warning:2, note:3};
+  const priority = g => Math.min(...g.items.map(r => rank[r.severity] ?? 4));
+  for (const [label, value, note, style] of [
+    ['Total findings', groups.length, report.findings.length + ' original scanner records', ''],
+    ['Error findings', groups.filter(g => g.items.some(r => r.severity === 'error')).length, 'At least one scanner reports error', 'error'],
+    ['New findings', groups.filter(g => g.items.some(r => r.state === 'New')).length, 'Introduced in this revision', 'warning'],
+    ['Disagreements', groups.filter(differs).length, 'Different original severity levels', 'conflict']]) {
+    const metric = add(el('metrics'), 'div', '', 'metric ' + style);
+    add(metric, 'span', label); add(metric, 'i', '', 'accent'); add(metric, 'strong', value); add(metric, 'small', note);
   }
   let selected = null;
   function show(group) {
     selected = group;
     document.querySelectorAll('#rows button').forEach(b => b.setAttribute('aria-pressed', String(b.group === group)));
-    const detail = el('detail'); detail.replaceChildren(); heading('Scanner evidence');
+    const detail = el('detail'); detail.replaceChildren();
+    const top = add(detail, 'div', '', 'detail-top'); add(top, 'span', 'EVIDENCE / ' + String(groups.indexOf(group) + 1).padStart(2, '0'), 'eyebrow'); add(top, 'span', group.items.length + ' scanner record' + (group.items.length === 1 ? '' : 's'), 'eyebrow');
+    heading(group.items[0].message || 'Scanner evidence');
     add(detail, 'code', (group.file || '(unspecified)') + ' \u00b7 line ' + (group.line || 'unspecified'));
     if (group.family) add(detail, 'p', 'Rule family: ' + group.family, 'muted');
-    if (new Set(group.items.map(r => r.severity)).size > 1) add(detail, 'p', 'Review requested \u00b7 scanner severities differ. Original severities are preserved below.', 'tag');
+    if (differs(group)) add(detail, 'p', 'Review requested \u00b7 scanner severities differ. Compare the original evidence before deciding on this finding.', 'conflict-notice');
     const cards = add(detail, 'div', '', 'cards');
     for (const row of group.items) {
       const card = add(cards, 'article', ''); add(card, 'h3', row.tool || 'Unknown scanner');
       const fields = add(card, 'dl', '');
       for (const [label, value] of [['File', row.file], ['Line', row.line], ['Scanner rule', row.rule], ['Original severity', row.severity], ['Review state', row.state], ['Original message', row.message]]) {
-        add(fields, 'dt', label); add(fields, 'dd', value ?? 'Not provided');
+        add(fields, 'dt', label); const field = add(fields, 'dd', value ?? 'Not provided');
+        if (label === 'Original severity') { field.className = 'severity-value'; field.dataset.level = row.severity; }
       }
       if (row.fingerprint) {
         const raw = add(card, 'details', ''); add(raw, 'summary', 'Original fingerprints');
         add(raw, 'pre', JSON.stringify(row.fingerprint, null, 2));
       }
     }
+    add(detail, 'p', 'Original evidence, unchanged. Scanner levels are shown independently; a disagreement is a review signal, not a final security decision.', 'evidence-footer');
   }
   function render() {
     el('rows').replaceChildren();
     // Combined filters must match the same scanner record.
-    const visible = groups.filter(g => g.items.some(r => (el('state').value === 'All' || r.state === el('state').value) && (el('severity').value === 'All' || r.severity === el('severity').value)));
+    const query = el('search').value.trim().toLowerCase();
+    const visible = groups.filter(g => (!query || [g.family, ...g.items.flatMap(r => [r.file, r.rule, r.message, r.tool])].join(' ').toLowerCase().includes(query)) &&
+      (el('conflicts').getAttribute('aria-pressed') !== 'true' || differs(g)) &&
+      g.items.some(r => (el('state').value === 'All' || r.state === el('state').value) && (el('severity').value === 'All' || r.severity === el('severity').value) && (el('scanner').value === 'All' || r.tool === el('scanner').value)));
+    if (el('sort').value === 'priority') visible.sort((a,b) => priority(a) - priority(b));
+    if (el('sort').value === 'file') visible.sort((a,b) => String(a.file).localeCompare(String(b.file)) || a.line - b.line);
     el('count').textContent = visible.length + ' of ' + groups.length + ' findings';
     for (const group of visible) {
       const button = add(el('rows'), 'button', group.items[0].message || group.family || 'Finding', 'finding');
       button.type = 'button'; button.group = group; button.setAttribute('aria-controls', 'detail');
+      button.dataset.level = group.items.reduce((best,r) => (rank[r.severity] ?? 4) < (rank[best] ?? 5) ? r.severity : best, 'unknown');
       add(button, 'small', (group.file || '(unspecified)') + ':' + (group.line || '?'));
       add(button, 'small', group.items.map(r => r.tool + ' \u00b7 ' + r.severity + ' \u00b7 ' + r.state).join(' | '));
       button.addEventListener('click', () => show(group));
@@ -92,19 +125,23 @@ function init(report) {
     else {
       selected = null; el('detail').replaceChildren(); heading('Scanner evidence');
       add(el('detail'), 'p', 'Select a finding to inspect its original evidence.', 'muted');
-      add(el('rows'), 'p', groups.length ? 'No findings match these filters.' : 'No findings in this report.');
+      add(el('rows'), 'p', groups.length ? 'No findings match these filters.' : 'No findings in this report.', 'empty-state');
       if (groups.length) {
         const reset = add(el('rows'), 'button', 'Clear filters'); reset.type = 'button';
-        reset.addEventListener('click', () => { el('state').value = el('severity').value = 'All'; render(); el('state').focus(); });
+        reset.addEventListener('click', () => { el('state').value = el('severity').value = el('scanner').value = 'All'; el('search').value = ''; el('conflicts').setAttribute('aria-pressed','false'); render(); el('state').focus(); });
       }
     }
   }
-  el('state').addEventListener('change', render); el('severity').addEventListener('change', render); render();
+  for (const id of ['state','severity','scanner','sort']) el(id).addEventListener('change', render);
+  el('search').addEventListener('input', render);
+  el('conflicts').addEventListener('click', () => { el('conflicts').setAttribute('aria-pressed', String(el('conflicts').getAttribute('aria-pressed') !== 'true')); render(); });
+  render();
 }
 try { init(JSON.parse(el('payload').textContent)); }
 catch (error) {
   el('title').textContent = 'Report unavailable'; el('rows').replaceChildren();
   add(el('rows'), 'p', 'This report could not be loaded. Generate a new report and try again.');
-  el('detail').replaceChildren(); heading('Scanner evidence unavailable'); el('state').disabled = el('severity').disabled = true;
+  el('detail').replaceChildren(); heading('Scanner evidence unavailable');
+  for (const id of ['state','severity','scanner','sort','search','conflicts','export']) el(id).disabled = true;
 }
 </script></html>

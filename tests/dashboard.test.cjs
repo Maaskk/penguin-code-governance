@@ -65,3 +65,19 @@ test('keyboard controls expose native semantics and accessible labels', () => {
   assert.equal(w.document.querySelectorAll('.finding[aria-pressed="true"]').length, 1);
   assert.ok(w.document.querySelector('#count[role="status"]')); w.close();
 });
+test('search, scanner filter, disagreement mode, sorting and overview use report data', () => {
+  const w = load();
+  assert.deepEqual([...w.document.querySelectorAll('.metric strong')].map(n => n.textContent), ['3','1','2','1']);
+  filter(w, 'scanner', 'CodeQL'); assert.equal(rows(w).length, 1);
+  assert.equal(detail(w).querySelectorAll('article').length, 2);
+  filter(w, 'severity', 'warning'); assert.equal(rows(w).length, 0);
+  w.document.querySelector('#rows button').click();
+  const search = w.document.getElementById('search');
+  search.value = 'DEMO.CONFIG'; search.dispatchEvent(new w.Event('input'));
+  assert.equal(rows(w).length, 1); assert.match(detail(w).textContent, /Settings.java/);
+  search.value = ''; search.dispatchEvent(new w.Event('input'));
+  filter(w, 'sort', 'file'); assert.match(rows(w)[0].textContent, /Invoice.java/);
+  filter(w, 'sort', 'priority'); assert.match(rows(w)[0].textContent, /Receipt.java/);
+  w.document.getElementById('conflicts').click(); assert.equal(rows(w).length, 1);
+  assert.match(detail(w).textContent, /scanner severities differ/); w.close();
+});

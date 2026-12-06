@@ -14,6 +14,12 @@ shows all its scanner evidence, even when only one scanner matches a filter.
 The panel preserves each scanner's file, line, rule, severity, message, state,
 and fingerprints when supplied. Differing severities are flagged for review.
 
+The workspace also includes report overview cards, case-insensitive search
+across files, rules, messages and scanners, a scanner filter, disagreement-only
+mode, severity/file sorting, and export of the unchanged input report as JSON.
+Overview counts describe the whole report; the inbox count reflects filters.
+The responsive layout stacks the inbox and evidence on smaller screens.
+
 Generated reports use the pipeline's `reviews` rule-family groups. The older
 PR #5 sample has no `reviews`, so its findings are grouped by source location
 as in the original preview. Scanner completion status remains visible even
@@ -31,7 +37,8 @@ pnpm test
 python -m unittest discover -s tests -p 'test_*.py'
 ```
 
-The DOM checks cover filtering, single-scanner and disagreement evidence,
+The DOM checks cover search, sorting, scanner filtering, overview counts,
+single-scanner and disagreement evidence,
 selection retention, empty/error states, accessible control semantics, and
-untrusted scanner text. Native keyboard activation and visual layout require
-a browser smoke test.
+untrusted scanner text. Native Enter and Space activation, search, and the
+narrow-screen layout were also checked in the browser.
