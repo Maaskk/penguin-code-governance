@@ -9,3 +9,13 @@ rules:
     severity: INFO
     message: Review diagnostic output before merging.
     pattern: print(...)
+  - id: review-python-assert
+    languages: [python]
+    severity: WARNING
+    message: Verify that application checks remain effective with Python optimization enabled.
+    pattern: assert $X
+  - id: review-md5
+    languages: [python]
+    severity: WARNING
+    message: Check whether this digest is used for a security decision.
+    pattern: hashlib.md5(...)

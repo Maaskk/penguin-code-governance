@@ -20,24 +20,16 @@ jobs:
           path: head
           persist-credentials: false
       - name: Scan snapshots with the base branch policy
-        run: |
-          mkdir input
-          for side in base head; do
-            if docker run --rm --network none -v "$PWD/$side:/src:ro" -v "$PWD/base/app/rules.yml:/policy.yml:ro" semgrep/semgrep:1.188.0 semgrep scan --metrics=off --disable-version-check --no-git-ignore --config /policy.yml --strict --sarif /src > "input/$side-semgrep.sarif"; then
-              :
-            else
-              rm -f "input/$side-semgrep.sarif"
-            fi
-          done
+        run: bash base/app/scan.sh
       - name: Build portable report
         id: report
         env:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           PR_NUMBER: ${{ github.event.number }}
         run: |
-          python3 base/app/review.py --input input --output report --repo "$GITHUB_REPOSITORY" --commit "$HEAD_SHA" --title "Pull request #$PR_NUMBER"
+          python3 base/app/review.py --input input --output report --repo "$GITHUB_REPOSITORY" --commit "$HEAD_SHA" --title "Pull request #$PR_NUMBER" --tools semgrep bandit
           echo "new=$(jq '[.findings[] | select(.state=="New")] | length' report/report.json)" >> "$GITHUB_OUTPUT"
-          echo "status=$(jq -r '.tools.semgrep' report/report.json)" >> "$GITHUB_OUTPUT"
+          echo "status=$(jq -r  'if all(.tools[]; .=="complete") then "complete" else "incomplete" end'  report/report.json)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
         with:
           name: penguin-${{ steps.report.outputs.status }}-${{ steps.report.outputs.new }}
