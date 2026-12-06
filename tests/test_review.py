@@ -12,6 +12,6 @@ class ComparisonTest(unittest.TestCase):
             for side in ("base", "head"):
                 (root / f"{side}-semgrep.sarif").write_text(json.dumps(data))
             status, findings = compare(root, ["semgrep", "bandit"])
-            assert status["semgrep"] == "complete"
+            self.assertEqual(status["semgrep"], "complete")
             self.assertEqual(status["bandit"], "incomplete")
             self.assertEqual(findings, [])
