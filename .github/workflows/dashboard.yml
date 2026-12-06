@@ -1,0 +1,33 @@
+name: Dashboard checks
+on:
+  pull_request:
+    paths:
+      - 'app/review.html'
+      - 'demo/**'
+      - 'tests/dashboard.test.cjs'
+      - 'tests/test_dashboard.py'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - '.github/workflows/dashboard.yml'
+  push:
+    branches: ['hamza/dashboard']
+permissions:
+  contents: read
+jobs:
+  dashboard:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test
+      - run: python -m unittest discover -s tests -p 'test_*.py'
