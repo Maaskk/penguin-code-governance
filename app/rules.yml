@@ -1,0 +1,21 @@
+rules:
+  - id: java-console-output
+    languages: [java]
+    severity: WARNING
+    message: Review console output for unintended disclosure.
+    pattern: System.out.println(...);
+  - id: python-debug-output
+    languages: [python]
+    severity: INFO
+    message: Review diagnostic output before merging.
+    pattern: print(...)
+  - id: review-python-assert
+    languages: [python]
+    severity: WARNING
+    message: Verify that application checks remain effective with Python optimization enabled.
+    pattern: assert $X
+  - id: review-md5
+    languages: [python]
+    severity: WARNING
+    message: Check whether this digest is used for a security decision.
+    pattern: hashlib.md5(...)
