@@ -22,7 +22,7 @@ jobs:
             const pr = run.pull_requests?.[0];
             if (!pr) return core.warning('No associated pull request.');
             const current = (await github.rest.pulls.get({...repo, pull_number:pr.number})).data;
-            if (current.head.sha !== pr.head.sha || current.state !== 'open') return;
+            if (current.head.sha !== run.head_sha || current.state !== 'open') return;
             const artifacts = (await github.rest.actions.listWorkflowRunArtifacts({...repo,run_id:run.id})).data.artifacts;
             const artifact = artifacts.find(a => /^penguin-(complete|incomplete)-\d+$/.test(a.name));
             const marker = '<!-- penguin-pr-review -->';

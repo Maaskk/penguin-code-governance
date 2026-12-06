@@ -1,0 +1,8 @@
+services:
+  reports:
+    build: .
+    restart: unless-stopped
+    read_only: true
+    security_opt: [no-new-privileges:true]
+    volumes: ["./reports:/reports:ro"]
+    ports: ["127.0.0.1:18793:8080"]
