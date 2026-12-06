@@ -17,6 +17,7 @@ def database():
         with conn:
             conn.execute("CREATE TABLE IF NOT EXISTS reports (id TEXT PRIMARY KEY, body TEXT NOT NULL, published INTEGER NOT NULL)")
             conn.execute("CREATE TABLE IF NOT EXISTS events (seq INTEGER PRIMARY KEY, run TEXT, finding TEXT, kind TEXT, body TEXT)")
+            conn.execute("CREATE TABLE IF NOT EXISTS users (name TEXT PRIMARY KEY, role TEXT NOT NULL, salt BLOB NOT NULL, digest BLOB NOT NULL)")
             yield conn
     finally:
         conn.close()

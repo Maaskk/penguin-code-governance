@@ -85,3 +85,7 @@ narrow-screen layout were also checked in the browser.
 5. Other static scanners that emit compatible SARIF can be imported without a new frontend. Name the files `base-TOOL.sarif` and `head-TOOL.sarif`, then include TOOL in the renderer’s `--tools` list. Normalize tool-specific path conventions first. The current ASVS mapping covers the hash rule family. Additional scanner rules require curated mappings and tests.
 
 The default deployment serves one trusted team over SSH. The app has no per-user accounts or tenant isolation. For a company pilot, start with one repository, document accepted tools and retention, test restoring SQLite, and verify who can access reports before connecting private source. An SBOM is an inventory of detected dependencies, not proof every dependency is known.
+
+### Named team access
+
+On the private SSH or HTTPS deployment, provision each login interactively with `docker compose -f deploy/compose.yml exec reports python accounts.py NAME viewer` or use the `reviewer` role. Re-running the command rotates the password. Start the service with `PENGUIN_AUTH=accounts docker compose -f deploy/compose.yml up -d reports` and retain that setting in the deployment environment. The browser prompts for credentials. Viewers can inspect and export reports. Reviewers can request model advice and record decisions under their name. The existing tunnel mode records decisions as “SSH team.” Keep Basic authentication inside an encrypted connection. Individual authentication does not isolate multiple customer organizations.

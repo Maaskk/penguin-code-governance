@@ -10,6 +10,8 @@ from urllib.parse import urlsplit
 from fastapi.responses import HTMLResponse, PlainTextResponse
 from pydantic import BaseModel, Field
 from agents import markdown, sarif
+from accounts import authorize
+from starlette.concurrency import run_in_threadpool
 from store import database, read
 
 app=FastAPI(title="Penguin | Agent d’audit SAST orchestré multi-outils")
@@ -24,7 +26,15 @@ async def protect_review_writes(request: Request, call_next):
         origin = request.headers.get("origin")
         if request.headers.get("sec-fetch-site") == "cross-site" or (origin and urlsplit(origin).netloc != request.headers.get("host")):
             return PlainTextResponse("Cross-origin review requests are disabled", status_code=403)
-    return await call_next(request)
+    status, username = await run_in_threadpool(authorize, request.headers.get("authorization", ""), request.method)
+    if status != 200:
+        headers = {"WWW-Authenticate": 'Basic realm="Penguin Review"'} if status == 401 else {}
+        return PlainTextResponse("Access denied", status_code=status, headers=headers)
+    request.state.username = username
+    response = await call_next(request)
+    response.headers["Cache-Control"] = "private, no-store"
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    return response
 
 
 def report_for(key=None):
@@ -80,9 +90,9 @@ class Decision(BaseModel):
 
 
 @app.post("/api/runs/{key}/findings/{fid}/decision")
-def decide(key:str,fid:str,decision:Decision):
+def decide(key:str,fid:str,decision:Decision,request:Request):
     finding_for(key,fid)
-    return record(key,fid,"decision",decision.model_dump())
+    return record(key,fid,"decision",dict(**decision.model_dump(),reviewer=request.state.username))
 
 
 @app.get("/api/runs/{key}/history")
