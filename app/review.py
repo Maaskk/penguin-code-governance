@@ -33,9 +33,15 @@ def compare(folder, tools):
     findings, status = [], {}
     for tool in tools:
         try:
-            base, head = [load_sarif(folder / f"{side}-{tool}.sarif") for side in ("base", "head")]
+            head = load_sarif(folder / f"head-{tool}.sarif")
         except (ValueError, KeyError, TypeError, OSError):
             status[tool] = "incomplete"
+            continue
+        try:
+            base = load_sarif(folder / f"base-{tool}.sarif")
+        except (ValueError, KeyError, TypeError, OSError):
+            status[tool] = "incomplete"
+            findings.extend(dict(**row, tool=tool, state="Baseline unavailable") for row in head)
             continue
         status[tool] = "complete"
         prior = collections.Counter(map(identity, base))
