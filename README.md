@@ -75,3 +75,13 @@ single-scanner and disagreement evidence,
 selection retention, empty/error states, accessible control semantics, and
 untrusted scanner text. Native Enter and Space activation, search, and the
 narrow-screen layout were also checked in the browser.
+
+## Follow a change through Penguin
+
+1. A pull request starts the GitHub Actions scanner job in `.github/workflows/scan.yml`. Semgrep and Bandit inspect source. Trivy compares dependency advisories and configuration checks on both commits. A separate CycloneDX SBOM lists the head commit’s detected packages. Download it from the private run artifact. Missing scanner output is marked incomplete.
+2. `app/review.py` reads SARIF, preserves original rule messages and distinguishes newly reported issues from existing ones. `app/agents.py` groups evidence and determines the initial priority. A missing baseline preserves the head findings with an unknown comparison state.
+3. The trusted publisher imports JSON into SQLite through `deploy/store.py`. The restricted import command on the VPS rebuilds the results from evidence. Open **Scan history** in the live dashboard to revisit earlier revisions.
+4. Open a finding in Hamza’s `app/review.html`, then select **Ask the local review agent**. The `assist` endpoint in `deploy/server.py` runs four roles sequentially through one Ollama model. The launcher role checks scanner coverage or rules. The deduplicator inspects rule or location evidence. The evaluator reads levels or the previous decision. The ASVS writer consults a mapping or the decision. Expand **Agent activity** to see which tools were actually chosen and what they returned. A human records the final decision and can export the reviewed Markdown.
+5. Other static scanners that emit compatible SARIF can be imported without a new frontend. Name the files `base-TOOL.sarif` and `head-TOOL.sarif`, then include TOOL in the renderer’s `--tools` list. Normalize tool-specific path conventions first. The current ASVS mapping covers the hash rule family. Additional scanner rules require curated mappings and tests.
+
+The default deployment serves one trusted team over SSH. The app has no per-user accounts or tenant isolation. For a company pilot, start with one repository, document accepted tools and retention, test restoring SQLite, and verify who can access reports before connecting private source. An SBOM is an inventory of detected dependencies, not proof every dependency is known.

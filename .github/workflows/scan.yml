@@ -27,23 +27,32 @@ jobs:
         run: |
           cache="$RUNNER_TEMP/trivy-db"
           mkdir -p "$cache"
+          docker pull "$IMAGE"
+          has_db=false
           if docker run --rm -v "$cache:/cache" "$IMAGE" --cache-dir /cache fs --download-db-only; then
-            for side in base head; do
-              if ! docker run --rm --network none --cpus=2 --memory=2g --cap-drop ALL \
-                -v "$cache:/cache" -v "$PWD/$side:/src:ro" "$IMAGE" --cache-dir /cache fs \
-                --offline-scan --skip-db-update --skip-java-db-update --scanners vuln \
-                --ignorefile /dev/null --skip-dirs /src/.git --format sarif /src > "input/$side-trivy.sarif"; then
-                rm -f "input/$side-trivy.sarif"
-              fi
-            done
+            has_db=true
           fi
+          for side in base head; do
+            runner=(docker run --rm --network none --cpus=2 --memory=2g --cap-drop ALL
+              -v "$cache:/cache" -v "$PWD/$side:/src:ro" "$IMAGE" --cache-dir /cache fs
+              --disable-telemetry --offline-scan --skip-db-update --skip-java-db-update
+              --skip-check-update --ignorefile /dev/null --skip-dirs /src/.git)
+            if "$has_db"; then
+              "${runner[@]}" --scanners vuln --format sarif /src > "input/$side-trivy.sarif" || rm -f "input/$side-trivy.sarif"
+            fi
+            "${runner[@]}" --scanners misconfig --format sarif /src > "input/$side-trivy-iac.sarif" || rm -f "input/$side-trivy-iac.sarif"
+            if [[ "$side" == head ]]; then
+              "${runner[@]}" --format cyclonedx /src > input/dependencies.cdx.json
+            fi
+          done
       - name: Build portable report
         id: report
         env:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           PR_NUMBER: ${{ github.event.number }}
         run: |
-          python3 base/app/review.py --input input --output report --repo "$GITHUB_REPOSITORY" --commit "$HEAD_SHA" --title "Pull request #$PR_NUMBER" --tools semgrep bandit trivy
+          python3 base/app/review.py --input input --output report --repo "$GITHUB_REPOSITORY" --commit "$HEAD_SHA" --title "Pull request #$PR_NUMBER" --tools semgrep bandit trivy trivy-iac
+          cp input/dependencies.cdx.json report/
           echo "new=$(jq '[.findings[] | select(.state=="New")] | length' report/report.json)" >> "$GITHUB_OUTPUT"
           echo "status=$(jq -r  'if all(.tools[]; .=="complete") then "complete" else "incomplete" end'  report/report.json)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
