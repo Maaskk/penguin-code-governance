@@ -81,3 +81,25 @@ test('search, scanner filter, disagreement mode, sorting and overview use report
   w.document.getElementById('conflicts').click(); assert.equal(rows(w).length, 1);
   assert.match(detail(w).textContent, /scanner severities differ/); w.close();
 });
+
+test('live review connects the selected evidence to agent advice, decisions and export', async () => {
+  const finding = sample.findings[0];
+  const w = load({...sample, run_id: 'run42', reviews: [{
+    id: 'f7', file: finding.file, line: finding.line, evidence: [finding], priority: 'warning'
+  }]});
+  const calls = [];
+  w.fetch = async (url, options) => {
+    calls.push({url, options});
+    return {ok: true, json: async () => ({question: 'Verify the digest purpose?'})};
+  };
+  const button = [...detail(w).querySelectorAll('button')].find(b => b.textContent.includes('Ask the local'));
+  await button.onclick();
+  assert.match(detail(w).textContent, /Verify the digest purpose/);
+  const form = detail(w).querySelector('form');
+  form.querySelector('input').value = 'Needs verification';
+  await form.onsubmit({preventDefault() {}});
+  assert.deepEqual(calls.map(c => c.url), ['/api/runs/run42/findings/f7/assist','/api/runs/run42/findings/f7/decision']);
+  assert.equal(JSON.parse(calls[1].options.body).reason,'Needs verification');
+  assert.ok(w.document.querySelector('a[href="/report.md?run=run42"]'));
+  w.close();
+});
