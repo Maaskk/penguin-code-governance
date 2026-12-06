@@ -90,11 +90,12 @@ test('live review connects the selected evidence to agent advice, decisions and 
   const calls = [];
   w.fetch = async (url, options) => {
     calls.push({url, options});
-    return {ok: true, json: async () => ({question: 'Verify the digest purpose?'})};
+    return {ok: true, json: async () => ({question: 'Verify the digest purpose?', trace: [{agent:'Déduplicateur',tool:'read_rules',result:['B324']}]})};
   };
   const button = [...detail(w).querySelectorAll('button')].find(b => b.textContent.includes('Ask the local'));
   await button.onclick();
   assert.match(detail(w).textContent, /Verify the digest purpose/);
+  assert.match(detail(w).querySelector('details ol').textContent, /Déduplicateurread_rules/);
   const form = detail(w).querySelector('form');
   form.querySelector('input').value = 'Needs verification';
   await form.onsubmit({preventDefault() {}});

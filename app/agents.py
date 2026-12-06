@@ -57,6 +57,8 @@ def markdown(report):
         if review.get("decision"):
             d = review["decision"]
             lines.append(f"Reviewer decision: {d['status']} ({d['priority']}). {d['reason']}")
+            if d.get("reviewer"):
+                lines.append("Reviewed by: " + d["reviewer"])
         elif review["needs_review"]:
             lines.append("Awaiting human review.")
     return "\n".join(lines) + "\n"

@@ -21,13 +21,38 @@ jobs:
           persist-credentials: false
       - name: Scan snapshots with the base branch policy
         run: bash base/app/scan.sh
+      - name: Inspect dependency manifests with Trivy
+        env:
+          IMAGE: aquasec/trivy@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
+        run: |
+          cache="$RUNNER_TEMP/trivy-db"
+          mkdir -p "$cache"
+          docker pull "$IMAGE"
+          has_db=false
+          if docker run --rm -v "$cache:/cache" "$IMAGE" --cache-dir /cache fs --download-db-only; then
+            has_db=true
+          fi
+          for side in base head; do
+            runner=(docker run --rm --network none --cpus=2 --memory=2g --cap-drop ALL
+              -v "$cache:/cache" -v "$PWD/$side:/src:ro" "$IMAGE" --cache-dir /cache fs
+              --disable-telemetry --offline-scan --skip-db-update --skip-java-db-update
+              --skip-check-update --ignorefile /dev/null --skip-dirs /src/.git)
+            if "$has_db"; then
+              "${runner[@]}" --scanners vuln --format sarif /src > "input/$side-trivy.sarif" || rm -f "input/$side-trivy.sarif"
+            fi
+            "${runner[@]}" --scanners misconfig --format sarif /src > "input/$side-trivy-iac.sarif" || rm -f "input/$side-trivy-iac.sarif"
+            if [[ "$side" == head ]]; then
+              "${runner[@]}" --format cyclonedx /src > input/dependencies.cdx.json
+            fi
+          done
       - name: Build portable report
         id: report
         env:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           PR_NUMBER: ${{ github.event.number }}
         run: |
-          python3 base/app/review.py --input input --output report --repo "$GITHUB_REPOSITORY" --commit "$HEAD_SHA" --title "Pull request #$PR_NUMBER" --tools semgrep bandit
+          python3 base/app/review.py --input input --output report --repo "$GITHUB_REPOSITORY" --commit "$HEAD_SHA" --title "Pull request #$PR_NUMBER" --tools semgrep bandit trivy trivy-iac
+          cp input/dependencies.cdx.json report/
           echo "new=$(jq '[.findings[] | select(.state=="New")] | length' report/report.json)" >> "$GITHUB_OUTPUT"
           echo "status=$(jq -r  'if all(.tools[]; .=="complete") then "complete" else "incomplete" end'  report/report.json)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4

@@ -4,13 +4,37 @@ import os
 import urllib.request
 from pathlib import Path
 from typing import Literal
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Query, Request
+from starlette.middleware.trustedhost import TrustedHostMiddleware
+from urllib.parse import urlsplit
 from fastapi.responses import HTMLResponse, PlainTextResponse
 from pydantic import BaseModel, Field
 from agents import markdown, sarif
+from accounts import authorize
+from starlette.concurrency import run_in_threadpool
 from store import database, read
 
 app=FastAPI(title="Penguin | Agent d’audit SAST orchestré multi-outils")
+
+
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1", "[::1]"])
+
+
+@app.middleware("http")
+async def protect_review_writes(request: Request, call_next):
+    if request.method == "POST":
+        origin = request.headers.get("origin")
+        if request.headers.get("sec-fetch-site") == "cross-site" or (origin and urlsplit(origin).netloc != request.headers.get("host")):
+            return PlainTextResponse("Cross-origin review requests are disabled", status_code=403)
+    status, username = await run_in_threadpool(authorize, request.headers.get("authorization", ""), request.method)
+    if status != 200:
+        headers = {"WWW-Authenticate": 'Basic realm="Penguin Review"'} if status == 401 else {}
+        return PlainTextResponse("Access denied", status_code=status, headers=headers)
+    request.state.username = username
+    response = await call_next(request)
+    response.headers["Cache-Control"] = "private, no-store"
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    return response
 
 
 def report_for(key=None):
@@ -34,10 +58,14 @@ def record(key,fid,kind,value):
 
 
 @app.get("/api/runs")
-def runs():
+def runs(limit: int = Query(50, ge=1, le=100), offset: int = Query(0, ge=0)):
     with database() as db:
-        return [dict(id=k,title=json.loads(body)["title"],commit=json.loads(body)["commit"]) for k,body in
-                db.execute("SELECT id,body FROM reports ORDER BY published DESC,rowid DESC")]
+        rows = db.execute("""
+            SELECT id, json_extract(body,'$.title'), json_extract(body,'$.repo'),
+                   json_extract(body,'$.commit'), json_array_length(body,'$.reviews')
+            FROM reports ORDER BY published DESC,rowid DESC LIMIT ? OFFSET ?
+        """, (limit, offset))
+        return [dict(id=k,title=t,repo=r,commit=c,findings=n) for k,t,r,c,n in rows]
 
 
 @app.get("/api/report")
@@ -62,9 +90,9 @@ class Decision(BaseModel):
 
 
 @app.post("/api/runs/{key}/findings/{fid}/decision")
-def decide(key:str,fid:str,decision:Decision):
+def decide(key:str,fid:str,decision:Decision,request:Request):
     finding_for(key,fid)
-    return record(key,fid,"decision",decision.model_dump())
+    return record(key,fid,"decision",dict(**decision.model_dump(),reviewer=request.state.username))
 
 
 @app.get("/api/runs/{key}/history")
@@ -78,7 +106,7 @@ def history(key:str):
 @app.post("/api/runs/{key}/findings/{fid}/assist")
 def assist(key:str,fid:str):
     finding=finding_for(key,fid)
-    if finding.get("advice") and finding["advice"].get("policy")==2 and finding["advice"].get("decision_seen")==finding.get("decision"):
+    if finding.get("advice") and finding["advice"].get("policy")==2 and finding["advice"].get("model")==os.getenv("PENGUIN_MODEL","qwen2.5:0.5b") and finding["advice"].get("decision_seen")==finding.get("decision"):
         return finding["advice"]
     # The model may request only these local read tools. A reviewer owns the verdict.
     report = report_for(key)
@@ -100,7 +128,7 @@ def assist(key:str,fid:str):
     context = {"family": finding["family"], "priority": finding["priority"]}
     url=os.getenv("MODEL_ENDPOINT","http://penguin-model:11434/api/generate")
     def ask(prompt,schema):
-        body=dict(model="qwen2.5:0.5b",prompt=prompt,format=schema,stream=False,
+        body=dict(model=os.getenv("PENGUIN_MODEL","qwen2.5:0.5b"),prompt=prompt,format=schema,stream=False,
                   options=dict(temperature=0,num_predict=100,num_ctx=1024))
         req=urllib.request.Request(url,data=json.dumps(body).encode(),headers={"Content-Type":"application/json"})
         with urllib.request.urlopen(req,timeout=90) as reply:
@@ -127,7 +155,7 @@ def assist(key:str,fid:str):
             raise ValueError("Unexpected review question")
     except (OSError,KeyError,ValueError) as error:
         raise HTTPException(503,"Local review model unavailable. Manual review remains available.") from error
-    return record(key,fid,"advice",dict(policy=2,question=result["question"][:600],trace=trace,model="qwen2.5:0.5b",decision_seen=finding.get("decision")))
+    return record(key,fid,"advice",dict(policy=2,question=result["question"][:600],trace=trace,model=os.getenv("PENGUIN_MODEL","qwen2.5:0.5b"),decision_seen=finding.get("decision")))
 
 @app.get("/report.sarif")
 def export_sarif(run: str|None=None):

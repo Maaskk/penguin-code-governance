@@ -28,7 +28,7 @@ jobs:
             const marker = '<!-- penguin-pr-review -->';
             let summary = 'Partial scan. The scanner or report job did not finish.';
             if (run.conclusion === 'success' && artifact?.name.startsWith('penguin-complete-')) {
-              summary = 'Semgrep and Bandit completed. New alerts: **' + artifact.name.split('-')[2] + '**.';
+              summary = 'All configured scanners completed. New alerts: **' + artifact.name.split('-')[2] + '**.';
             }
             const body = [marker,'### Penguin code review',summary,'Commit: `'+current.head.sha.slice(0,12)+'`','[Scan run and downloadable report]('+run.html_url+')'].join('\n\n');
             const args = {...repo,issue_number:pr.number};
