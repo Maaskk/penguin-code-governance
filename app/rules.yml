@@ -1,0 +1,11 @@
+rules:
+  - id: java-console-output
+    languages: [java]
+    severity: WARNING
+    message: Review console output for unintended disclosure.
+    pattern: System.out.println(...);
+  - id: python-debug-output
+    languages: [python]
+    severity: INFO
+    message: Review diagnostic output before merging.
+    pattern: print(...)
