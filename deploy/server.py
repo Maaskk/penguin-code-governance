@@ -78,7 +78,7 @@ def history(key:str):
 @app.post("/api/runs/{key}/findings/{fid}/assist")
 def assist(key:str,fid:str):
     finding=finding_for(key,fid)
-    if finding.get("advice") and finding["advice"].get("decision_seen")==finding.get("decision"):
+    if finding.get("advice") and finding["advice"].get("policy")==2 and finding["advice"].get("decision_seen")==finding.get("decision"):
         return finding["advice"]
     # The model may request only these local read tools. A reviewer owns the verdict.
     report = report_for(key)
@@ -115,13 +115,19 @@ def assist(key:str,fid:str):
             context[choice] = tools[choice]
             trace.append({"agent":role,"tool":choice,"result":tools[choice]})
         context.update(asvs=finding["asvs_topic"], reviewer_decision=finding.get("decision"))
-        result=ask("Give one short verification question for a human reviewer. Use only these facts: "+json.dumps(context),
-                   {"type":"object","properties":{"question":{"type":"string"}},"required":["question"]})
-        if not isinstance(result["question"],str) or not result["question"].strip():
-            raise ValueError("Empty advice")
+        questions = ["Do the reported rules refer to the same operation on this line?",
+                     "What evidence supports the severity assigned to this finding?"]
+        if finding["asvs_topic"]:
+            questions.insert(0, "Is the digest at this location used for security or only as a non-security checksum?")
+        if finding.get("decision"):
+            questions.append("Does the recorded decision account for each scanner's evidence?")
+        result = ask("Select the most relevant verification question for the reviewer. " + json.dumps(context),
+                     {"type":"object","properties":{"question":{"type":"string","enum":questions}},"required":["question"]})
+        if result.get("question") not in questions:
+            raise ValueError("Unexpected review question")
     except (OSError,KeyError,ValueError) as error:
         raise HTTPException(503,"Local review model unavailable. Manual review remains available.") from error
-    return record(key,fid,"advice",dict(question=result["question"][:600],trace=trace,model="qwen2.5:0.5b",decision_seen=finding.get("decision")))
+    return record(key,fid,"advice",dict(policy=2,question=result["question"][:600],trace=trace,model="qwen2.5:0.5b",decision_seen=finding.get("decision")))
 
 @app.get("/report.sarif")
 def export_sarif(run: str|None=None):
