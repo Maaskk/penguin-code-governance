@@ -1,0 +1,37 @@
+name: Penguin scan
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+permissions:
+  contents: read
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: base
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: head
+          persist-credentials: false
+      - name: Scan snapshots with the base branch policy
+        run: bash base/app/scan.sh
+      - name: Build portable report
+        id: report
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_NUMBER: ${{ github.event.number }}
+        run: |
+          python3 base/app/review.py --input input --output report --repo "$GITHUB_REPOSITORY" --commit "$HEAD_SHA" --title "Pull request #$PR_NUMBER" --tools semgrep bandit
+          echo "new=$(jq '[.findings[] | select(.state=="New")] | length' report/report.json)" >> "$GITHUB_OUTPUT"
+          echo "status=$(jq -r  'if all(.tools[]; .=="complete") then "complete" else "incomplete" end'  report/report.json)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: penguin-${{ steps.report.outputs.status }}-${{ steps.report.outputs.new }}
+          path: report/
+          retention-days: 14

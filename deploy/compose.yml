@@ -1,0 +1,27 @@
+services:
+  reports:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    restart: unless-stopped
+    read_only: true
+    security_opt: [no-new-privileges:true]
+    volumes: ["state:/state"]
+    ports: ["127.0.0.1:18793:8080"]
+  model:
+    image: ollama/ollama:0.12.6
+    profiles: [model]
+    networks:
+      default:
+        aliases: [penguin-model]
+    restart: unless-stopped
+    mem_limit: 1200m
+    cpus: 1
+    environment:
+      OLLAMA_NUM_PARALLEL: "1"
+      OLLAMA_KEEP_ALIVE: 1m
+    volumes: ["models:/root/.ollama"]
+volumes:
+  state:
+  models:
+    name: penguin-models

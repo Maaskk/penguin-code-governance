@@ -19,3 +19,12 @@ rules:
     severity: WARNING
     message: Check whether this digest is used for a security decision.
     pattern: hashlib.md5(...)
+  - id: weak-java-digest
+    languages: [java]
+    severity: ERROR
+    message: Check the cryptographic purpose of this weak digest.
+    patterns:
+      - pattern: java.security.MessageDigest.getInstance($ALG, ...)
+      - metavariable-regex:
+          metavariable: $ALG
+          regex: '(?i)^"(md5|sha-?1)"$'
