@@ -1,5 +1,19 @@
 # Hamza workspace checkpoint · 2026-12-07
 
+## Cross-repository inbox and execution receipt integration
+
+Implementation commit `a04f0f7`. Inspected engine branch `cad89a9` and its role-workflow contract. Added a scoped, searched and paginated cross-repository inbox with assigned-to-me filtering. Added an application-side v1 receipt boundary, explicit publisher authorization, revision binding, compare-and-append versions, identical-publication replay and preserved receipt history. Agent Studio renders ingested A1–A4 results and their actual mode. No hosted execution or semantic-verification claim is inferred from admission.
+
+The application contract is a proposal awaiting coordination with Ossama. See `docs/architecture/workspace-engine-ingestion.md` for supported fields and limitations. The existing human decision and pipeline publication contracts are preserved.
+
+Validation:
+- Full Ubuntu command `PYTHONPATH=.venv/linux python3 -m unittest discover -s tests -v`: 34 tests passed in 5.334s, exit 0.
+- `tests/workspace_browser.py`: both Chrome suites passed, exit 0, browser 158.0.8127.108. Covers global inbox navigation, Agent Studio unavailable state and the prior collaboration, stale review, intake retry and severity workflows.
+- API coverage includes two authorized repositories, filtering/pagination, inaccessible repositories, execution versions/replay, explicit publisher grant, viewers, cross-commit rejection and isolation from human history.
+- `git diff --check` passed.
+
+Changed files: `deploy/integration.py`, `deploy/server.py`, `deploy/Dockerfile`, `deploy/workspace.html`, `tests/test_integration_api.py`, `tests/browser_workspace.cjs`, `docs/architecture/workspace-engine-ingestion.md` and progress/continuation records. Current inbox computes authorized case projections before paging, so scale testing and indexing remain necessary. Agent Studio populated-state rendering is API-backed but only the empty state was exercised in Chrome in this slice.
+
 ## Retry-safe manual intake
 
 Implementation commit `dc733f0`.
