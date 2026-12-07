@@ -1,0 +1,36 @@
+# Hamza workspace checkpoint · 2026-12-07
+
+Branch `hamza/r1-workspace` started clean at `1a70d93`. The primary application entry is `/workspace`. The existing report at `/?run=<run_id>` links to it. The workspace is served by FastAPI and uses the same SQLite database as the report service.
+
+| Commit | Verified change |
+| --- | --- |
+| 3a7a8c0 | Serialize human events and compare expected versions. Apply named reviewer permissions and optional account repository scopes. |
+| eceaa9a | Connect manual intake, lifecycle, decisions, discussion and assignments to the investigation room. Import optional workflow conclusions and show coverage separately. |
+| 9e61ea8 | Add repository catalog, evidence explorer and verified source lookup for authorized observations. |
+| 5f000d7 | Add command palette and assigned-work filter, require named accounts on workspace data routes, exercise both browser journeys with archived public SARIF. |
+
+## Application contract
+
+- Provision named reviewers and viewers with the existing accounts CLI and run with `PENGUIN_AUTH=accounts`. Repeat `--repo OWNER/REPO` to restrict a named account. Existing accounts without a scope have team-wide access. Password rotation preserves existing scope when no repo flags are supplied. This is a single-team service.
+- Scoped `GET /api/runs` discovers runs. `GET /api/workspace/{run}` returns immutable run metadata, persisted case projections and their ordered human history. A case is identified by **both** the run ID and case ID. Deep links use `/workspace?run=...&case=...`.
+- `POST /api/workspace/{run}/reports` creates an unverified engineer report bound to the selected revision. Report intake requires an existing published run. Machine observations remain separate.
+- Human writes send `expected_version` from the selected case. A SQLite immediate transaction compares the version, authorizes the target, and appends one event with the authenticated actor and UTC timestamp. Stale writes return 409 and the current version. Legacy decisions count toward the first version. Historical missing timestamps remain unknown.
+- Assignment, notes (comment or evidence request), and lifecycle use `POST /api/workspace/{run}/{case}/{assignment|notes|status}`. Decisions use the existing `POST /api/runs/{run}/findings/{case}/decision`. Anonymous tunnel identity cannot adjudicate. The previous report page submits the version too.
+- Configure optional `REVIEW_SOURCE_CHECKOUTS` as a server-side JSON map of repository names to operator-provisioned read-only Git checkouts. Source GET takes a run/case/observation index, resolves the stored path and revision, and calls Ossama's existing lookup and independent verification. Source absence yields 503. No checkout selection or filesystem path is accepted from the browser.
+- The existing successful-scan publication path includes the Actions conclusion, run ID, repository and revision from the retrieved run. SQLite stores optional receipts separately from report identity. Older reports show unavailable pipeline status. Head/base scanner receipts remain independent of workflow success. The screen makes no release approval from those records.
+
+## Validation
+
+| Command | Result |
+| --- | --- |
+| `python3 -m unittest discover -s tests -v` on unmodified baseline in Ubuntu | 25 passed, exit 0 |
+| `PYTHONPATH=.venv/linux python3 -m unittest discover -s tests -v` on final code in Ubuntu | 31 passed in 4.511 s, exit 0 |
+| `node --test tests/dashboard.test.cjs` | 7 passed, exit 0. jsdom emitted its existing unsupported-navigation diagnostic for reload. |
+| `.venv\Scripts\python tests/workspace_browser.py` with Playwright and Chrome | Both workspace and legacy severity journeys passed, exit 0, Chrome 158.0.8127.108. Legacy evidence remained Semgrep error and PMD warning, suggestion error, adjudication note, zero page errors. |
+
+Use FastAPI 0.115.12, httpx 0.28.1 and Uvicorn 0.34.3 for reproduction. The browser runner uses an ephemeral loopback port, disposable database, generated test credentials, the repository's public R0 SARIF and a deliberately absent base scan. Set `PLAYWRIGHT_MODULE` and `CHROME_BIN` when using an external local Playwright installation. Optional `WORKSPACE_SCREENSHOT` captures a full-page image. [Verified browser fixture](workspace-fixture.png).
+
+The browser journey exercises keyboard search/navigation, filter and empty results, observation deep link, unavailable source, two open reviewers, intake, persisted discussion, restricted accounts and 390px layout. API tests race two HTTP writes, check scoped reads and every mutation, validate a real commit-bound Git citation and check report identity with an optional pipeline receipt. Native Windows was unsuitable for the complete inherited suite due to POSIX planner and archive behavior. Ubuntu reproduced the full baseline.
+
+Changed files: `.gitignore`, `.github/workflows/dashboard.yml`, `.github/workflows/publish.yml`, `app/review.html`, `deploy/{Dockerfile,accounts.py,server.py,store.py,workspace.py,workspace.html}`, `tests/{browser_severity.cjs,browser_workspace.cjs,test_workspace_api.py,workspace_browser.py}`, `docs/{workspace-fixture.png,HAMZA_PROGRESS.md,HAMZA_NEXT.md}`.
+
