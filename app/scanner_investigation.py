@@ -38,7 +38,7 @@ def _read(scope, artifact):
     return rows
 
 
-def investigate_observation(checkout, scope, artifact, source_ref, location_index):
+def plan_observation(scope, artifact, source_ref, location_index):
     """Select an observation from raw SARIF; never trust a caller-supplied line.
 
     Local deterministic replay only. The source path is selected through the
@@ -60,8 +60,7 @@ def investigate_observation(checkout, scope, artifact, source_ref, location_inde
         raise ScanBindingError("Scanner path is outside authorized scope")
     line = row["line"]
     target = Target("scanner-location", "source", path, max(1, line - 3), line)
-    result = investigate(checkout, scope.commit, [target])
-    result["observation"] = {
+    observation = {
         "tool": scope.tool, "artifact_sha256": scope.artifact_sha256,
         "source_ref": source_ref, "location_index": location_index,
         "scanner_file": row["file"], "source_path": path, "line": line,
@@ -69,4 +68,11 @@ def investigate_observation(checkout, scope, artifact, source_ref, location_inde
         "severity_source": row["severity_source"],
         "raw_severity": row["raw_severity"],
     }
+    return [target], observation
+
+
+def investigate_observation(checkout, scope, artifact, source_ref, location_index):
+    targets, observation = plan_observation(scope, artifact, source_ref, location_index)
+    result = investigate(checkout, scope.commit, targets)
+    result["observation"] = observation
     return result

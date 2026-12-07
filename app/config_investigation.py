@@ -47,7 +47,7 @@ def read_bindings(artifact, expected_sha256):
     return rows
 
 
-def investigate_binding(checkout, scope, artifact, row_index):
+def plan_binding(scope, artifact, row_index):
     if not isinstance(scope.commit, str) or not OID.fullmatch(scope.commit):
         raise ConfigBindingError("Invalid trusted commit")
     rows = read_bindings(artifact, scope.artifact_sha256)
@@ -73,7 +73,15 @@ def investigate_binding(checkout, scope, artifact, row_index):
                    for n in sorted({load, read, sink})]
     start, end = scope.resources[resource]
     targets.append(Target("configuration", "configuration", resource, start, end))
-    result = investigate(checkout, scope.commit, targets)
+    binding = dict(artifact_sha256=scope.artifact_sha256, row_index=row_index,
+                   source=source, sink_line=sink, load_line=load, read_line=read,
+                   resource=resource, resource_sha256=digest, key=key,
+                   analyzer_classification=classification)
+    return targets, binding
+
+
+def finalize_binding(result, binding):
+    digest, key = binding["resource_sha256"], binding["key"]
     citation = result["evidence"].get("configuration")
     if citation and citation["sha256"] != digest:
         raise ConfigBindingError("Resource digest differs from analyzer observation")
@@ -82,8 +90,10 @@ def investigate_binding(checkout, scope, artifact, row_index):
     if citation and not any(re.match(r"^\s*" + re.escape(key) + r"\s*[=:]", line)
                             for line in citation["text"].splitlines()):
         result.update(status="needs_review", reason="property_key_not_visible")
-    result["binding"] = dict(artifact_sha256=scope.artifact_sha256, row_index=row_index,
-                             source=source, sink_line=sink, load_line=load, read_line=read,
-                             resource=resource, resource_sha256=digest, key=key,
-                             analyzer_classification=classification)
+    result["binding"] = binding
     return result
+
+
+def investigate_binding(checkout, scope, artifact, row_index):
+    targets, binding = plan_binding(scope, artifact, row_index)
+    return finalize_binding(investigate(checkout, scope.commit, targets), binding)

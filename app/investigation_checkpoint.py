@@ -19,7 +19,7 @@ class CheckpointError(ValueError):
     pass
 
 
-def advance(database, run_id, repository_id, checkout, commit, targets):
+def advance(database, run_id, repository_id, checkout, commit, targets, *, context=None):
     """Collect at most one new target, or return the revalidated saved result.
 
     Interrupted read-only operations may be retried. Completed steps are not
@@ -36,6 +36,7 @@ def advance(database, run_id, repository_id, checkout, commit, targets):
                Path(__file__).with_name("source_evidence.py"))
     contract = json.dumps({"repository": repository_id, "checkout": str(checkout),
                            "commit": commit, "targets": [asdict(t) for t in targets],
+                           "context": context,
                            "policy": {p.name: hashlib.sha256(p.read_bytes()).hexdigest()
                                       for p in modules}}, sort_keys=True)
     with closing(sqlite3.connect(database, timeout=15)) as db, db:
