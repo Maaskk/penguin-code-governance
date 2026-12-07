@@ -1,0 +1,3 @@
+# Source evidence primitive
+
+2026-12-07. Built on e99fa84, in a separate branch. Local read-only Git object lookup, bounded text excerpts, exact commit and blob identity, SHA-256 and independent byte revalidation. Four focused unittest cases passed in a temporary Git repository (Python, no model calls, no new packages). The full repository suite and live deployment have not been rerun. This primitive is not yet wired into agents, hosted inference or the UI. It supports regular tracked UTF-8 text files only; evidence identity does not prove the correctness of a security verdict. Next: capability-scoped integration, adversarial fixture tests, provider consent and disjoint benchmark evaluation.
