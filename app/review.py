@@ -6,6 +6,12 @@ import json
 from pathlib import Path
 
 
+if __package__:
+    from .sarif_levels import resolve
+else:
+    from sarif_levels import resolve
+
+
 MAX_SARIF_BYTES = 32 * 1024 * 1024
 
 
@@ -31,12 +37,6 @@ def read_scan(path):
                 continue
             if run.get("externalPropertyFileReferences"):
                 issues.add("external_properties_unresolved")
-            try:
-                descriptors = run.get("tool", {}).get("driver", {}).get("rules", [])
-                default_levels = {d["id"]: d.get("defaultConfiguration", {}).get("level", "warning") for d in descriptors}
-            except (KeyError, AttributeError, TypeError):
-                issues.add("malformed_rule_metadata")
-                descriptors, default_levels = [], {}
             invocations = run.get("invocations", [])
             if not isinstance(invocations, list):
                 issues.add("malformed_invocation")
@@ -45,8 +45,6 @@ def read_scan(path):
                 if not isinstance(inv, dict) or inv.get("executionSuccessful") is not True:
                     issues.add("execution_unconfirmed")
                 if isinstance(inv, dict):
-                    if inv.get("ruleConfigurationOverrides"):
-                        issues.add("rule_override_unresolved")
                     for field in ("toolExecutionNotifications", "toolConfigurationNotifications"):
                         notes = inv.get(field, [])
                         if not isinstance(notes, list) or any(not isinstance(n, dict) or n.get("level", "warning") in ("warning", "error") for n in notes):
@@ -64,23 +62,12 @@ def read_scan(path):
                         physical = location.get("physicalLocation", {})
                         uri = physical.get("artifactLocation", {}).get("uri", "(unspecified)")
                         line = physical.get("region", {}).get("startLine", 0)
-                        rule = result.get("ruleId")
-                        rule_index = result.get("ruleIndex", -1)
-                        if type(rule_index) is not int or rule_index < -1:
-                            raise TypeError
-                        if rule_index >= 0:
-                            indexed = descriptors[rule_index]["id"]
-                            if rule is not None and rule != indexed:
-                                raise TypeError
-                            rule = indexed
+                        rule, levels = resolve(run, result)
                         msg = result["message"]["text"]
-                        level = result.get("level", default_levels.get(rule, "warning"))
-                        if level not in ("note", "warning", "error", "none"):
-                            raise TypeError
-                        if type(line) is not int or line < 0 or not all(isinstance(v, str) for v in (rule, msg, uri, level)):
+                        if type(line) is not int or line < 0 or not all(isinstance(v, str) for v in (rule, msg, uri)):
                             raise TypeError
                         rows.append(dict(rule=rule, file=uri.removeprefix("file:///src/").removeprefix("/src/").removeprefix("./"),
-                                         line=line, severity=level, message=msg, fingerprint=result.get("partialFingerprints", {}),
+                                         line=line, **levels, message=msg, fingerprint=result.get("partialFingerprints", {}),
                                          source_ref=f"{receipt['sha256']}#/runs/{run_index}/results/{index}",
                                          location_index=loc_index if locations else None))
                 except (KeyError, TypeError, AttributeError, IndexError):

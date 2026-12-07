@@ -98,6 +98,8 @@ def read(key=None):
         by_id={r["id"]:r for r in report["reviews"]}
         for finding,kind,body in db.execute("SELECT finding,kind,body FROM events WHERE run=? ORDER BY seq",(key,)):
             by_id[finding][kind]=json.loads(body)
+        for review in by_id.values():
+            review["adjudicated_severity"] = review.get("decision", {}).get("priority")
         report["run_id"]=key
         return report
 

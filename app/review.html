@@ -176,15 +176,17 @@ if(report.run_id){
       const assessment = group.asvs_assessment;
       add(detail, 'p', assessment.id + ' · ' + assessment.status.replaceAll('_',' ') + '. ' + assessment.question, 'muted');
     }
+    if (group.decision) add(detail, 'p', 'Reviewer-adjudicated severity: ' + group.decision.priority);
+    else if (group.priority) add(detail, 'p', 'Suggested priority: ' + group.priority + ' · awaiting reviewer adjudication');
     if (group.family) add(detail, 'p', 'Rule family: ' + group.family, 'muted');
     if (differs(group)) add(detail, 'p', 'Review requested \u00b7 scanner severities differ. Compare the original evidence before deciding on this finding.', 'conflict-notice');
     const cards = add(detail, 'div', '', 'cards');
     for (const row of group.items) {
       const card = add(cards, 'article', ''); add(card, 'h3', row.tool || 'Unknown scanner');
       const fields = add(card, 'dl', '');
-      for (const [label, value] of [['File', row.file], ['Line', row.line], ['Scanner rule', row.rule], ['Original severity', row.severity], ['Review state', row.state], ['Original message', row.message]]) {
+      for (const [label, value] of [['File', row.file], ['Line', row.line], ['Scanner rule', row.rule], ['Scanner level (raw)', Object.hasOwn(row,'raw_severity') ? row.raw_severity ?? 'Omitted' : 'Unavailable in this report'], [Object.hasOwn(row,'raw_severity') ? 'Normalized scanner severity' : 'Original severity', row.severity], ['Severity source', row.severity_source || 'Legacy report'], ['Review state', row.state], ['Original message', row.message]]) {
         add(fields, 'dt', label); const field = add(fields, 'dd', value ?? 'Not provided');
-        if (label === 'Original severity') { field.className = 'severity-value'; field.dataset.level = row.severity; }
+        if (label === 'Original severity' || label === 'Normalized scanner severity') { field.className = 'severity-value'; field.dataset.level = row.severity; }
       }
       if (row.source_ref) {
         add(fields, 'dt', 'Raw SARIF reference');

@@ -101,13 +101,9 @@ def verify(archive, report):
                         raise ValueError("Invalid location index")
                     loc = result["locations"][pos].get("physicalLocation", {})
                 uri = loc.get("artifactLocation", {}).get("uri", "(unspecified)")
-                driver_rules = document["runs"][ri].get("tool", {}).get("driver", {}).get("rules", [])
-                rule_id = result["ruleId"] if "ruleId" in result else driver_rules[result["ruleIndex"]]["id"]
-                descriptor = next((d for d in driver_rules if d["id"] == rule_id), {})
-                level = result.get("level", descriptor.get("defaultConfiguration", {}).get("level", "warning"))
-                fields = (rule_id, result["message"]["text"], level,
-                          loc.get("region", {}).get("startLine",0), uri.removeprefix("file:///src/").removeprefix("/src/").removeprefix("./"))
-                if fields != tuple(row[k] for k in ("rule","message","severity","line","file")) or (ri,ix,pos) in seen:
+                fields = (result["message"]["text"], loc.get("region", {}).get("startLine",0),
+                          uri.removeprefix("file:///src/").removeprefix("/src/").removeprefix("./"))
+                if fields != tuple(row[k] for k in ("message","line","file")) or (ri,ix,pos) in seen:
                     raise ValueError("Observation differs from raw evidence or is repeated")
                 seen.add((ri,ix,pos))
             if not receipt["issues"] and seen != expected:

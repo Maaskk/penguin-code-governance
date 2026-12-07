@@ -106,7 +106,7 @@ def sarif(report):
             location = {"artifactLocation": {"uri": f["file"]}}
             if f["line"] > 0:
                 location["region"] = {"startLine": f["line"]}
-            results.append({"ruleId": f["rule"], "level": f["severity"] if f["severity"] in LEVELS else "none",
+            results.append({"kind": f.get("result_kind","fail"), "ruleId": f["rule"], "level": f["severity"] if f["severity"] in LEVELS else "none",
                             "message": {"text": f["message"]}, "locations": [{"physicalLocation": location}]})
         runs.append({"tool": {"driver": {"name": tool}}, "results": results,
                      "invocations": [{"executionSuccessful": status == "complete"}]})

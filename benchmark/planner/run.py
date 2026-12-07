@@ -26,7 +26,7 @@ IMAGES = {"semgrep": "semgrep/semgrep@sha256:6b9720fe4840fd9469f9189ce61a8cfa5ff
 
 
 def contract(mode, model):
-    files = [FILES, Path(__file__), Path(provider.__file__), ROOT/"app/review.py", *CONFIG.values()]
+    files = [FILES, Path(__file__), Path(provider.__file__), ROOT/"app/review.py", ROOT/"app/sarif_levels.py", *CONFIG.values()]
     return dict(commit=PIN, mode=mode, model=model, images=IMAGES,
                 hashes={p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in files})
 
