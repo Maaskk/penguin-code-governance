@@ -37,6 +37,8 @@ async def protect_review_writes(request: Request, call_next):
         scope = db.execute("SELECT repos FROM scopes WHERE name=?", (username,)).fetchone()
         role = db.execute("SELECT role FROM users WHERE name=?", (username,)).fetchone()
     named = os.getenv("PENGUIN_AUTH", "tunnel") == "accounts"
+    if request.url.path.startswith("/api/workspace/") and not named:
+        return PlainTextResponse("Named accounts are required for the investigation workspace", status_code=403)
     request.state.can_review = named and role is not None and role[0] == "reviewer"
     token = repo_scope.set(json.loads(scope[0]) if named and scope else None)
     try:

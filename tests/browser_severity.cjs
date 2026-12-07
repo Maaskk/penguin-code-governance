@@ -6,7 +6,9 @@ const assert = require('node:assert/strict');
   assert.equal(url.hostname, '127.0.0.1');
   const browser = await chromium.launch({executablePath: process.env.CHROME_BIN, headless: true});
   try {
-    const page = await browser.newPage();
+    const page = await browser.newPage(process.env.FIXTURE_PASSWORD ? {
+      httpCredentials:{username:'fixture-reviewer',password:process.env.FIXTURE_PASSWORD}
+    } : {});
     const errors = [];
     page.on('pageerror', e => errors.push(e.message));
     const report = await (await page.request.get(url.origin+'/api/report')).json();

@@ -68,6 +68,7 @@ class WorkspaceAPI(unittest.TestCase):
         self.assertEqual(self.api.get("/api/runs",auth=("other",self.password)).json(),[])
         with patch.dict(os.environ, PENGUIN_AUTH="tunnel"):
             self.assertEqual(self.api.post(self.decision,json=self.payload).status_code,403)
+            self.assertEqual(self.api.get(self.base).status_code,403)
 
     def test_manual_collaboration_persists(self):
         response=self.post(self.base+"/reports",dict(title="Manual finding",description="Engineer observation",proposed_severity="warning"))

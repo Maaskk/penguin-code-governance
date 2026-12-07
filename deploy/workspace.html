@@ -15,9 +15,15 @@ article,.event{border-top:1px solid var(--line);padding:12px 0}.chip{display:inl
 dl{display:grid;grid-template-columns:auto 1fr;gap:7px 14px}dd{margin:0;white-space:pre-wrap}main,aside,section{overflow-wrap:anywhere}.alert{color:#ffd5a1}.empty{color:var(--muted);padding:12px 0}dialog{width:min(480px,95vw)}dialog::backdrop{background:#0009}
 @media(max-width:1100px){.grid{grid-template-columns:minmax(180px,.65fr) minmax(0,1.65fr)}#inspector{grid-column:2}}
 @media(max-width:680px){.grid{display:block}.panel{margin:10px 0}#queue{max-height:260px;overflow:auto}.context{margin-left:0}.toolbar>*{min-width:0}}
+nav label{min-width:0;max-width:100%}nav select{min-width:0;width:100%}
+@media(max-width:680px){nav label{width:100%}dl{grid-template-columns:minmax(65px,auto) minmax(0,1fr)}}
 </style></head><body>
 <header><span class="brand"><b class="mark" aria-hidden="true">&#9707;</b> Engineering workspace</span><span>/ Investigations</span><span class="context" id="identity"></span></header>
 <main><h1>Investigations</h1><div id="context" class="sub"></div>
+<div class="toolbar"><button type="button" id="jump" disabled>Jump to… <kbd>Ctrl / ⌘ K</kbd></button>
+<label><input type="checkbox" id="mine">Assigned to me in this scan</label></div>
+<dialog id="commands"><h2>Jump to</h2><label>Find a repository or investigation<input id="lookup" type="search" autocomplete="off"></label>
+<div id="matches"></div><button type="button" id="close-commands">Close</button></dialog>
 <details id="catalog"><summary>Repository catalog</summary><div id="catalog-rows"></div></details>
 <nav aria-label="Report navigation"><label>Repository<select id="repo"></select></label><label>Scan revision<select id="runs"></select></label><a id="legacy" hidden>Scan report</a><button id="intake" class="primary" hidden>Submit finding</button></nav>
 <details id="delivery"><summary>Pipeline and release evidence</summary><div id="receipts"></div></details>
@@ -75,6 +81,7 @@ function scanEvidence() {
 function renderQueue() {
   const query=$('search').value.toLowerCase().trim(), state=$('filter').value;
   const list=data.investigations.filter(item => (!state || item.status===state) &&
+    (!$('mine').checked || item.owner===data.user) &&
     [item.title,item.file,item.owner,item.family,...item.evidence.map(r=>r.rule)].join(' ').toLowerCase().includes(query));
   $('queue').replaceChildren();
   for (const item of list) {
@@ -83,6 +90,40 @@ function renderQueue() {
     element(link,'small',item.status.replaceAll('_',' ')+' · '+(item.owner||'Unassigned'));
   }
   if (!list.length) element($('queue'),'p','No investigations match this view.','empty');
+}
+function enableCommands(){
+  const entries=[...data.investigations.map(item=>({label:item.title,type:'Investigation',url:destination(key,item.id)}))];
+  for(const repo of new Set(runs.map(run=>run.repo))){
+    entries.push({label:repo,type:'Repository',url:destination(runs.find(run=>run.repo===repo).id)});
+  }
+  function matches(){
+    const query=$('lookup').value.trim().toLowerCase();
+    const options=entries.filter(e=>e.label.toLowerCase().includes(query))
+      .sort((a,b)=>Number(b.label.toLowerCase().startsWith(query))-Number(a.label.toLowerCase().startsWith(query)));
+    $('matches').replaceChildren();
+    for(const entry of options.slice(0,20)){
+      const link=element($('matches'),'a',entry.label,'entry');link.href=entry.url;element(link,'small',entry.type);
+    }
+    if(!options.length)element($('matches'),'p','No matching records.');
+  }
+  $('jump').disabled=false;
+  $('jump').onclick=()=>{$('lookup').value='';matches();$('commands').showModal();$('lookup').focus();};
+  $('lookup').oninput=matches;
+  $('close-commands').onclick=()=>$('commands').close();
+  document.addEventListener('keydown',e=>{
+    if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k' && !document.querySelector('dialog[open]')){
+      e.preventDefault();$('jump').click();
+    }
+  });
+  $('commands').onkeydown=e=>{
+    const links=[...$('matches').querySelectorAll('a')];
+    if(e.key==='Enter' && document.activeElement===$('lookup') && links.length){
+      e.preventDefault();links[0].click();
+    }else if(['ArrowDown','ArrowUp'].includes(e.key)&&links.length){
+      e.preventDefault();const step=e.key==='ArrowDown'?1:-1;
+      links[Math.min(links.length-1,Math.max(0,links.indexOf(document.activeElement)+step))].focus();
+    }
+  };
 }
 function listEvidence(){
   const query=$('evidence-search').value.toLowerCase().trim();
@@ -214,6 +255,9 @@ async function start() {
   const fid=url.searchParams.get('case');
   selected=fid?data.investigations.find(i=>i.id===fid):data.investigations[0];
   $('search').value=url.searchParams.get('q')||'';$('filter').value=url.searchParams.get('status')||'';
+  $('mine').checked=url.searchParams.get('owner')==='me';
+  $('mine').onchange=()=>{const loc=new URL(location.href);if($('mine').checked)loc.searchParams.set('owner','me');
+    else loc.searchParams.delete('owner');history.replaceState(null,'',loc);renderQueue();};
   const update=()=>{const loc=new URL(location.href);for(const [id,param] of [['search','q'],['filter','status']]){
     if($(id).value)loc.searchParams.set(param,$(id).value);else loc.searchParams.delete(param);}
     history.replaceState(null,'',loc);renderQueue();};
@@ -221,7 +265,7 @@ async function start() {
   $('queue').onkeydown=e=>{if(!['ArrowDown','ArrowUp'].includes(e.key))return;e.preventDefault();
     const links=[...$('queue').querySelectorAll('a')], i=links.indexOf(document.activeElement);
     links[Math.max(0,Math.min(links.length-1,i+(e.key==='ArrowDown'?1:-1)))]?.focus();};
-  renderQueue();scanEvidence();
+  renderQueue();scanEvidence();enableCommands();
   $('explorer').ontoggle=()=>{if($('explorer').open)listEvidence();};
   $('evidence-search').oninput=listEvidence;
   $('notice').textContent='';
