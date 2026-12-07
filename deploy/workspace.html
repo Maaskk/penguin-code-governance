@@ -51,8 +51,8 @@ function destination(run, id) {
   if (id) next.searchParams.set('case',id); else next.searchParams.delete('case');
   return next;
 }
-async function api(path, body) {
-  const response = await fetch(path, body ? {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)} : {});
+async function api(path, body, headers = {}) {
+  const response = await fetch(path, body ? {method:'POST',headers:{'Content-Type':'application/json',...headers},body:JSON.stringify(body)} : {});
   if (!response.ok) {
     const message = {401:'Sign in to continue.',403:'You do not have permission.',404:'Record unavailable.',409:'Another engineer updated this investigation. Reload and compare the latest history before resubmitting.',422:'Check the fields and reviewer access.'};
     const error = new Error(message[response.status] || 'Request failed. Retry after refreshing.');
@@ -246,9 +246,15 @@ async function start() {
   $('legacy').hidden=false;$('legacy').href='/?run='+encodeURIComponent(key);
   $('intake').hidden=!data.can_review;$('target').textContent=$('context').textContent;
   $('intake').onclick=()=>$('dialog').showModal();$('cancel').onclick=()=>$('dialog').close();
+  let submissionAttempt;
   $('submission').onsubmit=async e=>{
     e.preventDefault();const button=e.submitter;button.disabled=true;
-    try{const saved=await api('/api/workspace/'+key+'/reports',Object.fromEntries(new FormData(e.target)));
+    const body=Object.fromEntries(new FormData(e.target));
+    const serialized=JSON.stringify(body);
+    if(!submissionAttempt || submissionAttempt.serialized!==serialized){
+      submissionAttempt={serialized,token:crypto.randomUUID()};
+    }
+    try{const saved=await api('/api/workspace/'+key+'/reports',body,{'Idempotency-Key':submissionAttempt.token});
       location.assign(destination(key,saved.id));}
     catch(error){$('submit-error').textContent=error.message;button.disabled=false;}
   };

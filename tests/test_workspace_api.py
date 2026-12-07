@@ -4,6 +4,7 @@ import json
 import subprocess
 import sys
 import tempfile
+import uuid
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -18,6 +19,30 @@ from server import app
 
 
 class WorkspaceAPI(unittest.TestCase):
+    def test_submission_retry_is_atomic_scoped_and_content_bound(self):
+        path = self.base + "/reports"
+        token = str(uuid.uuid4())
+        headers = {"Idempotency-Key": token}
+        body = dict(title="Retry-safe report", description="Observation from an engineer", proposed_severity="warning")
+        def submit():
+            return self.api.post(path, json=body, headers=headers, auth=("writer", self.password))
+        with ThreadPoolExecutor(2) as pool:
+            responses = list(pool.map(lambda _: submit(), range(2)))
+        self.assertEqual([r.status_code for r in responses], [201, 201])
+        self.assertEqual(responses[0].json(), responses[1].json())
+        self.assertEqual(submit().json(), responses[0].json())
+        changed = self.api.post(path, json=dict(body, title="Different payload"),
+                                headers=headers, auth=("writer", self.password))
+        self.assertEqual(changed.status_code, 409)
+        denied = self.api.post(path, json=body, headers=headers, auth=("other", self.password))
+        self.assertEqual(denied.status_code, 404)
+        self.assertEqual(self.api.post(path, json=body, headers={"Idempotency-Key":"bad"},
+                                      auth=("writer", self.password)).status_code, 422)
+        with store.database() as db:
+            self.assertEqual(db.execute("SELECT count(*) FROM events WHERE kind='submitted'").fetchone()[0], 1)
+            db.execute("UPDATE scopes SET repos='[]' WHERE name='writer'")
+        self.assertEqual(submit().status_code, 404)
+
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)

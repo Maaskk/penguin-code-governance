@@ -1,12 +1,13 @@
 """Team-scoped human investigations. The scan report stays immutable."""
 import json
+import hashlib
 import os
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Header, HTTPException, Request
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
@@ -151,13 +152,31 @@ def inbox(key: str, request: Request):
 
 
 @router.post("/api/workspace/{key}/reports", status_code=201)
-def submit(key: str, data: Intake, request: Request):
+def submit(key: str, data: Intake, request: Request,
+           idempotency_key: Annotated[uuid.UUID | None, Header()] = None):
     require_reviewer(request)
     with database() as db:
         db.execute("BEGIN IMMEDIATE")
         authorized_report(db, key)
+        db.execute("""CREATE TABLE IF NOT EXISTS submissions (
+            run TEXT NOT NULL, actor TEXT NOT NULL, token TEXT NOT NULL,
+            digest TEXT NOT NULL, finding TEXT NOT NULL,
+            PRIMARY KEY (run,actor,token))""")
+        payload = data.model_dump()
+        digest = hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
+        token = str(idempotency_key) if idempotency_key else None
+        actor = request.state.username
+        if token:
+            prior = db.execute("SELECT digest,finding FROM submissions WHERE run=? AND actor=? AND token=?",
+                               (key, actor, token)).fetchone()
+            if prior:
+                if prior[0] != digest:
+                    raise HTTPException(409, "Submission key was already used with different content")
+                return {"id": prior[1], "version": 1}
         fid = "manual-" + uuid.uuid4().hex
-        append(db, key, fid, "submitted", data.model_dump(), request.state.username, 1)
+        append(db, key, fid, "submitted", payload, actor, 1)
+        if token:
+            db.execute("INSERT INTO submissions VALUES(?,?,?,?,?)", (key, actor, token, digest, fid))
         return {"id": fid, "version": 1}
 
 

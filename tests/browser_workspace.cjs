@@ -47,8 +47,24 @@ async function run() {
     await page.getByRole('button',{name:'Submit finding'}).click();
     await page.getByLabel('Title',{exact:true}).fill('Disposable manual report');
     await page.getByLabel('Evidence and description').fill('Unverified fixture observation.');
+    const tokens=[];
+    await page.route('**/api/workspace/*/reports',async route=>{
+      tokens.push(route.request().headers()['idempotency-key']);
+      if(tokens.length===1){
+        const saved=await route.fetch();
+        assert.equal(saved.status(),201);
+        await route.abort('connectionreset');
+      } else await route.continue();
+    });
+    await page.getByRole('button',{name:'Submit report'}).click();
+    await page.locator('#submit-error').filter({hasText:/./}).waitFor();
     await page.getByRole('button',{name:'Submit report'}).click();
     await page.locator('#room h2').filter({hasText:'Disposable manual report'}).waitFor();
+    assert.equal(tokens.length,2);
+    assert.ok(tokens[0]);
+    assert.equal(tokens[0],tokens[1]);
+    const workspace=await(await page.request.get(url.origin+'/api/workspace/'+url.searchParams.get('run'))).json();
+    assert.equal(workspace.investigations.filter(i=>i.title==='Disposable manual report').length,1);
     await page.locator('summary').filter({hasText:'Add to discussion'}).click();
     await page.getByLabel('Type',{exact:true}).selectOption('evidence_request');
     await page.getByLabel('Message',{exact:true}).fill('Please verify this fixture.');
