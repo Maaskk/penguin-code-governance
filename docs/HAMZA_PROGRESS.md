@@ -1,5 +1,21 @@
 # Hamza workspace checkpoint · 2026-12-07
 
+## Retry-safe manual intake
+
+Implementation commit `dc733f0`.
+
+The report endpoint accepts an optional UUID `Idempotency-Key` header. A new SQLite table stores the key, authenticated actor, run, normalized payload digest and original finding ID in the same transaction as intake. Identical concurrent requests return one investigation. Reusing a key with different content returns 409. Authorization is checked again on every retry, including after access revocation. Requests without the header retain the earlier API behavior.
+
+The submission form retains its attempt token after a failed response and generates a new token when the form content changes. This covers retries in the same open page. Persistence of unsent drafts across page reload remains future work.
+
+Validation after this slice:
+
+- Full Ubuntu suite, `PYTHONPATH=.venv/linux python3 -m unittest discover -s tests -v`: **32 passed in 9.261s**, exit 0.
+- `tests/workspace_browser.py`: **both Chrome suites passed**, exit 0, Chrome 158.0.8127.108. The workspace test committed the first intake request then aborted its response, retried the same form, and verified the same token and exactly one persisted investigation.
+- API tests cover simultaneous identical requests, changed payload, malformed UUID, repository denial and access revocation. Disposable local databases only.
+
+Changed files for this slice: `deploy/workspace.py`, `deploy/workspace.html`, `tests/test_workspace_api.py`, `tests/browser_workspace.cjs`, and these continuation records.
+
 Branch `hamza/r1-workspace` started clean at `1a70d93`. The primary application entry is `/workspace`. The existing report at `/?run=<run_id>` links to it. The workspace is served by FastAPI and uses the same SQLite database as the report service.
 
 | Commit | Verified change |
