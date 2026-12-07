@@ -1,3 +1,4 @@
+from contextlib import closing
 import hashlib
 import json
 import sqlite3
@@ -93,7 +94,7 @@ advance_binding(root / "state.db", "run", "fixture", root, scope, root / "bindin
         result = subprocess.run([sys.executable, "-c", child, str(self.root), self.commit,
                                  self.scope.artifact_sha256], cwd=Path(__file__).resolve().parents[1], timeout=20)
         self.assertEqual(result.returncode, 73)
-        with sqlite3.connect(self.db) as db:
+        with closing(sqlite3.connect(self.db)) as db, db:
             self.assertEqual(db.execute("SELECT count(*) FROM steps").fetchone()[0], 1)
         resumed = self.step()
         self.assertEqual(resumed["status"], "evidence_ready")

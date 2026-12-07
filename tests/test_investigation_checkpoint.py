@@ -1,3 +1,4 @@
+from contextlib import closing
 import json
 import sqlite3
 import subprocess
@@ -59,7 +60,7 @@ class CheckpointTest(unittest.TestCase):
 
     def test_tampered_citation_rejected(self):
         self.step()
-        with sqlite3.connect(self.db) as db:
+        with closing(sqlite3.connect(self.db)) as db, db:
             raw = db.execute("SELECT citation FROM steps").fetchone()[0]
             citation = json.loads(raw)
             citation["text"] = "forged"
@@ -70,7 +71,7 @@ class CheckpointTest(unittest.TestCase):
     def test_valid_citation_from_wrong_target_rejected(self):
         self.step()
         other = GitEvidence(self.root, self.commit).lookup("a.properties", 1, 1)
-        with sqlite3.connect(self.db) as db:
+        with closing(sqlite3.connect(self.db)) as db, db:
             db.execute("UPDATE steps SET citation=?", (json.dumps(other),))
         with self.assertRaisesRegex(CheckpointError, "citation invalid"):
             self.step()
@@ -84,7 +85,7 @@ class CheckpointTest(unittest.TestCase):
             return original(source, path, start, end)
         with patch.object(GitEvidence, "lookup", interrupt), self.assertRaises(RuntimeError):
             self.step()
-        with sqlite3.connect(self.db) as db:
+        with closing(sqlite3.connect(self.db)) as db, db:
             self.assertEqual(db.execute("SELECT count(*) FROM steps").fetchone()[0], 1)
         second = self.step()
         self.assertEqual(second["evidence"]["source"], first["evidence"]["source"])
