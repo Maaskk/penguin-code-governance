@@ -1,0 +1,110 @@
+{
+  "original_24": {
+    "semgrep": {
+      "n": 24,
+      "tp": 6,
+      "tn": 12,
+      "fp": 0,
+      "fn": 6,
+      "precision": 1.0,
+      "recall": 0.5,
+      "f1": 0.6666666666666666
+    },
+    "pmd": {
+      "n": 24,
+      "tp": 6,
+      "tn": 12,
+      "fp": 0,
+      "fn": 6,
+      "precision": 1.0,
+      "recall": 0.5,
+      "f1": 0.6666666666666666
+    },
+    "scanner_union": {
+      "n": 24,
+      "tp": 6,
+      "tn": 12,
+      "fp": 0,
+      "fn": 6,
+      "precision": 1.0,
+      "recall": 0.5,
+      "f1": 0.6666666666666666
+    },
+    "config_resolver": {
+      "n": 24,
+      "tp": 6,
+      "tn": 12,
+      "fp": 0,
+      "fn": 6,
+      "precision": 1.0,
+      "recall": 0.5,
+      "f1": 0.6666666666666666
+    },
+    "union_with_configuration": {
+      "n": 24,
+      "tp": 12,
+      "tn": 12,
+      "fp": 0,
+      "fn": 0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0
+    }
+  },
+  "all_hash_cases": {
+    "semgrep": {
+      "n": 236,
+      "tp": 89,
+      "tn": 107,
+      "fp": 0,
+      "fn": 40,
+      "precision": 1.0,
+      "recall": 0.689922480620155,
+      "f1": 0.8165137614678899
+    },
+    "pmd": {
+      "n": 236,
+      "tp": 89,
+      "tn": 107,
+      "fp": 0,
+      "fn": 40,
+      "precision": 1.0,
+      "recall": 0.689922480620155,
+      "f1": 0.8165137614678899
+    },
+    "scanner_union": {
+      "n": 236,
+      "tp": 89,
+      "tn": 107,
+      "fp": 0,
+      "fn": 40,
+      "precision": 1.0,
+      "recall": 0.689922480620155,
+      "f1": 0.8165137614678899
+    },
+    "config_resolver": {
+      "n": 236,
+      "tp": 40,
+      "tn": 107,
+      "fp": 0,
+      "fn": 89,
+      "precision": 1.0,
+      "recall": 0.31007751937984496,
+      "f1": 0.47337278106508873
+    },
+    "union_with_configuration": {
+      "n": 236,
+      "tp": 129,
+      "tn": 107,
+      "fp": 0,
+      "fn": 0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0
+    }
+  },
+  "full_snapshot_remaining_errors": {
+    "false_negative": [],
+    "false_positive": []
+  }
+}
