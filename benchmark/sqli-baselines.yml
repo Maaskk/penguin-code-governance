@@ -1,0 +1,113 @@
+{
+  "rules": [
+    {
+      "id": "sqli-sink-control",
+      "languages": [
+        "java"
+      ],
+      "severity": "WARNING",
+      "message": "SQL-capable call with an argument; inspect context.",
+      "pattern-either": [
+        {
+          "pattern": "$DB.execute($SQL, ...)"
+        },
+        {
+          "pattern": "$DB.executeQuery($SQL, ...)"
+        },
+        {
+          "pattern": "$DB.executeUpdate($SQL, ...)"
+        },
+        {
+          "pattern": "$DB.executeLargeUpdate($SQL, ...)"
+        },
+        {
+          "pattern": "$DB.addBatch($SQL, ...)"
+        },
+        {
+          "pattern": "$DB.prepareStatement($SQL, ...)"
+        },
+        {
+          "pattern": "$DB.prepareCall($SQL, ...)"
+        }
+      ]
+    },
+    {
+      "id": "sqli-request-taint",
+      "languages": [
+        "java"
+      ],
+      "severity": "ERROR",
+      "message": "Request-derived data may reach SQL argument; review flow.",
+      "mode": "taint",
+      "pattern-sources": [
+        {
+          "pattern": "$REQ.getParameter(...)"
+        },
+        {
+          "pattern": "$REQ.getParameterValues(...)"
+        },
+        {
+          "pattern": "$REQ.getParameterMap(...)"
+        },
+        {
+          "pattern": "$REQ.getParameterNames(...)"
+        },
+        {
+          "pattern": "$REQ.getHeader(...)"
+        },
+        {
+          "pattern": "$REQ.getHeaders(...)"
+        },
+        {
+          "pattern": "$REQ.getHeaderNames(...)"
+        },
+        {
+          "pattern": "$REQ.getCookies(...)"
+        },
+        {
+          "pattern": "$REQ.getQueryString(...)"
+        },
+        {
+          "pattern": "$REQ.getReader(...)"
+        },
+        {
+          "pattern": "$REQ.getInputStream(...)"
+        }
+      ],
+      "pattern-sinks": [
+        {
+          "patterns": [
+            {
+              "pattern-either": [
+                {
+                  "pattern": "$DB.execute($SQL, ...)"
+                },
+                {
+                  "pattern": "$DB.executeQuery($SQL, ...)"
+                },
+                {
+                  "pattern": "$DB.executeUpdate($SQL, ...)"
+                },
+                {
+                  "pattern": "$DB.executeLargeUpdate($SQL, ...)"
+                },
+                {
+                  "pattern": "$DB.addBatch($SQL, ...)"
+                },
+                {
+                  "pattern": "$DB.prepareStatement($SQL, ...)"
+                },
+                {
+                  "pattern": "$DB.prepareCall($SQL, ...)"
+                }
+              ]
+            },
+            {
+              "focus-metavariable": "$SQL"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
