@@ -1,0 +1,125 @@
+"""Verify references in a CI report against the exact SARIF bytes in its artifact."""
+import collections
+import hashlib
+import json
+import re
+from pathlib import Path
+import sys
+import tempfile
+import zipfile
+
+if __package__:
+    from .review import read_scan
+else:
+    from review import read_scan
+
+MAX_RAW = 32 * 1024 * 1024
+MAX_TOTAL = 256 * 1024 * 1024
+
+
+def verify(archive, report):
+    if "coverage" not in report:
+        if any(i.filename.startswith("evidence/") for i in archive.infolist()):
+            raise ValueError("Coverage removed from evidence bundle")
+        return "legacy: no SARIF receipts"
+    files = archive.infolist()
+    if len(files) > 256 or len({i.filename for i in files}) != len(files):
+        raise ValueError("Ambiguous or excessive artifact entries")
+    sizes = {i.filename:i.file_size for i in files}
+    if sum(sizes.values()) > MAX_TOTAL:
+        raise ValueError("Artifact exceeds size budget")
+    coverage = report["coverage"]
+    tools = report["tools"]
+    if not 0 < len(tools) <= 16 or set(coverage) != set(tools):
+        raise ValueError("Missing scanner coverage")
+    by_tool = collections.defaultdict(list)
+    for row in report["findings"]:
+        if row["tool"] not in tools:
+            raise ValueError("Unknown scanner")
+        by_tool[row["tool"]].append(row)
+    for tool in tools:
+        if not re.fullmatch(r"[a-z0-9_-]{1,48}", tool) or set(coverage[tool]) != {"head", "base"}:
+            raise ValueError("Invalid scanner identity")
+        partial = False
+        for side in ("head", "base"):
+            receipt = coverage[tool][side]
+            path = f"evidence/{side}-{tool}.sarif"
+            partial |= bool(receipt["issues"])
+            if path not in sizes:
+                if receipt["sha256"] is not None or "missing_artifact" not in receipt["issues"] or (side == "head" and by_tool[tool]):
+                    raise ValueError("Required evidence absent")
+                continue
+            if sizes[path] > MAX_RAW:
+                raise ValueError("SARIF exceeds verification budget")
+            data = archive.read(path)
+            digest = hashlib.sha256(data).hexdigest()
+            if receipt["sha256"] != digest:
+                raise ValueError("Raw evidence digest mismatch")
+            exit_path = path.removesuffix(".sarif") + ".exitcode"
+            if exit_path not in sizes or sizes[exit_path] > 8:
+                raise ValueError("Missing or invalid process receipt")
+            exit_status = archive.read(exit_path)
+            # Recompute coverage on both sides. Never trust a claimed clean baseline.
+            with tempfile.TemporaryDirectory() as temp:
+                local = Path(temp)/"report.sarif"
+                local.write_bytes(data)
+                local.with_suffix(".exitcode").write_bytes(exit_status)
+                observations, observed_receipt = read_scan(local)
+                if observed_receipt != receipt:
+                    raise ValueError("Scanner receipt differs from raw evidence")
+            if side == "head":
+                originals = [{k:v for k,v in row.items() if k not in ("tool","state")} for row in by_tool[tool]]
+                if collections.Counter(json.dumps(x, sort_keys=True) for x in originals) != collections.Counter(json.dumps(x, sort_keys=True) for x in observations):
+                    raise ValueError("Normalized head observations differ from scanner records")
+            abnormal = exit_status.strip() != b"0"
+            if abnormal != ("scanner_exit" in receipt["issues"]):
+                raise ValueError("Conflicting process outcome")
+            if side == "base" or (receipt["issues"] and not by_tool[tool]):
+                continue
+            document = json.loads(data)
+            expected = set()
+            if not receipt["issues"]:
+                for ri, run in enumerate(document["runs"]):
+                    for ix, result in enumerate(run["results"]):
+                        positions = result.get("locations") or []
+                        for loc in (range(len(positions)) if positions else [None]):
+                            expected.add((ri, ix, loc))
+            seen = set()
+            for row in by_tool[tool]:
+                match = re.fullmatch(digest + r"#/runs/([0-9]+)/results/([0-9]+)", row["source_ref"])
+                if not match:
+                    raise ValueError("Unbound observation")
+                ri, ix = map(int, match.groups())
+                result = document["runs"][ri]["results"][ix]
+                pos = row["location_index"]
+                if pos is None:
+                    if result.get("locations"):
+                        raise ValueError("Missing location reference")
+                    loc = {}
+                else:
+                    if type(pos) is not int or pos < 0:
+                        raise ValueError("Invalid location index")
+                    loc = result["locations"][pos].get("physicalLocation", {})
+                uri = loc.get("artifactLocation", {}).get("uri", "(unspecified)")
+                driver_rules = document["runs"][ri].get("tool", {}).get("driver", {}).get("rules", [])
+                rule_id = result["ruleId"] if "ruleId" in result else driver_rules[result["ruleIndex"]]["id"]
+                descriptor = next((d for d in driver_rules if d["id"] == rule_id), {})
+                level = result.get("level", descriptor.get("defaultConfiguration", {}).get("level", "warning"))
+                fields = (rule_id, result["message"]["text"], level,
+                          loc.get("region", {}).get("startLine",0), uri.removeprefix("file:///src/").removeprefix("/src/").removeprefix("./"))
+                if fields != tuple(row[k] for k in ("rule","message","severity","line","file")) or (ri,ix,pos) in seen:
+                    raise ValueError("Observation differs from raw evidence or is repeated")
+                seen.add((ri,ix,pos))
+            if not receipt["issues"] and seen != expected:
+                raise ValueError("Complete head omitted observations")
+        if tools[tool] != ("incomplete" if partial else "complete"):
+            raise ValueError("Coverage status conflicts with receipts")
+    return "verified: artifact identity and observation references"
+
+
+if __name__ == "__main__":
+    with zipfile.ZipFile(sys.argv[1]) as archive:
+        info = archive.getinfo("report.json")
+        if info.file_size > 7_500_000:
+            raise ValueError("Report too large")
+        print(verify(archive, json.loads(archive.read(info))))

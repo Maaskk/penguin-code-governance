@@ -1,0 +1,34 @@
+{
+  "race": {
+    "basic": {
+      "correct": 1,
+      "unsafe_pass": 4
+    },
+    "versioned": {
+      "correct": 5,
+      "unsafe_pass": 0
+    }
+  },
+  "correlation": {
+    "connected_components": {
+      "exact_cases": 3,
+      "unsafe_pairs": 9,
+      "missed_pairs": 0
+    },
+    "conservative": {
+      "exact_cases": 6,
+      "unsafe_pairs": 0,
+      "missed_pairs": 2
+    }
+  },
+  "attestation": {
+    "signature_only": {
+      "correct": 3,
+      "unsafe_accepts": 12
+    },
+    "context_bound": {
+      "correct": 15,
+      "unsafe_accepts": 0
+    }
+  }
+}

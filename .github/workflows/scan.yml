@@ -32,15 +32,21 @@ jobs:
           if docker run --rm -v "$cache:/cache" "$IMAGE" --cache-dir /cache fs --download-db-only; then
             has_db=true
           fi
+          capture() {
+            local dest="$1" code=0
+            shift
+            "$@" > "$dest" || code=$?
+            printf '%s\n' "$code" > "${dest%.sarif}.exitcode"
+          }
           for side in base head; do
             runner=(docker run --rm --network none --cpus=2 --memory=2g --cap-drop ALL
               -v "$cache:/cache" -v "$PWD/$side:/src:ro" "$IMAGE" --cache-dir /cache fs
               --disable-telemetry --offline-scan --skip-db-update --skip-java-db-update
               --skip-check-update --ignorefile /dev/null --skip-dirs /src/.git)
             if "$has_db"; then
-              "${runner[@]}" --scanners vuln --format sarif /src > "input/$side-trivy.sarif" || rm -f "input/$side-trivy.sarif"
+              capture "input/$side-trivy.sarif" "${runner[@]}" --scanners vuln --format sarif /src
             fi
-            "${runner[@]}" --scanners misconfig --format sarif /src > "input/$side-trivy-iac.sarif" || rm -f "input/$side-trivy-iac.sarif"
+            capture "input/$side-trivy-iac.sarif" "${runner[@]}" --scanners misconfig --format sarif /src
             if [[ "$side" == head ]]; then
               "${runner[@]}" --format cyclonedx /src > input/dependencies.cdx.json
             fi
@@ -53,6 +59,8 @@ jobs:
         run: |
           python3 base/app/review.py --input input --output report --repo "$GITHUB_REPOSITORY" --commit "$HEAD_SHA" --title "Pull request #$PR_NUMBER" --tools semgrep bandit trivy trivy-iac
           cp input/dependencies.cdx.json report/
+          mkdir -p report/evidence
+          find input -type f \( -name '*.sarif' -o -name '*.exitcode' \) -exec cp {} report/evidence/ \;
           echo "new=$(jq '[.findings[] | select(.state=="New")] | length' report/report.json)" >> "$GITHUB_OUTPUT"
           echo "status=$(jq -r  'if all(.tools[]; .=="complete") then "complete" else "incomplete" end'  report/report.json)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4

@@ -1,0 +1,93 @@
+{
+  "gate": {
+    "naive": {
+      "exact_matches": 7,
+      "unsafe_passes": 32,
+      "valid_passes": 4,
+      "false_holds_or_blocks": 0
+    },
+    "first_gate": {
+      "exact_matches": 19,
+      "unsafe_passes": 21,
+      "valid_passes": 4,
+      "false_holds_or_blocks": 0
+    },
+    "hardened": {
+      "exact_matches": 40,
+      "unsafe_passes": 0,
+      "valid_passes": 4,
+      "false_holds_or_blocks": 0
+    }
+  },
+  "dedup": {
+    "baseline": {
+      "exact_matches": 2,
+      "unsafe_merges": 6,
+      "missed_merges": 3,
+      "review": 0
+    },
+    "evidence_aware": {
+      "exact_matches": 12,
+      "unsafe_merges": 0,
+      "missed_merges": 0,
+      "review": 4
+    }
+  },
+  "events": {
+    "rows": [
+      {
+        "name": "valid new revision",
+        "expected": "QUEUED",
+        "actual": "QUEUED"
+      },
+      {
+        "name": "duplicate delivery",
+        "expected": "DUPLICATE",
+        "actual": "DUPLICATE"
+      },
+      {
+        "name": "new revision",
+        "expected": "QUEUED",
+        "actual": "QUEUED"
+      },
+      {
+        "name": "out-of-order old event",
+        "expected": "STALE",
+        "actual": "STALE"
+      },
+      {
+        "name": "tampered payload",
+        "expected": "REJECT_SIGNATURE",
+        "actual": "REJECT_SIGNATURE"
+      },
+      {
+        "name": "wrong tenant",
+        "expected": "REJECT_SCOPE",
+        "actual": "REJECT_SCOPE"
+      },
+      {
+        "name": "new valid revision",
+        "expected": "QUEUED",
+        "actual": "QUEUED"
+      },
+      {
+        "name": "new delivery same revision",
+        "expected": "STALE",
+        "actual": "STALE"
+      }
+    ],
+    "queued_versions": [
+      1,
+      3,
+      6
+    ],
+    "latest": 6,
+    "passed": 8
+  },
+  "stress": {
+    "combinations": 128,
+    "pass": 1,
+    "unsafe_pass": 0,
+    "false_hold": 0
+  }
+}

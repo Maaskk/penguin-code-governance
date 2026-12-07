@@ -1,0 +1,53 @@
+{
+  "contract": {
+    "commit": "cf1a3e951c25e07dee587d5d6f5474f22f81928c",
+    "mode": "deterministic",
+    "model": null,
+    "images": {
+      "semgrep": "semgrep/semgrep@sha256:6b9720fe4840fd9469f9189ce61a8cfa5ff6200c786e7ef5a822c3ec58f880c8",
+      "pmd": "pmdcode/pmd@sha256:bafb2fb0fd8754e4fd197aea46265ad623fd4fb2341aa788144f64edfbe3d30e"
+    },
+    "hashes": {
+      "development-files.txt": "127f43ecb646621fe41255ef4e253d6086a9375b59b1a02c0635fcf88a0a1a73",
+      "run.py": "80c2a9bc83ca106b60664a5667aef0cb4412fda06f6c5154c508fc9517777ac2",
+      "provider.py": "bd63028bd36d7c7643641370aecdbe56da9f188841f72bcf74db3db424ee2835",
+      "review.py": "fa6cca94bfd42d7c423486cf05c46d1897aa5c37ddc71bcae399d6f1940ac3c2",
+      "rules.yml": "ec6a04449cf3a6abbcbee3613d6c7e45f7ac7cea0d1d8db90f7603f51b8c5a0f",
+      "pmd.xml": "1b5d1fac4f490ad026343ad8df40b1d63ff2a237ec17d696706e5beeb809890a"
+    }
+  },
+  "calls": 0,
+  "events": [
+    {
+      "kind": "scan",
+      "engine": "semgrep",
+      "artifact": "semgrep-1.sarif",
+      "receipt": {
+        "sha256": "fa81c7c8d6424cfd7b2ec86361cfd516eea6c70a60a2c4306214ab2eeb2c39b4",
+        "issues": [],
+        "results_read": 42
+      },
+      "latency_ms": 8200
+    },
+    {
+      "kind": "scan",
+      "engine": "pmd",
+      "artifact": "pmd-1.sarif",
+      "receipt": {
+        "sha256": "651f13881b4c8bc7e448ef37d000e368ee728fd3b6ca415e36a07a8a859d41de",
+        "issues": [],
+        "results_read": 8
+      },
+      "latency_ms": 16601
+    }
+  ],
+  "status": "parsed",
+  "engines": {
+    "semgrep": "parsed",
+    "pmd": "parsed"
+  },
+  "attempts": {
+    "semgrep": 1,
+    "pmd": 1
+  }
+}

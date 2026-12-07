@@ -3,9 +3,15 @@ import collections
 import hashlib
 import json
 
-FAMILIES = {"B101": "assert-check", "review-python-assert": "assert-check",
-            "B324": "hash-policy", "review-md5": "hash-policy",
-            "weak-java-digest": "hash-policy", "WeakDigestLiteral": "hash-policy"}
+FAMILIES = {("bandit", "B101"): "assert-check", ("semgrep", "review-python-assert"): "assert-check",
+            ("bandit", "B324"): "hash-policy", ("semgrep", "review-md5"): "hash-policy",
+            ("semgrep", "weak-java-digest"): "hash-policy", ("pmd", "WeakDigestLiteral"): "hash-policy"}
+# OWASP ASVS 5.0.0 release, English V11 source. This record describes applicability.
+HASH_REQUIREMENT = {
+    "id": "v5.0.0-11.4.1", "level": 1,
+    "source": "https://github.com/OWASP/ASVS/blob/5cf9b032440be53ce345ab3c130fda46ba1ce7a2/5.0/en/0x20-V11-Cryptography.md#L66",
+    "source_sha256": "a64f3f2dc6f53565dfba66e40fd336b50eab6cdb530c2791f62db8b58202bacf",
+}
 LEVELS = ("error", "warning", "note")
 
 
@@ -13,11 +19,22 @@ def deduplicate(rows):
     groups = collections.defaultdict(list)
     for i, row in enumerate(rows):
         rule = row["rule"].split(".")[-1]
-        family = FAMILIES.get(rule, row["tool"] + "/" + row["rule"])
+        family = FAMILIES.get((row["tool"].lower(), rule), row["tool"] + "/" + row["rule"])
         # Without a location there is no evidence of a shared occurrence.
         marker = str(i) if not row["line"] or row["file"] == "(unspecified)" else ""
         groups[(row["file"], row["line"], family, marker)].append(row)
-    return groups
+    # Two alerts from one engine at a shared line leave the cross-tool pairing ambiguous.
+    # Keep every occurrence separately addressable until a reviewer resolves identity.
+    separated = {}
+    for key, evidence in groups.items():
+        engines = {row["tool"].lower() for row in evidence}
+        if len(engines) == len(evidence) or not all("source_ref" in row for row in evidence):
+            separated[key] = evidence
+            continue
+        for row in evidence:
+            ref = (row["tool"], row["source_ref"], row["location_index"])
+            separated[(*key[:3], ("ambiguous", *ref))] = [row]
+    return separated
 
 
 def evaluate(evidence):
@@ -30,12 +47,22 @@ def audit(report):
     groups = deduplicate(report["findings"])
     reviews = []
     for location, evidence in groups.items():
-        file, line, family, _ = location
+        file, line, family, marker = location
+        ambiguous = isinstance(marker, tuple)
         priority, needs_review = evaluate(evidence)
         signature = [report["repo"], report["commit"], location, sorted((e["tool"],e["rule"],e["severity"]) for e in evidence)]
         key = hashlib.sha256(json.dumps(signature).encode()).hexdigest()[:24]
         reviews.append(dict(id=key,file=file,line=line,family=family,evidence=evidence,priority=priority,
-                            needs_review=needs_review,asvs_topic="ASVS v5.0.0-11.4.1" if family=="hash-policy" else None))
+                            needs_review=needs_review or ambiguous,asvs_topic="ASVS v5.0.0-11.4.1" if family=="hash-policy" else None))
+        if family == "hash-policy" and all(r.get("source_ref") for r in evidence):
+            reviews[-1]["asvs_assessment"] = {
+                **HASH_REQUIREMENT, "status": "insufficient_evidence",
+                "question": "Does this application rely on this digest for a cryptographic security property?",
+                "evidence_refs": sorted({r["source_ref"] for r in evidence})}
+        if ambiguous:
+            reviews[-1]["correlation"] = "ambiguous_same_line"
+        elif len(evidence) > 1 and all("source_ref" in r for r in evidence):
+            reviews[-1]["correlation"] = "candidate_shared_location"
     report["reviews"] = reviews
     report["trace"] = [
         dict(agent="Lanceur-Analyseurs",tools=report["tools"],route="compare available evidence"),
@@ -52,8 +79,13 @@ def markdown(report):
         lines.extend(["", f"## {review['file']}:{review['line']}", "Priority: " + review["priority"]])
         for row in review["evidence"]:
             lines.append(f"* {row['tool']} ({row['rule']}): {row['severity']}, {row['state']}")
+        if review.get("correlation") == "ambiguous_same_line":
+            lines.append("Multiple observations share this location. Their relationship needs review.")
         if review["asvs_topic"]:
             lines.append("Manual verification: " + review["asvs_topic"] + ". Determine the actual purpose of the digest.")
+        if assessment := review.get("asvs_assessment"):
+            lines.append(f"Applicability: {assessment['status']}. {assessment['question']}")
+            lines.append(f"Requirement source: {assessment['source']}")
         if review.get("decision"):
             d = review["decision"]
             lines.append(f"Reviewer decision: {d['status']} ({d['priority']}). {d['reason']}")

@@ -2,6 +2,7 @@ import contextlib
 import hashlib
 import json
 import os
+import re
 import sqlite3
 import sys
 from pathlib import Path
@@ -39,7 +40,46 @@ def publish(data, sequence=0):
         for k in ("tool","rule","file","message","severity","state"):
             if not isinstance(row[k],str) or len(row[k])>8192:
                 raise ValueError("Invalid evidence text")
+    if "coverage" in data:
+        coverage = data["coverage"]
+        if not isinstance(coverage, dict) or set(coverage) != set(tools):
+            raise ValueError("Invalid coverage tools")
+        for tool, sides in coverage.items():
+            if not isinstance(sides, dict) or set(sides) != {"base", "head"}:
+                raise ValueError("Invalid comparison sides")
+            partial = False
+            for receipt in sides.values():
+                if not isinstance(receipt, dict) or set(receipt) != {"sha256", "issues", "results_read"}:
+                    raise ValueError("Invalid scanner receipt")
+                digest, issues, count = receipt["sha256"], receipt["issues"], receipt["results_read"]
+                if not isinstance(issues, list) or len(issues) > 32 or any(not isinstance(x, str) or not re.fullmatch(r"[a-z_]{1,48}", x) for x in issues):
+                    raise ValueError("Invalid coverage diagnostics")
+                if digest is None:
+                    if not issues or count != 0:
+                        raise ValueError("Missing artifact identity")
+                elif not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest):
+                    raise ValueError("Invalid artifact identity")
+                if type(count) is not int or count < 0:
+                    raise ValueError("Invalid result count")
+                partial |= bool(issues)
+            if tools[tool] != ("incomplete" if partial else "complete"):
+                raise ValueError("Conflicting scanner receipt")
+        seen_refs = set()
+        for row in rows:
+            pos = row.get("location_index")
+            if "location_index" not in row or (pos is not None and (type(pos) is not int or pos < 0)):
+                raise ValueError("Invalid observation location")
+            digest = coverage[row["tool"]]["head"]["sha256"]
+            reference = row.get("source_ref")
+            if not digest or not isinstance(reference, str) or not re.fullmatch(digest + r"#/runs/[0-9]+/results/[0-9]+", reference):
+                raise ValueError("Observation is not bound to head artifact")
+            identity = (row["tool"],reference,pos)
+            if identity in seen_refs:
+                raise ValueError("Repeated raw observation")
+            seen_refs.add(identity)
     report=audit({k:data[k] for k in (*fields,"tools","findings")})
+    if "coverage" in data:
+        report["coverage"] = coverage
     key=hashlib.sha256(json.dumps(report, sort_keys=True).encode()).hexdigest()[:24]
     with database() as db:
         db.execute("INSERT INTO reports VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET published=max(published,excluded.published)",

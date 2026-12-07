@@ -1,0 +1,19 @@
+               
+               
+┌─────────────┐
+│ Scan Status │
+└─────────────┘
+  Scanning 24 files tracked by git with 5 Code rules:
+  Scanning 24 files with 2 java rules.
+                
+                
+┌──────────────┐
+│ Scan Summary │
+└──────────────┘
+✅ Scan completed successfully.
+ • Findings: 42 (42 blocking)
+ • Rules run: 2
+ • Targets scanned: 24
+ • Parsed lines: ~100.0%
+ • No ignore information available
+Ran 2 rules on 24 files: 42 findings.

@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en">
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Penguin | Code review</title>
+<title>Multi-tool code audit</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#141619;color:#e5e6e8;font:15px system-ui,sans-serif}header,main{max-width:1330px;margin:auto;padding:24px 4%}header{display:flex;gap:18px;border-bottom:1px solid #383b40}header strong{letter-spacing:.12em}small,label,footer,.muted{color:#b4bac3}h1{font-size:clamp(24px,4vw,38px);font-weight:580;margin:10px 0}h2{font-size:19px}h3{font-size:16px}main{padding-top:40px}.summary{display:flex;gap:24px;flex-wrap:wrap;margin:24px 0}.work{display:grid;grid-template-columns:1fr 1.2fr;border:1px solid #41444a;border-radius:8px;overflow:hidden}.list,aside{padding:21px;min-width:0}aside{background:#1c1f23;border-left:1px solid #41444a}.filters{display:flex;gap:12px;flex-wrap:wrap;margin:16px 0}label{display:grid;gap:6px}select,button{font:inherit;background:#202328;color:inherit;border:1px solid #657080;border-radius:4px;padding:9px}button{cursor:pointer;text-align:left}button:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid #88c4ff;outline-offset:3px}.finding{display:block;width:100%;padding:13px 12px;margin:8px 0}.finding[aria-pressed=true]{background:#303e50;border-color:#a8ccf7}.finding small{display:block;margin-top:6px;overflow-wrap:anywhere}code,pre{font-size:13px;color:#d2d6dc;overflow-wrap:anywhere}pre{white-space:pre-wrap}.tag{color:#f1ca8e}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px}article{padding:14px;border:1px solid #59616b;border-radius:5px;overflow-wrap:anywhere}dt{color:#b4bac3;font-size:13px;margin-top:14px}dd{margin:4px 0;white-space:pre-wrap;overflow-wrap:anywhere}footer{padding-top:20px;font-size:13px}.skip{position:absolute;top:-100px}.skip:focus{top:8px;background:#202328;padding:10px}@media(max-width:760px){.work{display:block}aside{border-left:0;border-top:1px solid #41444a}}
 /* Review workspace */
@@ -10,9 +10,10 @@
 footer a{display:inline-block;margin:8px 16px 8px 0;color:#275476}
 .hero-actions details{margin-top:10px;max-width:35rem}.hero-actions li{margin:7px 0}.hero-actions a{color:inherit}
 summary{cursor:pointer}#detail details li{margin-block:8px}#detail details li code{display:block}#detail details pre{white-space:pre-wrap;overflow-wrap:anywhere}
+#summary details code,.cards dd {overflow-wrap:anywhere}
 </style>
 <a class="skip" href="#findings-heading">Skip to findings</a>
-<nav class="rail" aria-label="Workspace"><div class="brand-mark" aria-label="Penguin">p</div><a class="active" href="#findings-heading" aria-label="Findings workspace" title="Findings workspace">&#9638;</a><a href="#summary" aria-label="Scanner coverage" title="Scanner coverage">&#9673;</a><span class="rail-bottom">PENGUIN / REVIEW</span></nav>
+<nav class="rail" aria-label="Workspace"><div class="brand-mark" aria-label="Team Penguin">p</div><a class="active" href="#findings-heading" aria-label="Findings workspace" title="Findings workspace">&#9638;</a><a href="#summary" aria-label="Scanner coverage" title="Scanner coverage">&#9673;</a><span class="rail-bottom">TEAM PENGUIN</span></nav>
 <header><strong>penguin<span style="color:#c34e22">.</span></strong><span class="muted">/</span><span>Review workspace</span><div class="top-right"><span class="avatar" title="Review workspace">PR</span></div></header>
 <main><div class="hero"><div><small class="eyebrow" id="repo"></small><h1 id="title"></h1><code id="commit"></code></div><div class="hero-actions"><button id="export" type="button">Export report &#8599;</button></div></div>
 <div class="metrics" id="metrics" aria-label="Report overview"></div><div class="summary" id="summary" aria-label="Scanner coverage"></div>
@@ -46,6 +47,18 @@ function init(report) {
   el('commit').textContent = report.commit || '';
   for (const [name, status] of Object.entries(report.tools || {})) {
     add(el('summary'), 'span', name + ' \u00b7 ' + status, status === 'incomplete' ? 'tag' : '');
+    const pair = report.coverage?.[name];
+    if (pair) {
+      const details = add(el('summary'), 'details', '');
+      add(details, 'summary', name + ' evidence');
+      for (const side of ['head', 'base']) {
+        const rec = pair[side];
+        if (!rec) continue;
+        add(details, 'p', side + ' · ' + rec.results_read + ' results · ' +
+          (rec.issues?.length ? rec.issues.join(', ') : 'artifact parsed'));
+        if (rec.sha256) add(details, 'code', rec.sha256);
+      }
+    }
   }
   el('foot').textContent = report.note || 'Original scanner evidence is preserved for review.';
   el('export').addEventListener('click', () => {
@@ -157,6 +170,12 @@ if(report.run_id){
     const top = add(detail, 'div', '', 'detail-top'); add(top, 'span', 'EVIDENCE / ' + String(groups.indexOf(group) + 1).padStart(2, '0'), 'eyebrow'); add(top, 'span', group.items.length + ' scanner record' + (group.items.length === 1 ? '' : 's'), 'eyebrow');
     heading(group.items[0].message || 'Scanner evidence');
     add(detail, 'code', (group.file || '(unspecified)') + ' \u00b7 line ' + (group.line || 'unspecified'));
+    if (group.correlation === 'ambiguous_same_line') add(detail, 'p', 'Several observations share this line. Review their locations before grouping them.', 'conflict-notice');
+    if (group.correlation === 'candidate_shared_location') add(detail, 'p', 'These observations share a location and rule family. Their relationship needs confirmation.', 'muted');
+    if (group.asvs_assessment) {
+      const assessment = group.asvs_assessment;
+      add(detail, 'p', assessment.id + ' · ' + assessment.status.replaceAll('_',' ') + '. ' + assessment.question, 'muted');
+    }
     if (group.family) add(detail, 'p', 'Rule family: ' + group.family, 'muted');
     if (differs(group)) add(detail, 'p', 'Review requested \u00b7 scanner severities differ. Compare the original evidence before deciding on this finding.', 'conflict-notice');
     const cards = add(detail, 'div', '', 'cards');
@@ -166,6 +185,10 @@ if(report.run_id){
       for (const [label, value] of [['File', row.file], ['Line', row.line], ['Scanner rule', row.rule], ['Original severity', row.severity], ['Review state', row.state], ['Original message', row.message]]) {
         add(fields, 'dt', label); const field = add(fields, 'dd', value ?? 'Not provided');
         if (label === 'Original severity') { field.className = 'severity-value'; field.dataset.level = row.severity; }
+      }
+      if (row.source_ref) {
+        add(fields, 'dt', 'Raw SARIF reference');
+        add(fields, 'dd', row.source_ref);
       }
       if (row.fingerprint) {
         const raw = add(card, 'details', ''); add(raw, 'summary', 'Original fingerprints');

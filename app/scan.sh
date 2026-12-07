@@ -13,8 +13,8 @@ for side in base head; do
     else
       cmd=(bandit -r . --ini /dev/null --exit-zero -f sarif)
     fi
-    if ! timeout 240 docker run "${options[@]}" penguin-scanners "${cmd[@]}" > "$dest"; then
-      rm -f "$dest"
-    fi
+    code=0
+    timeout 240 docker run "${options[@]}" penguin-scanners "${cmd[@]}" > "$dest" || code=$?
+    printf '%s\n' "$code" > "${dest%.sarif}.exitcode"
   done
 done

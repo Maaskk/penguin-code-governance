@@ -16,6 +16,10 @@ jobs:
     if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
       - name: Retrieve the scan data
         env:
           GH_TOKEN: ${{ github.token }}
@@ -27,6 +31,7 @@ jobs:
           artifact=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/artifacts" --jq '.artifacts[] | select(.name|test("^penguin-(complete|incomplete)-[0-9]+$")) | .id' | head -1)
           test -n "$artifact"
           gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$artifact/zip" > artifact.zip
+          python3 app/verify_bundle.py artifact.zip
           python3 - <<'PY'
           import json, zipfile, os
           with zipfile.ZipFile("artifact.zip") as archive:

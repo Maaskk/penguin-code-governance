@@ -1,0 +1,221 @@
+{
+  "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+  "version": "2.1.0",
+  "runs": [
+    {
+      "tool": {
+        "driver": {
+          "name": "PMD",
+          "version": "7.10.0",
+          "informationUri": "https://docs.pmd-code.org/latest/",
+          "rules": [
+            {
+              "id": "WeakDigestLiteral",
+              "shortDescription": {
+                "text": "Review weak digest literal and its use."
+              },
+              "fullDescription": {
+                "text": "Conservative literal search in Java source."
+              },
+              "help": {
+                "text": "Conservative literal search in Java source."
+              },
+              "properties": {
+                "ruleset": "Penguin review policies",
+                "priority": 3,
+                "tags": [
+                  "Penguin review policies"
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "results": [
+        {
+          "ruleId": "WeakDigestLiteral",
+          "ruleIndex": 0,
+          "message": {
+            "text": "Review weak digest literal and its use."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "file:///src/BenchmarkTest00046.java"
+                },
+                "region": {
+                  "startLine": 50,
+                  "startColumn": 86,
+                  "endLine": 50,
+                  "endColumn": 91
+                }
+              }
+            }
+          ]
+        },
+        {
+          "ruleId": "WeakDigestLiteral",
+          "ruleIndex": 0,
+          "message": {
+            "text": "Review weak digest literal and its use."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "file:///src/BenchmarkTest00070.java"
+                },
+                "region": {
+                  "startLine": 74,
+                  "startColumn": 86,
+                  "endLine": 74,
+                  "endColumn": 92
+                }
+              }
+            }
+          ]
+        },
+        {
+          "ruleId": "WeakDigestLiteral",
+          "ruleIndex": 0,
+          "message": {
+            "text": "Review weak digest literal and its use."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "file:///src/BenchmarkTest00071.java"
+                },
+                "region": {
+                  "startLine": 74,
+                  "startColumn": 86,
+                  "endLine": 74,
+                  "endColumn": 92
+                }
+              }
+            }
+          ]
+        },
+        {
+          "ruleId": "WeakDigestLiteral",
+          "ruleIndex": 0,
+          "message": {
+            "text": "Review weak digest literal and its use."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "file:///src/BenchmarkTest00073.java"
+                },
+                "region": {
+                  "startLine": 88,
+                  "startColumn": 86,
+                  "endLine": 88,
+                  "endColumn": 91
+                }
+              }
+            }
+          ]
+        },
+        {
+          "ruleId": "WeakDigestLiteral",
+          "ruleIndex": 0,
+          "message": {
+            "text": "Review weak digest literal and its use."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "file:///src/BenchmarkTest00141.java"
+                },
+                "region": {
+                  "startLine": 64,
+                  "startColumn": 62,
+                  "endLine": 64,
+                  "endColumn": 68
+                }
+              }
+            }
+          ]
+        },
+        {
+          "ruleId": "WeakDigestLiteral",
+          "ruleIndex": 0,
+          "message": {
+            "text": "Review weak digest literal and its use."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "file:///src/BenchmarkTest00141.java"
+                },
+                "region": {
+                  "startLine": 66,
+                  "startColumn": 62,
+                  "endLine": 66,
+                  "endColumn": 68
+                }
+              }
+            }
+          ]
+        },
+        {
+          "ruleId": "WeakDigestLiteral",
+          "ruleIndex": 0,
+          "message": {
+            "text": "Review weak digest literal and its use."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "file:///src/BenchmarkTest00223.java"
+                },
+                "region": {
+                  "startLine": 74,
+                  "startColumn": 62,
+                  "endLine": 74,
+                  "endColumn": 68
+                }
+              }
+            }
+          ]
+        },
+        {
+          "ruleId": "WeakDigestLiteral",
+          "ruleIndex": 0,
+          "message": {
+            "text": "Review weak digest literal and its use."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "file:///src/BenchmarkTest00223.java"
+                },
+                "region": {
+                  "startLine": 76,
+                  "startColumn": 62,
+                  "endLine": 76,
+                  "endColumn": 68
+                }
+              }
+            }
+          ]
+        }
+      ],
+      "invocations": [
+        {
+          "executionSuccessful": true,
+          "toolConfigurationNotifications": [],
+          "toolExecutionNotifications": []
+        }
+      ]
+    }
+  ]
+}

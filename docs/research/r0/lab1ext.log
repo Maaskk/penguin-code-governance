@@ -1,0 +1,75 @@
+{
+  "scope": "Follow-up synthetic counterexamples; SQLite crash/restart test; simulated remote sink.",
+  "rows": [
+    {
+      "scenario": "valid exception plus distinct release review",
+      "expected": "PASS",
+      "scalar_projection": "HOLD",
+      "revised": "PASS"
+    },
+    {
+      "scenario": "one exception for two high findings",
+      "expected": "HOLD",
+      "scalar_projection": "PASS",
+      "revised": "HOLD"
+    },
+    {
+      "scenario": "separate exceptions for both findings",
+      "expected": "PASS",
+      "scalar_projection": "PASS",
+      "revised": "PASS"
+    },
+    {
+      "scenario": "second finding exception stale",
+      "expected": "HOLD",
+      "scalar_projection": "PASS",
+      "revised": "HOLD"
+    },
+    {
+      "scenario": "both valid exceptions plus required review",
+      "expected": "PASS",
+      "scalar_projection": "HOLD",
+      "revised": "PASS"
+    },
+    {
+      "scenario": "valid exceptions but review missing",
+      "expected": "HOLD",
+      "scalar_projection": "HOLD",
+      "revised": "HOLD"
+    },
+    {
+      "scenario": "critical finding among other findings",
+      "expected": "BLOCK",
+      "scalar_projection": "BLOCK",
+      "revised": "BLOCK"
+    },
+    {
+      "scenario": "separate release review but no case exception",
+      "expected": "HOLD",
+      "scalar_projection": "HOLD",
+      "revised": "HOLD"
+    }
+  ],
+  "summary": {
+    "scalar_projection": {
+      "correct": 4,
+      "unsafe_pass": 2,
+      "false_hold": 2
+    },
+    "revised": {
+      "correct": 8,
+      "unsafe_pass": 0,
+      "false_hold": 0
+    }
+  },
+  "transactions": {
+    "naive_state_rows": 1,
+    "naive_remote_rows": 0,
+    "atomic_precommit_crash_state_rows": 0,
+    "atomic_precommit_crash_outbox_rows": 0,
+    "recovered_pending_events": 1,
+    "delivery_attempts": 2,
+    "logical_remote_records": 1,
+    "unsent_after_retry": 0
+  }
+}
