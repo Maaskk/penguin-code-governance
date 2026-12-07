@@ -15,6 +15,11 @@ async function run() {
     page.on('pageerror',error=>errors.push(error.message));
     await page.goto(url.href);
     await page.locator('#queue .entry').first().waitFor();
+    await page.locator('#global-inbox > summary').click();
+    await page.getByRole('button',{name:'Search inbox',exact:true}).click();
+    await page.locator('#global-rows a').first().waitFor();
+    await page.locator('#studio > summary').click();
+    await page.getByText('No engine execution receipts have been ingested for this revision.').waitFor();
     await page.keyboard.press('Control+k');
     await page.locator('#lookup').fill('digest');
     await page.locator('#lookup').press('ArrowDown');

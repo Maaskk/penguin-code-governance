@@ -20,6 +20,12 @@ nav label{min-width:0;max-width:100%}nav select{min-width:0;width:100%}
 </style></head><body>
 <header><span class="brand"><b class="mark" aria-hidden="true">&#9707;</b> Engineering workspace</span><span>/ Investigations</span><span class="context" id="identity"></span></header>
 <main><h1>Investigations</h1><div id="context" class="sub"></div>
+<details id="global-inbox"><summary>Cross-repository inbox</summary>
+<label>Search all authorized investigations<input type="search" id="global-search"></label>
+<label><input type="checkbox" id="global-mine">Assigned to me across repositories</label>
+<button type="button" id="global-refresh">Search inbox</button><p id="global-status" role="status"></p>
+<div id="global-rows"></div><button type="button" id="global-next" hidden>Next page</button></details>
+<details id="studio"><summary>Agent Studio</summary><p>Recorded engine receipts for this revision</p><div id="executions"></div></details>
 <div class="toolbar"><button type="button" id="jump" disabled>Jump to… <kbd>Ctrl / ⌘ K</kbd></button>
 <label><input type="checkbox" id="mine">Assigned to me in this scan</label></div>
 <dialog id="commands"><h2>Jump to</h2><label>Find a repository or investigation<input id="lookup" type="search" autocomplete="off"></label>
@@ -224,12 +230,56 @@ function inspect(item) {
   });
 }
 async function start() {
+  let globalOffset=0;
+  async function globalInbox(reset){
+    if(reset)globalOffset=0;
+    $('global-status').textContent='Loading inbox…';
+    $('global-next').disabled=true;
+    try{
+      const params=new URLSearchParams({offset:globalOffset,limit:30,q:$('global-search').value});
+      if($('global-mine').checked)params.set('owner','me');
+      const response=await api('/api/workspace/inbox/all?'+params);
+      $('global-rows').replaceChildren();
+      for(const item of response.items){
+        const link=element($('global-rows'),'a',item.title,'entry');
+        link.href=destination(item.run,item.id);
+        element(link,'small',item.repo+' · '+item.status+' · '+(item.owner||'Unassigned'));
+        element(link,'code',item.commit);
+      }
+      $('global-status').textContent=response.total+' matching investigations';
+      $('global-next').hidden=globalOffset+response.items.length>=response.total;
+      globalOffset+=response.items.length;
+    }catch(error){$('global-status').textContent=error.message;}
+    finally{$('global-next').disabled=false;}
+  }
+  $('global-inbox').ontoggle=()=>{if($('global-inbox').open)globalInbox(true);};
+  $('global-refresh').onclick=()=>globalInbox(true);
+  $('global-next').onclick=()=>globalInbox(false);
   $('notice').textContent='Loading authorized scans…';
   let page;
   do {page=await api('/api/runs?limit=100&offset='+runs.length);runs.push(...page);} while(page.length===100);
   if (!runs.length){$('notice').textContent='No scans available to this account. Investigations appear when a repository report is imported.';return;}
   key=url.searchParams.get('run') || runs[0].id;
   data=await api('/api/workspace/'+encodeURIComponent(key));
+  $('studio').ontoggle=async()=>{
+    if(!$('studio').open)return;
+    const host=$('executions');host.replaceChildren();
+    try{
+      const receipts=await api('/api/workspace/'+key+'/executions');
+      if(!receipts.length)element(host,'p','No engine execution receipts have been ingested for this revision.','empty');
+      for(const receipt of receipts){
+        const panel=element(host,'article');
+        element(panel,'h2',receipt.id+' · v'+receipt.version);
+        fields(panel,[['Execution mode',receipt.result.mode],['Published by',receipt.publisher],
+          ['Recorded',receipt.recorded_at],['Receipt digest',receipt.digest]]);
+        element(panel,'p','Publisher-supplied results. Receipt admission does not independently verify engine claims.','sub');
+        for(const role of ['A1','A2','A3','A4']){
+          const details=element(panel,'details');element(details,'summary',role);
+          element(details,'pre',JSON.stringify(receipt.result[role],null,2));
+        }
+      }
+    }catch(error){element(host,'p',error.message,'alert');}
+  };
   $('identity').textContent=data.user;
   for(const repo of new Set(runs.map(r=>r.repo))){
     option($('repo'),repo,repo);

@@ -14,9 +14,11 @@ from accounts import authorize
 from starlette.concurrency import run_in_threadpool
 from store import database, read, repo_scope, scope_clause
 from workspace import router, Decision, save_event
+from integration import router as integration_router
 
 app=FastAPI(title="Security review workspace")
 app.include_router(router)
+app.include_router(integration_router)
 
 
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1", "[::1]"])
