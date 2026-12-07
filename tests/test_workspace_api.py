@@ -84,3 +84,24 @@ class WorkspaceAPI(unittest.TestCase):
         self.assertEqual(len(manual["history"]),5)
         self.assertEqual(len(store.read(self.run_id)["reviews"]),1)
 
+    def test_pipeline_requires_bound_receipt(self):
+        auth = ("reader", self.password)
+        self.assertIsNone(self.api.get(self.base, auth=auth).json()["pipeline"])
+        report = store.read(self.run_id)
+        receipt = dict(id=123, repo=report["repo"], commit=report["commit"], conclusion="success")
+        with self.assertRaises(ValueError):
+            store.publish(report, 123, dict(receipt, commit="b"*40))
+        self.assertEqual(store.publish(report, 123, receipt), self.run_id)
+        data = self.api.get(self.base, auth=auth).json()
+        self.assertEqual(data["pipeline"], {"id":123,"conclusion":"success"})
+        self.assertEqual(data["tools"]["scanner"], "incomplete")
+
+    def test_cross_origin_and_unknown_case_do_not_append(self):
+        response = self.api.post(self.decision, auth=("writer",self.password),
+                                 json=self.payload, headers={"Origin":"https://elsewhere.example"})
+        self.assertEqual(response.status_code,403)
+        wrong = self.decision.replace(self.case, "unknown")
+        self.assertEqual(self.post(wrong,self.payload).status_code,404)
+        self.assertEqual(self.api.get(f"/api/runs/{self.run_id}/history",
+                                      auth=("reader",self.password)).json(),[])
+

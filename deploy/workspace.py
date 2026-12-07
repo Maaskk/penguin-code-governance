@@ -138,8 +138,13 @@ def inbox(key: str, request: Request):
         db.execute("BEGIN")
         report = authorized_report(db, key)
         items = cases(db, key, report)
+        pipeline = None
+        if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='pipelines'").fetchone():
+            row = db.execute("SELECT external_id,conclusion FROM pipelines WHERE run=? ORDER BY external_id DESC LIMIT 1", (key,)).fetchone()
+            if row:
+                pipeline = dict(id=row[0], conclusion=row[1])
         return dict(repo=report["repo"], commit=report["commit"], tools=report["tools"],
-                    coverage=report.get("coverage"), can_review=request.state.can_review,
+                    pipeline=pipeline, coverage=report.get("coverage"), can_review=request.state.can_review,
                     user=request.state.username, investigations=list(items.values()))
 
 

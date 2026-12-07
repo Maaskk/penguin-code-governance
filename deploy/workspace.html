@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Investigations · Engineering workspace</title>
+<style>
+:root{color-scheme:dark;--bg:#111418;--panel:#191d24;--line:#343a44;--ink:#f1f3f6;--muted:#acb6c4;--accent:#bbc6ff}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 Inter,"Segoe UI",sans-serif}
+header,main{max-width:1720px;margin:auto;padding:16px clamp(16px,3vw,50px)}header{border-bottom:1px solid var(--line);display:flex;align-items:center;flex-wrap:wrap;gap:16px}
+.brand{font-weight:650}.mark{color:var(--accent);margin-right:8px}.context{margin-left:auto}a{color:var(--accent)}h1{font-size:clamp(24px,3vw,38px);letter-spacing:-.035em;line-height:1.15;margin:12px 0}
+h2{font-size:17px;margin:0 0 12px}h3{font-size:14px;margin:16px 0 6px}p{margin:8px 0}.sub,small,dt,label{color:var(--muted)}
+.panel,dialog{background:var(--panel);border:1px solid var(--line);border-radius:7px;padding:18px;min-width:0}.grid{display:grid;grid-template-columns:minmax(210px,.75fr) minmax(320px,1.65fr) minmax(240px,.85fr);gap:12px;align-items:start}
+.toolbar,nav{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin:16px 0}input,select,button,textarea{font:inherit;color:inherit;background:#20252d;border:1px solid #48515e;border-radius:5px;padding:7px 10px;max-width:100%}button,summary{cursor:pointer}
+button:hover,a:hover{color:#fff;border-color:var(--accent)}:focus-visible{outline:2px solid var(--accent);outline-offset:3px}.primary{background:#bfcbff;color:#161b32;border-color:transparent;font-weight:600}.primary:hover{color:#0c1020}.entry{display:block;text-decoration:none;color:var(--ink);padding:12px;border:1px solid transparent;border-bottom-color:var(--line)}.entry[aria-current=true]{background:#282d3e;border-color:#6573a7;border-radius:4px}.entry small{display:block}
+label{display:grid;gap:4px;margin:8px 0;font-size:12px}textarea{resize:vertical;min-height:65px}code,pre{font:12px/1.55 Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere;color:#c9d3e5}
+article,.event{border-top:1px solid var(--line);padding:12px 0}.chip{display:inline-block;padding:2px 8px;border-radius:4px;background:#303848;font-size:12px}.chip[data-level=error]{background:#512d33;color:#ffc7c9}.chip[data-level=warning]{background:#493b27;color:#ffe2a8}
+dl{display:grid;grid-template-columns:auto 1fr;gap:7px 14px}dd{margin:0;white-space:pre-wrap}main,aside,section{overflow-wrap:anywhere}.alert{color:#ffd5a1}.empty{color:var(--muted);padding:12px 0}dialog{width:min(480px,95vw)}dialog::backdrop{background:#0009}
+@media(max-width:1100px){.grid{grid-template-columns:minmax(180px,.65fr) minmax(0,1.65fr)}#inspector{grid-column:2}}
+@media(max-width:680px){.grid{display:block}.panel{margin:10px 0}#queue{max-height:260px;overflow:auto}.context{margin-left:0}.toolbar>*{min-width:0}}
+</style></head><body>
+<header><span class="brand"><b class="mark" aria-hidden="true">&#9707;</b> Engineering workspace</span><span>/ Investigations</span><span class="context" id="identity"></span></header>
+<main><h1>Investigations</h1><div id="context" class="sub"></div>
+<nav aria-label="Report navigation"><label>Repository<select id="repo"></select></label><label>Scan revision<select id="runs"></select></label><a id="legacy" hidden>Scan report</a><button id="intake" class="primary" hidden>Submit finding</button></nav>
+<details id="delivery"><summary>Pipeline and release evidence</summary><div id="receipts"></div></details>
+<p id="notice" role="status"></p><div class="grid">
+<section class="panel"><h2>Inbox</h2><label>Search investigations<input type="search" id="search" placeholder="Title, rule, file or owner"></label><label>Lifecycle<select id="filter"><option value="">All statuses</option><option>open</option><option>investigating</option><option>awaiting_evidence</option><option>reviewed</option></select></label><div id="queue"></div></section>
+<section class="panel" id="room" aria-label="Investigation evidence"></section><aside class="panel" id="inspector" aria-label="Review and collaboration"></aside></div></main>
+<dialog id="dialog"><form id="submission"><h2>Submit a manual finding</h2><p id="target"></p><label>Title<input name="title" required minlength="3" maxlength="160"></label><label>Evidence and description<textarea name="description" required minlength="3" maxlength="2000"></textarea></label><label>Proposed severity<select name="proposed_severity"><option>note</option><option>warning</option><option>error</option></select></label><div class="toolbar"><button class="primary">Submit report</button><button type="button" id="cancel">Cancel</button></div><p id="submit-error" role="alert"></p></form></dialog>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const url = new URL(location.href);
+let runs = [], key, data, selected;
+function element(parent, tag, text, cls) {
+  const node = document.createElement(tag);
+  if (text != null) node.textContent = text;
+  if (cls) node.className = cls;
+  parent.append(node);
+  return node;
+}
+function option(select, label, value) { select.add(new Option(label, value)); }
+function destination(run, id) {
+  const next = new URL(location.href);
+  next.searchParams.set('run', run);
+  if (id) next.searchParams.set('case',id); else next.searchParams.delete('case');
+  return next;
+}
+async function api(path, body) {
+  const response = await fetch(path, body ? {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)} : {});
+  if (!response.ok) {
+    const message = {401:'Sign in to continue.',403:'You do not have permission.',404:'Record unavailable.',409:'Another engineer updated this investigation. Reload and compare the latest history before resubmitting.',422:'Check the fields and reviewer access.'};
+    const error = new Error(message[response.status] || 'Request failed. Retry after refreshing.');
+    error.status = response.status;
+    throw error;
+  }
+  return response.json();
+}
+function fields(parent, entries) {
+  const dl = element(parent,'dl');
+  for (const [label,value] of entries) {element(dl,'dt',label);element(dl,'dd',value ?? 'Unavailable');}
+}
+function scanEvidence() {
+  const panel = $('receipts');
+  fields(panel,[['Revision',data.commit],['Workflow conclusion',data.pipeline?.conclusion],['Release authorization','No enforcement receipt']]);
+  if (data.pipeline) {
+    const link=element(panel,'a','GitHub Actions run '+data.pipeline.id);
+    link.href='https://github.com/'+data.repo+'/actions/runs/'+data.pipeline.id;
+  }
+  for (const [tool,status] of Object.entries(data.tools)) {
+    const d=element(panel,'details');element(d,'summary',tool+' · '+status);
+    if(data.coverage?.[tool]) element(d,'pre',JSON.stringify(data.coverage[tool],null,2));
+    else element(d,'p','Scanner receipts unavailable.');
+  }
+}
+function renderQueue() {
+  const query=$('search').value.toLowerCase().trim(), state=$('filter').value;
+  const list=data.investigations.filter(item => (!state || item.status===state) &&
+    [item.title,item.file,item.owner,item.family,...item.evidence.map(r=>r.rule)].join(' ').toLowerCase().includes(query));
+  $('queue').replaceChildren();
+  for (const item of list) {
+    const link=element($('queue'),'a',item.title,'entry');
+    link.href=destination(key,item.id);link.setAttribute('aria-current',String(item.id===selected?.id));
+    element(link,'small',item.status.replaceAll('_',' ')+' · '+(item.owner||'Unassigned'));
+  }
+  if (!list.length) element($('queue'),'p','No investigations match this view.','empty');
+}
+function renderRoom(item) {
+  const room=$('room');
+  element(room,'small',item.origin==='manual'?'Manual report':'Scanner investigation');
+  element(room,'h2',item.title);
+  fields(room,[['Investigation',item.id],['Revision',data.commit],['Grouping',item.correlation || item.family],
+    ['Applicability',item.asvs_assessment?.status || 'Unassessed']]);
+  if (item.description) element(room,'p',item.description);
+  element(room,'h3','Scanner observations');
+  if (!item.evidence.length) element(room,'p','No scanner observations attached.','empty');
+  for(const row of item.evidence) {
+    const card=element(room,'article');element(card,'strong',row.tool+' ');
+    element(card,'span',row.severity,'chip').dataset.level=row.severity;
+    element(card,'p',row.message);element(card,'code',row.file+' · line '+row.line);
+    fields(card,[['Scanner rule',row.rule],['Raw level',row.raw_severity ?? 'Omitted or unavailable'],
+      ['Effective level',row.severity],['Scanner coverage',data.tools[row.tool]],['Artifact reference',row.source_ref]]);
+    const d=element(card,'details');element(d,'summary','Explore evidence');
+    element(d,'pre',JSON.stringify(row,null,2));
+  }
+  element(room,'p','Verified source excerpt unavailable for this report.','sub');
+  const activity=element(room,'details');activity.open=true;element(activity,'summary','Review history · '+item.history.length);
+  for(const event of [...item.history].reverse()) {
+    const row=element(activity,'div',null,'event'), v=event.value;
+    element(row,'strong',event.kind.replaceAll('_',' ')+' · v'+event.version);
+    element(row,'p',v.reason || v.text || v.title || v.status || v.owner || 'Unassigned');
+    if(event.kind==='decision')element(row,'p',v.status+' · '+v.priority);
+    element(row,'small',[v.reviewer || 'Unknown reviewer',v.recorded_at || 'Timestamp unavailable'].join(' · '));
+  }
+  const agents=element(room,'details');element(agents,'summary','Agent activity');
+  element(agents,'pre',item.advice?.trace?.length?JSON.stringify(item.advice.trace,null,2):'No recorded agent execution for this investigation.');
+}
+function control(form,label,choices) {
+  const wrapper=element(form,'label',label);
+  const node=element(wrapper,choices?'select':'textarea');
+  node.setAttribute('aria-label',label);
+  if(choices)for(const value of choices)option(node,value,value);
+  return node;
+}
+function writeForm(label,path,build) {
+  const d=element($('inspector'),'details');element(d,'summary',label);
+  const form=element(d,'form'), collect=build(form);
+  const save=element(form,'button',label), feedback=element(form,'p');
+  feedback.setAttribute('role','status');
+  form.onsubmit=async e=>{
+    e.preventDefault();save.disabled=true;
+    try {await api(path,{...collect(),expected_version:selected.version});location.reload();}
+    catch(error){feedback.textContent=error.message;save.disabled=error.status===409;
+      if(error.status===409){const refresh=element(feedback,'a',' Reload investigation');refresh.href=location.href;}}
+  };
+}
+function inspect(item) {
+  const side=$('inspector');element(side,'h2','Review');
+  fields(side,[['Status',item.status],['Owner',item.owner || 'Unassigned'],['Suggested severity',item.priority || item.proposed_severity],
+    ['Human adjudication',item.decision?.priority || 'Pending'],['Decision',item.decision?.status || 'Pending'],['Version',item.version]]);
+  if(!data.can_review){element(side,'p','Named reviewer access is required to make changes.','sub');return;}
+  const prefix='/api/workspace/'+key+'/'+item.id;
+  writeForm('Record decision','/api/runs/'+key+'/findings/'+item.id+'/decision',form=>{
+    const status=control(form,'Decision',['confirmed','dismissed','deferred']);
+    const level=control(form,'Adjudicated severity',['error','warning','note']);
+    level.value=item.decision?.priority || item.priority || item.proposed_severity || 'note';
+    const reason=control(form,'Rationale');reason.required=true;reason.minLength=3;reason.maxLength=2000;
+    return ()=>({status:status.value,priority:level.value,reason:reason.value});
+  });
+  writeForm('Add to discussion',prefix+'/notes',form=>{
+    const kind=control(form,'Type',['comment','evidence_request']), text=control(form,'Message');
+    text.required=true;text.minLength=3;text.maxLength=2000;return ()=>({kind:kind.value,text:text.value});
+  });
+  writeForm('Assign reviewer',prefix+'/assignment',form=>{
+    const owner=control(form,'Reviewer username (empty to unassign)');owner.value=item.owner||'';owner.maxLength=80;
+    return ()=>({owner:owner.value.trim()||null});
+  });
+  writeForm('Update lifecycle',prefix+'/status',form=>{
+    const state=control(form,'Lifecycle status',['open','investigating','awaiting_evidence','reviewed']);state.value=item.status;
+    return ()=>({status:state.value});
+  });
+}
+async function start() {
+  $('notice').textContent='Loading authorized scans…';
+  let page;
+  do {page=await api('/api/runs?limit=100&offset='+runs.length);runs.push(...page);} while(page.length===100);
+  if (!runs.length){$('notice').textContent='No scans available to this account. Investigations appear when a repository report is imported.';return;}
+  key=url.searchParams.get('run') || runs[0].id;
+  data=await api('/api/workspace/'+encodeURIComponent(key));
+  $('identity').textContent=data.user;
+  for(const repo of new Set(runs.map(r=>r.repo)))option($('repo'),repo,repo);
+  $('repo').value=data.repo;
+  for(const run of runs.filter(r=>r.repo===data.repo))option($('runs'),run.title+' · '+run.commit.slice(0,12),run.id);
+  $('runs').value=key;
+  $('repo').onchange=()=>location.assign(destination(runs.find(r=>r.repo===$('repo').value).id));
+  $('runs').onchange=()=>location.assign(destination($('runs').value));
+  $('context').textContent=data.repo+' / '+data.commit;
+  $('legacy').hidden=false;$('legacy').href='/?run='+encodeURIComponent(key);
+  $('intake').hidden=!data.can_review;$('target').textContent=$('context').textContent;
+  $('intake').onclick=()=>$('dialog').showModal();$('cancel').onclick=()=>$('dialog').close();
+  $('submission').onsubmit=async e=>{
+    e.preventDefault();const button=e.submitter;button.disabled=true;
+    try{const saved=await api('/api/workspace/'+key+'/reports',Object.fromEntries(new FormData(e.target)));
+      location.assign(destination(key,saved.id));}
+    catch(error){$('submit-error').textContent=error.message;button.disabled=false;}
+  };
+  const fid=url.searchParams.get('case');
+  selected=fid?data.investigations.find(i=>i.id===fid):data.investigations[0];
+  $('search').value=url.searchParams.get('q')||'';$('filter').value=url.searchParams.get('status')||'';
+  const update=()=>{const loc=new URL(location.href);for(const [id,param] of [['search','q'],['filter','status']]){
+    if($(id).value)loc.searchParams.set(param,$(id).value);else loc.searchParams.delete(param);}
+    history.replaceState(null,'',loc);renderQueue();};
+  $('search').oninput=update;$('filter').onchange=update;
+  $('queue').onkeydown=e=>{if(!['ArrowDown','ArrowUp'].includes(e.key))return;e.preventDefault();
+    const links=[...$('queue').querySelectorAll('a')], i=links.indexOf(document.activeElement);
+    links[Math.max(0,Math.min(links.length-1,i+(e.key==='ArrowDown'?1:-1)))]?.focus();};
+  renderQueue();scanEvidence();
+  $('notice').textContent='';
+  if(selected){renderRoom(selected);inspect(selected);}
+  else element($('room'),'p',fid?'Investigation unavailable in this scan.':'This scan has no investigations.','empty');
+}
+start().catch(error=>{$('notice').textContent=error.message;$('notice').className='alert';});
+</script></body></html>

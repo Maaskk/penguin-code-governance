@@ -35,7 +35,7 @@ def database():
         conn.close()
 
 
-def publish(data, sequence=0):
+def publish(data, sequence=0, pipeline=None):
     fields = ("title","repo","commit")
     if any(not isinstance(data.get(k),str) or len(data[k]) > 256 for k in fields):
         raise ValueError("Invalid report identity")
@@ -93,6 +93,14 @@ def publish(data, sequence=0):
         report["coverage"] = coverage
     key=hashlib.sha256(json.dumps(report, sort_keys=True).encode()).hexdigest()[:24]
     with database() as db:
+        if pipeline is not None:
+            if (type(sequence) != int or sequence <= 0 or pipeline.get("id") != sequence
+                    or pipeline.get("repo") != report["repo"] or pipeline.get("commit") != report["commit"]
+                    or pipeline.get("conclusion") not in {"success","failure","cancelled","skipped","timed_out","neutral","action_required","stale"}
+                    or not re.fullmatch(r"[\w.-]+/[\w.-]+", report["repo"])):
+                raise ValueError("Invalid pipeline receipt")
+            db.execute("CREATE TABLE IF NOT EXISTS pipelines (run TEXT, external_id INTEGER, conclusion TEXT, PRIMARY KEY(run,external_id))")
+            db.execute("INSERT OR REPLACE INTO pipelines VALUES(?,?,?)", (key, sequence, pipeline["conclusion"]))
         db.execute("INSERT INTO reports VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET published=max(published,excluded.published)",
                    (key,json.dumps(report),sequence))
     return key
@@ -129,4 +137,4 @@ if __name__ == "__main__":
     if len(raw)>8_000_000:
         raise ValueError("Report too large")
     envelope=json.loads(raw)
-    print(publish(envelope["report"],int(envelope.get("sequence",0))))
+    print(publish(envelope["report"],int(envelope.get("sequence",0)),envelope.get("pipeline")))

@@ -92,7 +92,16 @@ def export(run: str|None=None):
 
 @app.get("/",response_class=HTMLResponse)
 def dashboard(run: str|None=None):
-    return Path("review.html").read_text().replace("REPORT_PAYLOAD",json.dumps(report_for(run)).replace("<",r"\u003c"))
+    try:
+        report = report_for(run)
+    except HTTPException as error:
+        if run is None and error.status_code == 404:
+            return Path(__file__).with_name("workspace.html").read_text(encoding="utf-8")
+        raise
+    template = Path(__file__).with_name("review.html")
+    if not template.exists():
+        template = Path(__file__).resolve().parents[1] / "app" / "review.html"
+    return template.read_text(encoding="utf-8").replace("REPORT_PAYLOAD",json.dumps(report).replace("<",r"\u003c"))
 
 
 @app.post("/api/runs/{key}/findings/{fid}/decision")
