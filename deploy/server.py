@@ -12,9 +12,11 @@ from pydantic import BaseModel, Field
 from agents import markdown, sarif
 from accounts import authorize
 from starlette.concurrency import run_in_threadpool
-from store import database, read
+from store import database, read, repo_scope, scope_clause
+from workspace import router, Decision, save_event
 
-app=FastAPI(title="Penguin | Agent d’audit SAST orchestré multi-outils")
+app=FastAPI(title="Security review workspace")
+app.include_router(router)
 
 
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1", "[::1]"])
@@ -31,7 +33,16 @@ async def protect_review_writes(request: Request, call_next):
         headers = {"WWW-Authenticate": 'Basic realm="Penguin Review"'} if status == 401 else {}
         return PlainTextResponse("Access denied", status_code=status, headers=headers)
     request.state.username = username
-    response = await call_next(request)
+    with database() as db:
+        scope = db.execute("SELECT repos FROM scopes WHERE name=?", (username,)).fetchone()
+        role = db.execute("SELECT role FROM users WHERE name=?", (username,)).fetchone()
+    named = os.getenv("PENGUIN_AUTH", "tunnel") == "accounts"
+    request.state.can_review = named and role is not None and role[0] == "reviewer"
+    token = repo_scope.set(json.loads(scope[0]) if named and scope else None)
+    try:
+        response = await call_next(request)
+    finally:
+        repo_scope.reset(token)
     response.headers["Cache-Control"] = "private, no-store"
     response.headers["X-Content-Type-Options"] = "nosniff"
     return response
@@ -60,11 +71,12 @@ def record(key,fid,kind,value):
 @app.get("/api/runs")
 def runs(limit: int = Query(50, ge=1, le=100), offset: int = Query(0, ge=0)):
     with database() as db:
-        rows = db.execute("""
+        clause, params = scope_clause()
+        rows = db.execute(f"""
             SELECT id, json_extract(body,'$.title'), json_extract(body,'$.repo'),
                    json_extract(body,'$.commit'), json_array_length(body,'$.reviews')
-            FROM reports ORDER BY published DESC,rowid DESC LIMIT ? OFFSET ?
-        """, (limit, offset))
+            FROM reports WHERE {clause} ORDER BY published DESC,rowid DESC LIMIT ? OFFSET ?
+        """, (*params, limit, offset))
         return [dict(id=k,title=t,repo=r,commit=c,findings=n) for k,t,r,c,n in rows]
 
 
@@ -83,16 +95,9 @@ def dashboard(run: str|None=None):
     return Path("review.html").read_text().replace("REPORT_PAYLOAD",json.dumps(report_for(run)).replace("<",r"\u003c"))
 
 
-class Decision(BaseModel):
-    status: Literal["confirmed","dismissed","deferred"]
-    priority: Literal["error","warning","note"]
-    reason: str=Field(min_length=3,max_length=1000)
-
-
 @app.post("/api/runs/{key}/findings/{fid}/decision")
 def decide(key:str,fid:str,decision:Decision,request:Request):
-    finding_for(key,fid)
-    return record(key,fid,"decision",dict(**decision.model_dump(),reviewer=request.state.username))
+    return save_event(key, fid, "decision", decision, request)
 
 
 @app.get("/api/runs/{key}/history")

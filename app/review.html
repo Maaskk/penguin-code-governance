@@ -102,10 +102,13 @@ function reviewActions(parent,r){
  const reason=add(form,'input','');reason.placeholder='Reason for decision';reason.required=true;reason.minLength=3;reason.maxLength=1000;
  reason.setAttribute('aria-label','Reason for decision');const save=add(form,'button','Save decision');
  form.onsubmit=async e=>{e.preventDefault();save.disabled=true;try{
- const res=await fetch(path+'/decision',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({status:status.value,priority:level.value,reason:reason.value})});
+ const res=await fetch(path+'/decision',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({expected_version:r.version||0,status:status.value,priority:level.value,reason:reason.value})});
+ if(res.status===409){output.textContent='Another reviewer updated this investigation. Reload to compare before saving.';return}
+ if(res.status===403){output.textContent='Sign in as a named reviewer to save decisions.';return}
  if(!res.ok)throw Error();location.reload()}catch{output.textContent='Save failed. Please retry.';save.disabled=false}};
 }
 if(report.run_id){
+  const workspace=add(document.querySelector('.hero-actions'),'a','Investigation workspace');workspace.href='/workspace?run='+encodeURIComponent(report.run_id);
   for(const [suffix,label] of [['md','Download reviewed Markdown'],['sarif','Download SARIF']]){
     const link=add(el('foot'),'a',label);link.href='/report.'+suffix+'?run='+encodeURIComponent(report.run_id);
   }

@@ -1,0 +1,86 @@
+"""HTTP and SQLite integration on an isolated team database."""
+import os
+import sys
+import tempfile
+import unittest
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(ROOT / "app"), str(ROOT / "deploy")]
+from fastapi.testclient import TestClient
+import store
+from accounts import provision
+from server import app
+
+
+class WorkspaceAPI(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.enterContext(patch.object(store, "DB", Path(tmp.name) / "test.db"))
+        self.enterContext(patch.dict(os.environ, PENGUIN_AUTH="accounts"))
+        self.password = "disposable-test-password"
+        for name, role, repos in [("writer", "reviewer", ["team/repo"]), ("reader", "viewer", None),
+                                  ("other", "reviewer", ["other/repo"])]:
+            provision(name, role, self.password, repos)
+        self.api = self.enterContext(TestClient(app, base_url="http://localhost"))
+        self.run_id = store.publish(dict(title="Fixture", repo="team/repo", commit="a"*40,
+            tools={"scanner":"incomplete"}, findings=[dict(tool="scanner", file="Example.java",
+            line=7, rule="fixture", message="Inspect this test observation", severity="warning", state="New")]))
+        self.case = store.read(self.run_id)["reviews"][0]["id"]
+        self.base = "/api/workspace/" + self.run_id
+        self.decision = f"/api/runs/{self.run_id}/findings/{self.case}/decision"
+        self.payload = dict(expected_version=0, status="confirmed", priority="note", reason="Reviewed evidence")
+
+    def post(self, path, body, user="writer"):
+        return self.api.post(path, json=body, auth=(user,self.password))
+
+    def test_racing_and_legacy_history(self):
+        with store.database() as db:
+            db.execute("INSERT INTO events(run,finding,kind,body) VALUES(?,?,'decision',?)",
+                       (self.run_id,self.case,'{"status":"deferred","priority":"warning","reason":"old"}'))
+        payload = dict(self.payload, expected_version=1)
+        with ThreadPoolExecutor(2) as pool:
+            results = list(pool.map(lambda _: self.post(self.decision,payload).status_code, range(2)))
+        self.assertEqual(sorted(results), [200,409])
+        self.assertEqual(self.post(self.decision,dict(status="confirmed",priority="note",reason="no token")).status_code,422)
+        item = store.read(self.run_id)["reviews"][0]
+        self.assertEqual((item["version"],item["priority"],item["adjudicated_severity"]), (2,"warning","note"))
+
+    def test_scoped_operations(self):
+        events = [
+            (self.base+"/reports",dict(title="Manual finding",description="Observed issue",proposed_severity="note")),
+            (self.base+"/"+self.case+"/assignment",dict(expected_version=0,owner="writer")),
+            (self.base+"/"+self.case+"/status",dict(expected_version=0,status="investigating")),
+            (self.base+"/"+self.case+"/notes",dict(expected_version=0,kind="comment",text="Review this")),
+            (self.decision,self.payload)]
+        for path, body in events:
+            with self.subTest(path=path):
+                self.assertEqual(self.api.post(path,json=body).status_code,401)
+                self.assertEqual(self.post(path,body,"reader").status_code,403)
+                self.assertEqual(self.post(path,body,"other").status_code,404)
+        for path in [self.base,"/api/report?run="+self.run_id,"/report.md?run="+self.run_id]:
+            self.assertEqual(self.api.get(path,auth=("other",self.password)).status_code,404)
+        self.assertEqual(self.api.get("/api/runs",auth=("other",self.password)).json(),[])
+        with patch.dict(os.environ, PENGUIN_AUTH="tunnel"):
+            self.assertEqual(self.api.post(self.decision,json=self.payload).status_code,403)
+
+    def test_manual_collaboration_persists(self):
+        response=self.post(self.base+"/reports",dict(title="Manual finding",description="Engineer observation",proposed_severity="warning"))
+        self.assertEqual(response.status_code,201)
+        fid=response.json()["id"]
+        case=self.base+"/"+fid
+        self.assertEqual(self.post(case+"/assignment",dict(expected_version=1,owner="other")).status_code,422)
+        for index,(operation,fields) in enumerate([
+            ("assignment",dict(owner="writer")), ("status",dict(status="investigating")),
+            ("notes",dict(kind="comment",text="Manual note")), ("notes",dict(kind="evidence_request",text="Please attach the cited revision"))],1):
+            self.assertEqual(self.post(case+"/"+operation,dict(expected_version=index,**fields)).status_code,200)
+        result=self.api.get(self.base,auth=("reader",self.password)).json()
+        manual=next(i for i in result["investigations"] if i["id"]==fid)
+        self.assertEqual((manual["version"],manual["owner"],manual["status"]),(5,"writer","awaiting_evidence"))
+        self.assertEqual(manual["evidence"],[])
+        self.assertEqual(len(manual["history"]),5)
+        self.assertEqual(len(store.read(self.run_id)["reviews"]),1)
+
