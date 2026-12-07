@@ -46,7 +46,11 @@ def coordinate(scan, investigation, advance):
     """
     if scan["commit"] != investigation["commit"]:
         raise ValueError("Cross-commit handoff rejected")
-    if scan["mode"] != "archived_scanner_replay" or scan["fresh_scanner_runs"] != 0:
+    live = scan["mode"] == "live_scanner_receipt_replay"
+    if live:
+        if scan.get("execution_attempts") not in (2, 3, 4) or scan.get("receipt_status") != "validated":
+            raise ValueError("Expected validated live scanner receipts")
+    elif scan["mode"] != "archived_scanner_replay" or scan["fresh_scanner_runs"] != 0:
         raise ValueError("Expected archived scanner evidence")
     observations = scan["results"]
     verified = sum(r["status"] == "evidence_ready" for r in observations)
@@ -82,8 +86,9 @@ def coordinate(scan, investigation, advance):
         finding = "needs_review"
     return {"mode": "deterministic_four_role_control", "commit": scan["commit"],
             "review_required": True, "fresh_scanner_runs": 0, "model_attempts": 0,
-            "A1": {"mode": "archive_ingestion", "observations": len(observations),
-                   "evidence_ready": verified, "coverage": "archived_digest_observations_only"},
+            "A1": {"mode": "live_receipt_ingestion" if live else "archive_ingestion", "observations": len(observations),
+                   "evidence_ready": verified, "coverage": "pinned_development_digest_observations_only" if live else "archived_digest_observations_only",
+                   **({"execution_attempts": scan["execution_attempts"]} if live else {})},
             "A2": {"groups": groups, "relationship_counts": dict(Counter(g["relationship"] for g in groups)),
                    "related_observation_refs": [r["source_ref"] for r in related]},
             "A3": {"mode": "deterministic", "result": assessment, "finding_status": finding,
