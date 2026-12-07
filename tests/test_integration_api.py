@@ -27,6 +27,13 @@ class IntegrationAPI(unittest.TestCase):
         self.assertEqual(response["total"],2)
         self.assertEqual({i["run"] for i in response["items"]},{self.run_id,second})
         self.assertEqual(self.api.get(path+"?q=observation",auth=auth).json()["total"],2)
+        snapshot=response["snapshot"]
+        self.post(self.base+"/"+self.case+"/status",dict(expected_version=0,status="investigating"))
+        query="&".join(k+"="+str(v) for k,v in snapshot.items())
+        old=self.api.get(path+"?status=open&"+query,auth=auth).json()
+        current=self.api.get(path+"?status=open",auth=auth).json()
+        self.assertEqual(old["total"],2)
+        self.assertEqual(current["total"],1)
 
     def test_execution_version_replay_and_access(self):
         path=self.base+"/executions"
@@ -47,6 +54,8 @@ class IntegrationAPI(unittest.TestCase):
             self.assertEqual(self.post(path,body,"reader").status_code,403)
         records=self.api.get(path,auth=("writer",self.password)).json()
         self.assertEqual((len(records),records[0]["version"]),(1,2))
+        history=self.api.get(path+"?history=true",auth=("writer",self.password)).json()
+        self.assertEqual([r["version"] for r in history],[2,1])
         self.assertEqual(self.api.get(path,auth=("other",self.password)).status_code,404)
         self.assertEqual(len(self.api.get(self.base,auth=("writer",self.password)).json()["investigations"][0]["history"]),0)
 
@@ -75,6 +84,10 @@ class IntegrationAPI(unittest.TestCase):
         report=dict(reviews=[dict(id="case",evidence=[row])])
         result=dict(A2=dict(groups=[dict(observations=[row])]))
         self.assertEqual(associate(report,result)[0]["case_id"],"case")
+        self.assertFalse(associate(report,result)[0]["claim_subject"])
+        result["A3"]=dict(binding=dict(source="A.java",sink_line=5))
+        result["A2"]["groups"][0]["observations"][0]=dict(row,source_path="A.java",line=5)
+        self.assertTrue(associate(report,result)[0]["claim_subject"])
         result["A2"]["groups"][0]["observations"][0]=dict(row,location_index=1)
         self.assertEqual(associate(report,result),[])
 

@@ -63,7 +63,7 @@ def authorized_report(db, key):
     return json.loads(row[0])
 
 
-def cases(db, key, report, fid=None):
+def cases(db, key, report, fid=None, through_event=None):
     items = {}
     for review in report["reviews"]:
         if fid is None or fid == review["id"]:
@@ -73,6 +73,9 @@ def cases(db, key, report, fid=None):
     if fid is not None:
         sql += " AND finding=?"
         params += (fid,)
+    if through_event is not None:
+        sql += " AND seq<=?"
+        params += (through_event,)
     for case_id, kind, raw in db.execute(sql + " ORDER BY seq", params):
         value = json.loads(raw)
         if kind == "submitted":

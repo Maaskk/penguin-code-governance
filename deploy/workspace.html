@@ -21,6 +21,8 @@ nav label{min-width:0;max-width:100%}nav select{min-width:0;width:100%}
 body{padding-left:210px}main{max-width:1700px}header{height:56px}.grid{margin-top:22px}
 #global-inbox,#studio,#catalog,#delivery,#explorer{border-bottom:1px solid var(--line);padding:12px 0}
 .role-result{border:1px solid var(--line);padding:14px;margin:10px 0;border-radius:6px}
+#queue{max-height:65vh;overflow:auto;scrollbar-color:#48515e transparent}
+.grid.focus-evidence{grid-template-columns:minmax(0,1fr)}.grid.focus-evidence>section:first-child,.grid.focus-evidence>#inspector{display:none}
 @media(max-width:1000px){body{padding-left:0}.app-nav{position:static;width:auto;flex-direction:row;flex-wrap:wrap;padding:10px 16px;border-bottom:1px solid var(--line)}.app-nav strong{margin:0}.app-nav small{display:none}.app-nav a{padding:4px 8px}}
 @media(max-width:680px){nav label{width:100%}dl{grid-template-columns:minmax(65px,auto) minmax(0,1fr)}}
 </style></head><body>
@@ -35,11 +37,13 @@ body{padding-left:210px}main{max-width:1700px}header{height:56px}.grid{margin-to
 <details id="global-inbox"><summary>Cross-repository inbox</summary>
 <label>Search all authorized investigations<input type="search" id="global-search"></label>
 <label><input type="checkbox" id="global-mine">Assigned to me across repositories</label>
+<label>Filter lifecycle<select id="global-lifecycle"><option value="">All statuses</option><option>open</option><option>investigating</option><option>awaiting_evidence</option><option>reviewed</option></select></label>
 <button type="button" id="global-refresh">Search inbox</button><p id="global-status" role="status"></p>
 <div id="global-rows"></div><button type="button" id="global-next" hidden>Next page</button></details>
-<details id="studio"><summary>Agent Studio</summary><p>Recorded engine receipts for this revision</p><div id="executions"></div></details>
+<details id="studio"><summary>Agent Studio</summary><p>Recorded engine receipts for this revision</p><label><input type="checkbox" id="execution-history">Include earlier receipt versions</label><div id="executions"></div></details>
 <details id="activity"><summary>Workspace activity</summary><div id="activity-events"></div><button type="button" id="older-activity">Older events</button></details>
 <div class="toolbar"><button type="button" id="jump" disabled>Jump to… <kbd>Ctrl / ⌘ K</kbd></button>
+<button type="button" id="focus-evidence" aria-pressed="false">Focus evidence</button>
 <label><input type="checkbox" id="mine">Assigned to me in this scan</label></div>
 <dialog id="commands"><h2>Jump to</h2><label>Find a repository or investigation<input id="lookup" type="search" autocomplete="off"></label>
 <div id="matches"></div><button type="button" id="close-commands">Close</button></dialog>
@@ -55,6 +59,12 @@ body{padding-left:210px}main{max-width:1700px}header{height:56px}.grid{margin-to
 'use strict';
 const $ = id => document.getElementById(id);
 const url = new URL(location.href);
+document.getElementById('focus-evidence').onclick=()=>{
+  const button=document.getElementById('focus-evidence');
+  const focused=document.querySelector('.grid').classList.toggle('focus-evidence');
+  button.setAttribute('aria-pressed',String(focused));
+  button.textContent=focused?'Restore review panels':'Focus evidence';
+};
 document.querySelectorAll('.app-nav a').forEach(link=>link.addEventListener('click',()=>{
   const target=document.querySelector(link.hash);
   if(target?.tagName==='DETAILS')target.open=true;
@@ -291,15 +301,18 @@ async function start() {
   }
   $('activity').ontoggle=()=>{if($('activity').open)loadActivity(true);};
   $('older-activity').onclick=()=>loadActivity(false);
-  let globalOffset=0;
+  let globalOffset=0, globalSnapshot;
   async function globalInbox(reset){
-    if(reset)globalOffset=0;
+    if(reset){globalOffset=0;globalSnapshot=undefined;}
     $('global-status').textContent='Loading inbox…';
     $('global-next').disabled=true;
     try{
       const params=new URLSearchParams({offset:globalOffset,limit:30,q:$('global-search').value});
+      if(globalSnapshot)for(const [field,value] of Object.entries(globalSnapshot))params.set(field,value);
+      if($('global-lifecycle').value)params.set('status',$('global-lifecycle').value);
       if($('global-mine').checked)params.set('owner','me');
       const response=await api('/api/workspace/inbox/all?'+params);
+      globalSnapshot=response.snapshot;
       $('global-rows').replaceChildren();
       for(const item of response.items){
         const link=element($('global-rows'),'a',item.title,'entry');
@@ -332,11 +345,11 @@ async function start() {
     const link=element(panel,'a','Open authoritative pipeline');
     link.href='https://github.com/'+data.repo+'/actions/runs/'+record.receipt.id;
   }
-  $('studio').ontoggle=async()=>{
+  async function renderStudio(){
     if(!$('studio').open)return;
     const host=$('executions');host.replaceChildren();
     try{
-      const receipts=executionReceipts;
+      const receipts=$('execution-history').checked?await api('/api/workspace/'+key+'/executions?history=true'):executionReceipts;
       if(!receipts.length)element(host,'p','No engine execution receipts have been ingested for this revision.','empty');
       for(const receipt of receipts){
         const panel=element(host,'article');
@@ -358,7 +371,9 @@ async function start() {
         }
       }
     }catch(error){element(host,'p',error.message,'alert');}
-  };
+  }
+  $('studio').ontoggle=renderStudio;
+  $('execution-history').onchange=renderStudio;
   $('identity').textContent=data.user;
   for(const repo of new Set(runs.map(r=>r.repo))){
     option($('repo'),repo,repo);

@@ -43,12 +43,18 @@ async function run() {
     await page.getByLabel('Search investigations').fill('');
     await page.locator('#queue .entry').first().press('Enter');
     await page.locator('#room article').first().waitFor();
+    await page.getByRole('button',{name:'Focus evidence',exact:true}).click();
+    assert.equal(await page.locator('#inspector').isVisible(),false);
+    await page.getByRole('button',{name:'Restore review panels',exact:true}).click();
     await page.locator('#explorer summary').click();
     await page.getByLabel('Filter observations').fill('pmd');
     await page.locator('#observations a').first().click();
     await page.locator('article summary').filter({hasText:'Source at reported revision'}).first().click();
     await page.getByText('Verified source unavailable for this observation.').waitFor();
-    if(process.env.WORKSPACE_SCREENSHOT) await page.screenshot({path:process.env.WORKSPACE_SCREENSHOT,fullPage:true});
+    if(process.env.WORKSPACE_SCREENSHOT){
+      await page.evaluate(()=>window.scrollTo(0,0));
+      await page.screenshot({path:process.env.WORKSPACE_SCREENSHOT});
+    }
     const stale = await context.newPage();
     await stale.goto(page.url());
     for(const p of [page,stale]){

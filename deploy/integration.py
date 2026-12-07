@@ -31,14 +31,19 @@ def execution_table(db):
 @router.get("/api/workspace/inbox/all")
 def all_work(request: Request, offset: int = Query(0, ge=0), limit: int = Query(30, ge=1, le=100),
              q: str = Query("", max_length=200), owner: str | None = None,
+             through_event: int | None = Query(None, ge=0), through_report: int | None = Query(None, ge=0),
              status: Literal["open","investigating","awaiting_evidence","reviewed"] | None = None):
     with database() as db:
         db.execute("BEGIN")
         clause, params = scope_clause()
+        if through_event is None:
+            through_event = db.execute("SELECT coalesce(max(seq),0) FROM events").fetchone()[0]
+        if through_report is None:
+            through_report = db.execute("SELECT coalesce(max(rowid),0) FROM reports").fetchone()[0]
         result = []
-        for key, raw in db.execute(f"SELECT id,body FROM reports WHERE {clause} ORDER BY published DESC,id", params):
+        for key, raw in db.execute(f"SELECT id,body FROM reports WHERE {clause} AND rowid<=? ORDER BY rowid DESC,id", (*params,through_report)):
             report = json.loads(raw)
-            for item in cases(db, key, report).values():
+            for item in cases(db, key, report, through_event=through_event).values():
                 target_owner = request.state.username if owner == "me" else owner
                 if target_owner and item["owner"] != target_owner:
                     continue
@@ -48,7 +53,8 @@ def all_work(request: Request, offset: int = Query(0, ge=0), limit: int = Query(
                     continue
                 result.append({k:item.get(k) for k in ["id","title","status","owner","version","priority","proposed_severity"]} |
                               dict(run=key, repo=report["repo"], commit=report["commit"]))
-        return dict(items=result[offset:offset+limit], total=len(result), offset=offset)
+        return dict(items=result[offset:offset+limit], total=len(result), offset=offset,
+                    snapshot=dict(through_event=through_event,through_report=through_report))
 
 
 @router.get("/api/workspace/activity/all")
@@ -69,7 +75,10 @@ def ingest(key: str, receipt: ExecutionReceipt, request: Request):
     if request.state.username not in publishers:
         raise HTTPException(403, "Engine publisher access required")
     result = receipt.result
-    encoded = json.dumps(result, sort_keys=True, separators=(",", ":"))
+    try:
+        encoded = json.dumps(result, sort_keys=True, separators=(",", ":"), allow_nan=False)
+    except ValueError:
+        raise HTTPException(422, "Execution receipt contains non-finite numbers")
     if len(encoded.encode()) > 262144:
         raise HTTPException(422, "Execution receipt exceeds limit")
     if (result.get("mode") != "deterministic_four_role_control" or result.get("review_required") is not True
@@ -81,6 +90,8 @@ def ingest(key: str, receipt: ExecutionReceipt, request: Request):
             not isinstance(group.get("observations"), list) or
             any(not isinstance(row, dict) for row in group["observations"]) for group in groups)):
         raise HTTPException(422, "Invalid engine observation groups")
+    if "binding" in result["A3"] and not isinstance(result["A3"]["binding"], dict):
+        raise HTTPException(422, "Invalid claim subject binding")
     digest = hashlib.sha256(encoded.encode()).hexdigest()
     with database() as db:
         db.execute("BEGIN IMMEDIATE")
@@ -102,13 +113,13 @@ def ingest(key: str, receipt: ExecutionReceipt, request: Request):
 
 
 @router.get("/api/workspace/{key}/executions")
-def executions(key: str):
+def executions(key: str, history: bool = False):
     with database() as db:
         authorized_report(db, key)
         execution_table(db)
+        latest = "" if history else " AND version=(SELECT max(version) FROM engine_receipts WHERE run=e.run AND execution=e.execution)"
         rows = db.execute("""SELECT execution,version,digest,body,actor,recorded_at FROM engine_receipts e
-            WHERE run=? AND version=(SELECT max(version) FROM engine_receipts WHERE run=e.run AND execution=e.execution)
-            ORDER BY recorded_at DESC,execution""", (key,))
+            WHERE run=?""" + latest + " ORDER BY recorded_at DESC,execution,version DESC", (key,))
         report = authorized_report(db, key)
         return [dict(id=i,version=v,digest=d,result=json.loads(b),publisher=a,recorded_at=t,
                      associations=associate(report, json.loads(b))) for i,v,d,b,a,t in rows]
@@ -130,8 +141,10 @@ def associate(report, result):
                     matched.append(observation)
         if matched:
             binding = result.get("A3", {}).get("binding", {})
-            claim_subject = any(row.get("source_path") == binding.get("source") and
-                                row.get("line") == binding.get("sink_line") for row in matched)
+            claim_subject = (isinstance(binding.get("source"), str) and
+                             type(binding.get("sink_line")) is int and
+                             any(row.get("source_path") == binding["source"] and
+                                 row.get("line") == binding["sink_line"] for row in matched))
             links.append(dict(case_id=review["id"], observations=matched,
                               relationship="exact_observation_identity", claim_subject=claim_subject))
     return links
