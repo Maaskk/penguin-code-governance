@@ -14,13 +14,18 @@ async function run() {
     context.on('page',p=>p.on('pageerror',error=>errors.push(error.message)));
     page.on('pageerror',error=>errors.push(error.message));
     await page.goto(url.href);
-    await page.locator('.entry').first().waitFor();
+    await page.locator('#queue .entry').first().waitFor();
     await page.getByLabel('Search investigations').fill('no matching fixture');
     await page.getByText('No investigations match this view.').waitFor();
     await page.getByLabel('Search investigations').fill('');
-    await page.locator('.entry').first().press('Enter');
+    await page.locator('#queue .entry').first().press('Enter');
     await page.locator('#room article').first().waitFor();
-    if(process.env.WORKSPACE_SCREENSHOT) await page.screenshot({path:process.env.WORKSPACE_SCREENSHOT});
+    await page.locator('#explorer summary').click();
+    await page.getByLabel('Filter observations').fill('Receipt.java');
+    await page.locator('#observations a').first().click();
+    await page.locator('article summary').filter({hasText:'Source at reported revision'}).first().click();
+    await page.getByText('Verified source unavailable for this observation.').waitFor();
+    if(process.env.WORKSPACE_SCREENSHOT) await page.screenshot({path:process.env.WORKSPACE_SCREENSHOT,fullPage:true});
     const stale = await context.newPage();
     await stale.goto(page.url());
     for(const p of [page,stale]){

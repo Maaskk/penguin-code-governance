@@ -18,8 +18,10 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:7px 14px}dd{margin:0;white-sp
 </style></head><body>
 <header><span class="brand"><b class="mark" aria-hidden="true">&#9707;</b> Engineering workspace</span><span>/ Investigations</span><span class="context" id="identity"></span></header>
 <main><h1>Investigations</h1><div id="context" class="sub"></div>
+<details id="catalog"><summary>Repository catalog</summary><div id="catalog-rows"></div></details>
 <nav aria-label="Report navigation"><label>Repository<select id="repo"></select></label><label>Scan revision<select id="runs"></select></label><a id="legacy" hidden>Scan report</a><button id="intake" class="primary" hidden>Submit finding</button></nav>
 <details id="delivery"><summary>Pipeline and release evidence</summary><div id="receipts"></div></details>
+<details id="explorer"><summary>Evidence explorer</summary><label>Filter observations<input type="search" id="evidence-search" placeholder="Scanner, rule, digest or path"></label><div id="observations"></div></details>
 <p id="notice" role="status"></p><div class="grid">
 <section class="panel"><h2>Inbox</h2><label>Search investigations<input type="search" id="search" placeholder="Title, rule, file or owner"></label><label>Lifecycle<select id="filter"><option value="">All statuses</option><option>open</option><option>investigating</option><option>awaiting_evidence</option><option>reviewed</option></select></label><div id="queue"></div></section>
 <section class="panel" id="room" aria-label="Investigation evidence"></section><aside class="panel" id="inspector" aria-label="Review and collaboration"></aside></div></main>
@@ -82,6 +84,19 @@ function renderQueue() {
   }
   if (!list.length) element($('queue'),'p','No investigations match this view.','empty');
 }
+function listEvidence(){
+  const query=$('evidence-search').value.toLowerCase().trim();
+  const table=$('observations');table.replaceChildren();
+  for(const item of data.investigations){
+    for(const [i,row] of item.evidence.entries()){
+      if(![row.tool,row.rule,row.file,row.source_ref].join(' ').toLowerCase().includes(query))continue;
+      const link=element(table,'a',row.tool+' / '+row.rule+' · '+row.file+' #'+row.line,'entry');
+      const target=destination(key,item.id);target.hash='observation-'+i;link.href=target;
+      element(link,'small',row.source_ref || 'Artifact reference unavailable');
+    }
+  }
+  if(!table.childElementCount)element(table,'p','No matching scanner observations.','empty');
+}
 function renderRoom(item) {
   const room=$('room');
   element(room,'small',item.origin==='manual'?'Manual report':'Scanner investigation');
@@ -91,16 +106,26 @@ function renderRoom(item) {
   if (item.description) element(room,'p',item.description);
   element(room,'h3','Scanner observations');
   if (!item.evidence.length) element(room,'p','No scanner observations attached.','empty');
-  for(const row of item.evidence) {
-    const card=element(room,'article');element(card,'strong',row.tool+' ');
+  for(const [index,row] of item.evidence.entries()) {
+    const card=element(room,'article');card.id='observation-'+index;element(card,'strong',row.tool+' ');
     element(card,'span',row.severity,'chip').dataset.level=row.severity;
     element(card,'p',row.message);element(card,'code',row.file+' · line '+row.line);
     fields(card,[['Scanner rule',row.rule],['Raw level',row.raw_severity ?? 'Omitted or unavailable'],
       ['Effective level',row.severity],['Scanner coverage',data.tools[row.tool]],['Artifact reference',row.source_ref]]);
     const d=element(card,'details');element(d,'summary','Explore evidence');
     element(d,'pre',JSON.stringify(row,null,2));
+    const source=element(card,'details');element(source,'summary','Source at reported revision');
+    const excerpt=element(source,'pre','Loading source…');
+    source.ontoggle=async()=>{
+      if(!source.open || source.dataset.loaded)return;
+      try{
+        const citation=await api('/api/workspace/'+key+'/'+item.id+'/source/'+index);
+        excerpt.textContent=citation.text.split('\n').map((line,i)=>(citation.start+i)+'  '+line).join('\n');
+        fields(source,[['Blob',citation.blob],['SHA-256',citation.sha256],['Verified citation',citation.id]]);
+        source.dataset.loaded='true';
+      }catch(error){excerpt.textContent='Verified source unavailable for this observation.';}
+    };
   }
-  element(room,'p','Verified source excerpt unavailable for this report.','sub');
   const activity=element(room,'details');activity.open=true;element(activity,'summary','Review history · '+item.history.length);
   for(const event of [...item.history].reverse()) {
     const row=element(activity,'div',null,'event'), v=event.value;
@@ -165,7 +190,12 @@ async function start() {
   key=url.searchParams.get('run') || runs[0].id;
   data=await api('/api/workspace/'+encodeURIComponent(key));
   $('identity').textContent=data.user;
-  for(const repo of new Set(runs.map(r=>r.repo)))option($('repo'),repo,repo);
+  for(const repo of new Set(runs.map(r=>r.repo))){
+    option($('repo'),repo,repo);
+    const revisions=runs.filter(run=>run.repo===repo);
+    const link=element($('catalog-rows'),'a',repo,'entry');link.href=destination(revisions[0].id);
+    element(link,'small',revisions.length+' published scans · latest published revision '+revisions[0].commit);
+  }
   $('repo').value=data.repo;
   for(const run of runs.filter(r=>r.repo===data.repo))option($('runs'),run.title+' · '+run.commit.slice(0,12),run.id);
   $('runs').value=key;
@@ -192,8 +222,13 @@ async function start() {
     const links=[...$('queue').querySelectorAll('a')], i=links.indexOf(document.activeElement);
     links[Math.max(0,Math.min(links.length-1,i+(e.key==='ArrowDown'?1:-1)))]?.focus();};
   renderQueue();scanEvidence();
+  $('explorer').ontoggle=()=>{if($('explorer').open)listEvidence();};
+  $('evidence-search').oninput=listEvidence;
   $('notice').textContent='';
-  if(selected){renderRoom(selected);inspect(selected);}
+  if(selected){
+    renderRoom(selected);inspect(selected);
+    if(/^#observation-\d+$/.test(location.hash))$(location.hash.slice(1))?.scrollIntoView();
+  }
   else element($('room'),'p',fid?'Investigation unavailable in this scan.':'This scan has no investigations.','empty');
 }
 start().catch(error=>{$('notice').textContent=error.message;$('notice').className='alert';});

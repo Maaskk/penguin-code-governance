@@ -1,5 +1,7 @@
 """HTTP and SQLite integration on an isolated team database."""
 import os
+import json
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -95,6 +97,26 @@ class WorkspaceAPI(unittest.TestCase):
         data = self.api.get(self.base, auth=auth).json()
         self.assertEqual(data["pipeline"], {"id":123,"conclusion":"success"})
         self.assertEqual(data["tools"]["scanner"], "incomplete")
+
+    def test_citation_bound_to_authorized_observation(self):
+        auth = ("reader", self.password)
+        base = self.base+"/"+self.case+"/source/"
+        self.assertEqual(self.api.get(base+"0",auth=auth).status_code,503)
+        self.assertEqual(self.api.get(base+"0",auth=("other",self.password)).status_code,404)
+        self.assertEqual(self.api.get(base+"0").status_code,401)
+        self.assertEqual(self.api.get(base+"1",auth=auth).status_code,404)
+        sha = subprocess.check_output(["git","rev-parse","HEAD"],cwd=ROOT,text=True).strip()
+        report = store.read(self.run_id)
+        report.update(commit=sha)
+        report["findings"][0].update(file="README.md",line=1)
+        run = store.publish(report)
+        fid = store.read(run)["reviews"][0]["id"]
+        with patch.dict(os.environ, REVIEW_SOURCE_CHECKOUTS=json.dumps({"team/repo":str(ROOT)})):
+            result=self.api.get(f"/api/workspace/{run}/{fid}/source/0",auth=auth)
+        self.assertEqual(result.status_code,200)
+        self.assertEqual(result.json()["commit"],sha)
+        self.assertEqual(result.json()["path"],"README.md")
+        self.assertEqual(len(result.json()["sha256"]),64)
 
     def test_cross_origin_and_unknown_case_do_not_append(self):
         response = self.api.post(self.decision, auth=("writer",self.password),

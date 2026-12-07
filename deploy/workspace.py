@@ -1,5 +1,6 @@
 """Team-scoped human investigations. The scan report stays immutable."""
 import json
+import os
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
@@ -10,6 +11,7 @@ from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from store import database, scope_clause
+from source_evidence import EvidenceError, GitEvidence
 
 router = APIRouter()
 Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=3, max_length=2000)]
@@ -157,6 +159,28 @@ def submit(key: str, data: Intake, request: Request):
         fid = "manual-" + uuid.uuid4().hex
         append(db, key, fid, "submitted", data.model_dump(), request.state.username, 1)
         return {"id": fid, "version": 1}
+
+
+@router.get("/api/workspace/{key}/{fid}/source/{index}")
+def source(key: str, fid: str, index: int):
+    with database() as db:
+        report = authorized_report(db, key)
+    review = next((r for r in report["reviews"] if r["id"] == fid), None)
+    if review is None or not 0 <= index < len(review["evidence"]):
+        raise HTTPException(404, "Unknown observation")
+    # The operator supplies the checkout map. The browser can select only a
+    # published observation, never a checkout, file, commit or line range.
+    try:
+        checkout = json.loads(os.getenv("REVIEW_SOURCE_CHECKOUTS", "{}"))[report["repo"]]
+        row = review["evidence"][index]
+        evidence = GitEvidence(checkout, report["commit"])
+        line = row["line"]
+        citation = evidence.lookup(row["file"], max(1, line - 3), line)
+        if not evidence.verify(citation):
+            raise EvidenceError("Citation mismatch")
+    except (ValueError, KeyError, TypeError):
+        raise HTTPException(503, "Verified source unavailable for this observation")
+    return citation
 
 
 @router.post("/api/workspace/{key}/{fid}/notes")
