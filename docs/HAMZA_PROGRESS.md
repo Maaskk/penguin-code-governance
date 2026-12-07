@@ -1,5 +1,22 @@
 # Hamza workspace checkpoint · 2026-12-07
 
+## Completed application integration workflows
+
+Commits `853e6da` and `6ac8a6a` connect the publisher adapter, exact observation-to-case evidence associations, populated Agent Studio with receipt history, pipeline attempt ingestion/history, cursor-based activity, evidence-request responses, stable inbox snapshot pages and a grouped workspace navigation with evidence focus mode. Playwright 1.62.1 is pinned and the existing dashboard workflow now runs both browser journeys on disposable storage. No security engine source was changed.
+
+The populated browser test loaded Ossama's actual `app/role_workflow.py` from pinned engine commit `cad89a9` into an ignored local test path. It executed coordinate against archived public scanner observations with unavailable source explicitly marked needs_review. No A3 callback, scanner or model was fabricated or executed. The coordinator's actual output went through the publisher transport and live FastAPI into SQLite, then appeared in Studio and linked case evidence. Pipeline failure is an explicitly authored test receipt. This is an application integration check, not a fresh engine benchmark or hosted-agent claim.
+
+Exact final validation:
+- `PYTHONPATH=.venv/linux python3 -m unittest discover -s tests -v` in Ubuntu: **37 tests passed in 7.316s**, exit 0.
+- `node --test tests/dashboard.test.cjs`: **7 passed**, exit 0, with the documented jsdom reload diagnostic.
+- `REVIEW_TEST_ENGINE_MODULE=.venv/engine-role-workflow.py .venv\\Scripts\\python tests/workspace_browser.py`: **both Chrome suites passed**, exit 0, Chrome 158.0.8127.108, no page errors. Checks populated Studio, exact evidence links, failed pipeline attempt, discussion and request resolution, activity, focus panels, stale reviews, retry-safe intake and 390px width.
+- `git diff --check`: exit 0.
+- `docker version`: exit 1 because Docker Desktop's Linux daemon pipe is absent. Container build remains unverified. GitHub-hosted CI configuration was updated but has not run in this branch's local validation.
+
+Additional changed files: `deploy/publish_receipt.py`, `deploy/integration.py`, `deploy/workspace.py`, `deploy/workspace.html`, `tests/{test_integration_api.py,browser_workspace.cjs,browser_severity.cjs,workspace_browser.py}`, `package.json`, `pnpm-lock.yaml`, `.github/workflows/dashboard.yml`, screenshot and contract/progress documentation.
+
+The application integration code is ready for team contract review. Operator publisher accounts, authorized Git checkouts and production wiring require coordinated setup. Real model streams, independently validated remediation outcomes and enforcement require engine/deployment evidence and remain outside this completed application path.
+
 ## Cross-repository inbox and execution receipt integration
 
 Implementation commit `a04f0f7`. Inspected engine branch `cad89a9` and its role-workflow contract. Added a scoped, searched and paginated cross-repository inbox with assigned-to-me filtering. Added an application-side v1 receipt boundary, explicit publisher authorization, revision binding, compare-and-append versions, identical-publication replay and preserved receipt history. Agent Studio renders ingested A1–A4 results and their actual mode. No hosted execution or semantic-verification claim is inferred from admission.
