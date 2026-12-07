@@ -16,9 +16,21 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:7px 14px}dd{margin:0;white-sp
 @media(max-width:1100px){.grid{grid-template-columns:minmax(180px,.65fr) minmax(0,1.65fr)}#inspector{grid-column:2}}
 @media(max-width:680px){.grid{display:block}.panel{margin:10px 0}#queue{max-height:260px;overflow:auto}.context{margin-left:0}.toolbar>*{min-width:0}}
 nav label{min-width:0;max-width:100%}nav select{min-width:0;width:100%}
+.app-nav{position:fixed;left:0;top:0;bottom:0;width:210px;background:#15191f;border-right:1px solid var(--line);padding:26px 18px;display:flex;flex-direction:column;align-items:stretch;gap:5px;margin:0}
+.app-nav strong{margin-bottom:28px}.app-nav small{margin-top:22px;text-transform:uppercase;font-size:10px;letter-spacing:.1em}.app-nav a{padding:8px 10px;text-decoration:none;border-radius:5px;color:var(--muted)}.app-nav a:hover{background:#272e3e;color:var(--ink)}
+body{padding-left:210px}main{max-width:1700px}header{height:56px}.grid{margin-top:22px}
+#global-inbox,#studio,#catalog,#delivery,#explorer{border-bottom:1px solid var(--line);padding:12px 0}
+.role-result{border:1px solid var(--line);padding:14px;margin:10px 0;border-radius:6px}
+@media(max-width:1000px){body{padding-left:0}.app-nav{position:static;width:auto;flex-direction:row;flex-wrap:wrap;padding:10px 16px;border-bottom:1px solid var(--line)}.app-nav strong{margin:0}.app-nav small{display:none}.app-nav a{padding:4px 8px}}
 @media(max-width:680px){nav label{width:100%}dl{grid-template-columns:minmax(65px,auto) minmax(0,1fr)}}
 </style></head><body>
 <header><span class="brand"><b class="mark" aria-hidden="true">&#9707;</b> Engineering workspace</span><span>/ Investigations</span><span class="context" id="identity"></span></header>
+<nav class="app-nav" aria-label="Workspace navigation"><strong>Security workspace</strong>
+<small>Work</small><a href="#global-inbox">All investigations</a>
+<a href="#activity">Activity</a>
+<small>Security</small><a href="#catalog">Repositories</a><a href="#room">Investigation room</a><a href="#explorer">Evidence explorer</a>
+<small>Delivery</small><a href="#delivery">Pipelines</a>
+<small>Intelligence</small><a href="#studio">Agent Studio</a></nav>
 <main><h1>Investigations</h1><div id="context" class="sub"></div>
 <details id="global-inbox"><summary>Cross-repository inbox</summary>
 <label>Search all authorized investigations<input type="search" id="global-search"></label>
@@ -26,6 +38,7 @@ nav label{min-width:0;max-width:100%}nav select{min-width:0;width:100%}
 <button type="button" id="global-refresh">Search inbox</button><p id="global-status" role="status"></p>
 <div id="global-rows"></div><button type="button" id="global-next" hidden>Next page</button></details>
 <details id="studio"><summary>Agent Studio</summary><p>Recorded engine receipts for this revision</p><div id="executions"></div></details>
+<details id="activity"><summary>Workspace activity</summary><div id="activity-events"></div><button type="button" id="older-activity">Older events</button></details>
 <div class="toolbar"><button type="button" id="jump" disabled>Jump to… <kbd>Ctrl / ⌘ K</kbd></button>
 <label><input type="checkbox" id="mine">Assigned to me in this scan</label></div>
 <dialog id="commands"><h2>Jump to</h2><label>Find a repository or investigation<input id="lookup" type="search" autocomplete="off"></label>
@@ -42,7 +55,12 @@ nav label{min-width:0;max-width:100%}nav select{min-width:0;width:100%}
 'use strict';
 const $ = id => document.getElementById(id);
 const url = new URL(location.href);
+document.querySelectorAll('.app-nav a').forEach(link=>link.addEventListener('click',()=>{
+  const target=document.querySelector(link.hash);
+  if(target?.tagName==='DETAILS')target.open=true;
+}));
 let runs = [], key, data, selected;
+let executionReceipts = [];
 function element(parent, tag, text, cls) {
   const node = document.createElement(tag);
   if (text != null) node.textContent = text;
@@ -183,6 +201,20 @@ function renderRoom(item) {
   }
   const agents=element(room,'details');element(agents,'summary','Agent activity');
   element(agents,'pre',item.advice?.trace?.length?JSON.stringify(item.advice.trace,null,2):'No recorded agent execution for this investigation.');
+  for(const receipt of executionReceipts){
+    const link=receipt.associations.find(link=>link.case_id===item.id);
+    if(!link)continue;
+    const panel=element(agents,'article');
+    element(panel,'h3',receipt.id+' · v'+receipt.version);
+    element(panel,'p','Linked by exact scanner observation identity','sub');
+    element(panel,'pre',JSON.stringify(link.observations,null,2));
+    const claims=receipt.result.A3.result?.claims;
+    if(claims && link.claim_subject){
+      element(panel,'h3','Engine claim verification');
+      element(panel,'pre',JSON.stringify(claims,null,2));
+    }
+    element(panel,'p',receipt.result.A4.question || 'Applicability remains unassessed.');
+  }
 }
 function control(form,label,choices) {
   const wrapper=element(form,'label',label);
@@ -228,8 +260,37 @@ function inspect(item) {
     const state=control(form,'Lifecycle status',['open','investigating','awaiting_evidence','reviewed']);state.value=item.status;
     return ()=>({status:state.value});
   });
+  for(const request of item.evidence_requests || []){
+    if(request.resolved)continue;
+    element(side,'p',request.text);
+    writeForm('Respond to request v'+request.version,prefix+'/evidence-response',form=>{
+      const text=control(form,'Evidence response');text.required=true;text.minLength=3;text.maxLength=2000;
+      return ()=>({request_version:request.version,text:text.value});
+    });
+  }
 }
 async function start() {
+  let activityCursor;
+  async function loadActivity(reset){
+    if(reset){activityCursor=undefined;$('activity-events').replaceChildren();}
+    $('older-activity').disabled=true;
+    try{
+      const events=await api('/api/workspace/activity/all?limit=30'+(activityCursor?'&before='+activityCursor:''));
+      for(const event of events){
+        const entry=element($('activity-events'),'article');
+        const link=element(entry,'a',event.repo+' · '+event.kind.replaceAll('_',' '));
+        link.href=destination(event.run,event.case_id);
+        element(entry,'p',event.value.text || event.value.reason || event.value.title || event.value.status || event.value.owner || '');
+        element(entry,'small',(event.value.reviewer || 'Unknown author')+' · '+(event.value.recorded_at || 'Timestamp unavailable'));
+      }
+      if(!events.length)element($('activity-events'),'p','No more authorized activity.');
+      activityCursor=events.at(-1)?.seq;
+      $('older-activity').hidden=events.length<30;
+    }catch(error){element($('activity-events'),'p',error.message,'alert');}
+    finally{$('older-activity').disabled=false;}
+  }
+  $('activity').ontoggle=()=>{if($('activity').open)loadActivity(true);};
+  $('older-activity').onclick=()=>loadActivity(false);
   let globalOffset=0;
   async function globalInbox(reset){
     if(reset)globalOffset=0;
@@ -261,11 +322,21 @@ async function start() {
   if (!runs.length){$('notice').textContent='No scans available to this account. Investigations appear when a repository report is imported.';return;}
   key=url.searchParams.get('run') || runs[0].id;
   data=await api('/api/workspace/'+encodeURIComponent(key));
+  executionReceipts=await api('/api/workspace/'+key+'/executions');
+  const pipelineRecords=await api('/api/workspace/'+key+'/pipelines');
+  for(const record of pipelineRecords){
+    const panel=element($('receipts'),'article');
+    element(panel,'h3','Actions run '+record.receipt.id+' · attempt '+record.receipt.attempt);
+    fields(panel,[['Status',record.receipt.status],['Conclusion',record.receipt.conclusion],
+      ['Version',record.version],['Publisher',record.publisher],['Recorded',record.recorded_at]]);
+    const link=element(panel,'a','Open authoritative pipeline');
+    link.href='https://github.com/'+data.repo+'/actions/runs/'+record.receipt.id;
+  }
   $('studio').ontoggle=async()=>{
     if(!$('studio').open)return;
     const host=$('executions');host.replaceChildren();
     try{
-      const receipts=await api('/api/workspace/'+key+'/executions');
+      const receipts=executionReceipts;
       if(!receipts.length)element(host,'p','No engine execution receipts have been ingested for this revision.','empty');
       for(const receipt of receipts){
         const panel=element(host,'article');
@@ -275,7 +346,15 @@ async function start() {
         element(panel,'p','Publisher-supplied results. Receipt admission does not independently verify engine claims.','sub');
         for(const role of ['A1','A2','A3','A4']){
           const details=element(panel,'details');element(details,'summary',role);
+          details.className='role-result';
+          fields(details,[['Recorded mode',receipt.result[role].mode],
+            ['Recorded status',receipt.result[role].finding_status || receipt.result[role].status || receipt.result[role].result?.status]]);
           element(details,'pre',JSON.stringify(receipt.result[role],null,2));
+        }
+        for(const association of receipt.associations){
+          const item=data.investigations.find(item=>item.id===association.case_id);
+          const link=element(panel,'a',item?.title || association.case_id,'entry');
+          link.href=destination(key,association.case_id);
         }
       }
     }catch(error){element(host,'p',error.message,'alert');}

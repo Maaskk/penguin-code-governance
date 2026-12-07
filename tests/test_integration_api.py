@@ -50,3 +50,49 @@ class IntegrationAPI(unittest.TestCase):
         self.assertEqual(self.api.get(path,auth=("other",self.password)).status_code,404)
         self.assertEqual(len(self.api.get(self.base,auth=("writer",self.password)).json()["investigations"][0]["history"]),0)
 
+    def test_pipeline_attempts_are_versioned_and_scoped(self):
+        path=self.base+"/pipelines"
+        payload=dict(schema_version=1,id=123,attempt=1,commit="a"*40,status="in_progress",
+                     repo="team/repo",
+                     conclusion=None,expected_version=0)
+        self.assertEqual(self.post(path,payload).status_code,403)
+        with patch.dict(os.environ,REVIEW_ENGINE_PUBLISHERS="writer"):
+            self.assertEqual(self.post(path,payload).json()["version"],1)
+            self.assertEqual(self.post(path,payload).json()["version"],1)
+            done=dict(payload,status="completed",conclusion="failure",expected_version=1)
+            self.assertEqual(self.post(path,done).json()["version"],2)
+            self.assertEqual(self.post(path,dict(done,expected_version=0)).status_code,409)
+            self.assertEqual(self.post(path,dict(done,commit="b"*40)).status_code,422)
+            self.assertEqual(self.post(path,dict(done,repo="different/repo")).status_code,422)
+            self.assertEqual(self.post(path,dict(payload,conclusion="success")).status_code,422)
+        history=self.api.get(path,auth=("reader",self.password)).json()
+        self.assertEqual([r["version"] for r in history],[2,1])
+        self.assertEqual(self.api.get(path,auth=("other",self.password)).status_code,404)
+
+    def test_exact_evidence_association(self):
+        from integration import associate
+        row=dict(tool="semgrep",source_ref="digest#/runs/0/results/0",location_index=0)
+        report=dict(reviews=[dict(id="case",evidence=[row])])
+        result=dict(A2=dict(groups=[dict(observations=[row])]))
+        self.assertEqual(associate(report,result)[0]["case_id"],"case")
+        result["A2"]["groups"][0]["observations"][0]=dict(row,location_index=1)
+        self.assertEqual(associate(report,result),[])
+
+    def test_evidence_response_and_scoped_activity(self):
+        prefix=self.base+"/"+self.case
+        self.assertEqual(self.post(prefix+"/notes",dict(expected_version=0,kind="evidence_request",text="Verify source")).status_code,200)
+        response=dict(expected_version=1,request_version=1,text="Source reviewed")
+        self.assertEqual(self.post(prefix+"/evidence-response",response,"reader").status_code,403)
+        self.assertEqual(self.post(prefix+"/evidence-response",response,"other").status_code,404)
+        self.assertEqual(self.post(prefix+"/evidence-response",response).status_code,200)
+        self.assertEqual(self.post(prefix+"/evidence-response",dict(response,expected_version=2)).status_code,422)
+        item=self.api.get(self.base,auth=("writer",self.password)).json()["investigations"][0]
+        self.assertEqual(item["status"],"investigating")
+        self.assertTrue(item["evidence_requests"][0]["resolved"])
+        path="/api/workspace/activity/all"
+        first=self.api.get(path+"?limit=1",auth=("reader",self.password)).json()
+        self.assertEqual(first[0]["kind"],"evidence_response")
+        previous=self.api.get(path+"?before="+str(first[0]["seq"]),auth=("reader",self.password)).json()
+        self.assertEqual(previous[0]["kind"],"evidence_request")
+        self.assertEqual(self.api.get(path,auth=("other",self.password)).json(),[])
+

@@ -51,6 +51,17 @@ def all_work(request: Request, offset: int = Query(0, ge=0), limit: int = Query(
         return dict(items=result[offset:offset+limit], total=len(result), offset=offset)
 
 
+@router.get("/api/workspace/activity/all")
+def activity(limit: int = Query(30, ge=1, le=100), before: int | None = Query(None, ge=1)):
+    with database() as db:
+        clause, params = scope_clause()
+        rows = db.execute(f"""SELECT e.seq,e.run,e.finding,e.kind,e.body,r.body FROM events e
+            JOIN (SELECT id,body FROM reports WHERE {clause}) r ON r.id=e.run
+            WHERE (? IS NULL OR e.seq<?) ORDER BY e.seq DESC LIMIT ?""", (*params,before,before,limit))
+        return [dict(seq=seq,run=key,case_id=fid,kind=kind,value=json.loads(body),
+                     repo=json.loads(report)["repo"]) for seq,key,fid,kind,body,report in rows]
+
+
 @router.post("/api/workspace/{key}/executions")
 def ingest(key: str, receipt: ExecutionReceipt, request: Request):
     require_reviewer(request)
@@ -65,6 +76,11 @@ def ingest(key: str, receipt: ExecutionReceipt, request: Request):
             or type(result.get("model_attempts")) is not int or result["model_attempts"] != 0
             or any(not isinstance(result.get(role), dict) for role in ["A1","A2","A3","A4"])):
         raise HTTPException(422, "Unsupported engine result contract")
+    groups = result["A2"].get("groups", [])
+    if (not isinstance(groups, list) or any(not isinstance(group, dict) or
+            not isinstance(group.get("observations"), list) or
+            any(not isinstance(row, dict) for row in group["observations"]) for group in groups)):
+        raise HTTPException(422, "Invalid engine observation groups")
     digest = hashlib.sha256(encoded.encode()).hexdigest()
     with database() as db:
         db.execute("BEGIN IMMEDIATE")
@@ -93,5 +109,88 @@ def executions(key: str):
         rows = db.execute("""SELECT execution,version,digest,body,actor,recorded_at FROM engine_receipts e
             WHERE run=? AND version=(SELECT max(version) FROM engine_receipts WHERE run=e.run AND execution=e.execution)
             ORDER BY recorded_at DESC,execution""", (key,))
-        return [dict(id=i,version=v,digest=d,result=json.loads(b),publisher=a,recorded_at=t) for i,v,d,b,a,t in rows]
+        report = authorized_report(db, key)
+        return [dict(id=i,version=v,digest=d,result=json.loads(b),publisher=a,recorded_at=t,
+                     associations=associate(report, json.loads(b))) for i,v,d,b,a,t in rows]
+
+
+def associate(report, result):
+    """Exact raw observation identity only. Never infer links by line or title."""
+    observations = [row for group in result.get("A2", {}).get("groups", [])
+                    for row in group.get("observations", []) if isinstance(row, dict)]
+    links = []
+    for review in report["reviews"]:
+        matched = []
+        for row in review["evidence"]:
+            if not row.get("source_ref"):
+                continue
+            for observation in observations:
+                identity = ("tool", "source_ref", "location_index")
+                if all(observation.get(k) == row.get(k) for k in identity):
+                    matched.append(observation)
+        if matched:
+            binding = result.get("A3", {}).get("binding", {})
+            claim_subject = any(row.get("source_path") == binding.get("source") and
+                                row.get("line") == binding.get("sink_line") for row in matched)
+            links.append(dict(case_id=review["id"], observations=matched,
+                              relationship="exact_observation_identity", claim_subject=claim_subject))
+    return links
+
+
+class PipelineReceipt(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    schema_version: Literal[1]
+    id: int = Field(gt=0, strict=True)
+    attempt: int = Field(ge=1, strict=True)
+    commit: str = Field(pattern=r"^[a-f0-9]{40}$")
+    repo: str = Field(min_length=3, max_length=256)
+    status: Literal["queued", "in_progress", "completed"]
+    conclusion: Literal["success","failure","cancelled","skipped","timed_out","neutral","action_required","stale"] | None = None
+    expected_version: int = Field(ge=0, strict=True)
+
+
+def pipeline_table(db):
+    db.execute("""CREATE TABLE IF NOT EXISTS pipeline_attempts (
+        run TEXT NOT NULL, external_id INTEGER NOT NULL, attempt INTEGER NOT NULL,
+        version INTEGER NOT NULL, body TEXT NOT NULL, actor TEXT NOT NULL,
+        recorded_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY(run,external_id,attempt,version))""")
+
+
+@router.post("/api/workspace/{key}/pipelines")
+def publish_pipeline(key: str, receipt: PipelineReceipt, request: Request):
+    require_reviewer(request)
+    if request.state.username not in os.getenv("REVIEW_ENGINE_PUBLISHERS", "").split(","):
+        raise HTTPException(403, "Pipeline publisher access required")
+    if (receipt.status == "completed") != (receipt.conclusion is not None):
+        raise HTTPException(422, "Conclusion must accompany a completed pipeline")
+    body = receipt.model_dump(exclude={"expected_version"})
+    raw = json.dumps(body, sort_keys=True)
+    with database() as db:
+        db.execute("BEGIN IMMEDIATE")
+        report = authorized_report(db, key)
+        if receipt.commit != report["commit"] or receipt.repo != report["repo"]:
+            raise HTTPException(422, "Pipeline identity differs from report")
+        pipeline_table(db)
+        previous = db.execute("""SELECT version,body FROM pipeline_attempts
+            WHERE run=? AND external_id=? AND attempt=? ORDER BY version DESC LIMIT 1""",
+            (key, receipt.id, receipt.attempt)).fetchone()
+        version = previous[0] if previous else 0
+        if previous and receipt.expected_version == version - 1 and raw == previous[1]:
+            return dict(version=version)
+        if receipt.expected_version != version:
+            raise HTTPException(409, dict(version=version))
+        db.execute("INSERT INTO pipeline_attempts(run,external_id,attempt,version,body,actor) VALUES(?,?,?,?,?,?)",
+                   (key,receipt.id,receipt.attempt,version+1,raw,request.state.username))
+        return dict(version=version+1)
+
+
+@router.get("/api/workspace/{key}/pipelines")
+def pipeline_history(key: str):
+    with database() as db:
+        authorized_report(db, key)
+        pipeline_table(db)
+        return [dict(receipt=json.loads(body),version=v,publisher=actor,recorded_at=t)
+                for body,v,actor,t in db.execute("""SELECT body,version,actor,recorded_at
+                    FROM pipeline_attempts WHERE run=? ORDER BY external_id DESC,attempt DESC,version DESC""", (key,))]
 

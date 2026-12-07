@@ -19,7 +19,17 @@ async function run() {
     await page.getByRole('button',{name:'Search inbox',exact:true}).click();
     await page.locator('#global-rows a').first().waitFor();
     await page.locator('#studio > summary').click();
-    await page.getByText('No engine execution receipts have been ingested for this revision.').waitFor();
+    if(process.env.REVIEW_TEST_ENGINE_MODULE){
+      await page.getByRole('heading',{name:'archived-engine-browser · v1'}).waitFor();
+      await page.locator('#executions .role-result').first().locator('summary').click();
+      await page.locator('#executions').getByText('archive_ingestion',{exact:true}).waitFor();
+      await page.locator('#delivery > summary').click();
+      await page.getByText('failure',{exact:true}).waitFor();
+      await page.locator('#executions a.entry').first().click();
+      await page.locator('#room').getByText('Linked by exact scanner observation identity',{exact:true}).waitFor({state:'attached'});
+    } else {
+      await page.getByText('No engine execution receipts have been ingested for this revision.').waitFor();
+    }
     await page.keyboard.press('Control+k');
     await page.locator('#lookup').fill('digest');
     await page.locator('#lookup').press('ArrowDown');
@@ -75,6 +85,12 @@ async function run() {
     await page.getByLabel('Message',{exact:true}).fill('Please verify this fixture.');
     await page.getByRole('button',{name:'Add to discussion'}).click();
     await page.getByText('evidence request · v2',{exact:true}).waitFor();
+    await page.locator('summary').filter({hasText:'Respond to request v2'}).click();
+    await page.getByLabel('Evidence response',{exact:true}).fill('Source review provided in the investigation.');
+    await page.getByRole('button',{name:'Respond to request v2'}).click();
+    await page.getByText('evidence response · v3',{exact:true}).waitFor();
+    await page.locator('#activity > summary').click();
+    await page.locator('#activity-events').getByText('Source review provided in the investigation.',{exact:true}).waitFor();
     await page.reload();
     await page.getByText('Please verify this fixture.',{exact:true}).waitFor();
     await page.setViewportSize({width:390,height:800});

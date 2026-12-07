@@ -28,7 +28,7 @@ const assert = require('node:assert/strict');
     }
     await details.getByLabel('Priority').selectOption('note');
     await details.getByLabel('Reason for decision').fill('Disposable browser check of independent adjudication.');
-    await Promise.all([page.waitForResponse(r=>r.url().endsWith('/decision') && r.status()===200),
+    await Promise.all([page.waitForNavigation(),page.waitForResponse(r=>r.url().endsWith('/decision') && r.status()===200),
                        details.getByRole('button',{name:'Save decision'}).click()]);
     const restored=await(await page.request.get(url.origin+'/api/report')).json();
     const saved=restored.reviews.find(r=>r.decision?.reason==='Disposable browser check of independent adjudication.');

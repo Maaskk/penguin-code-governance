@@ -43,6 +43,11 @@ class Transition(Versioned):
     status: Literal["open", "investigating", "awaiting_evidence", "reviewed"]
 
 
+class EvidenceResponse(Versioned):
+    request_version: int = Field(ge=1, strict=True)
+    text: Text
+
+
 class Intake(BaseModel):
     model_config = ConfigDict(extra="forbid")
     title: str = Field(min_length=3, max_length=160)
@@ -89,6 +94,13 @@ def cases(db, key, report, fid=None):
             item["status"] = value["status"]
         elif kind == "evidence_request":
             item["status"] = "awaiting_evidence"
+            item.setdefault("evidence_requests", []).append(dict(version=item["version"],text=value["text"],resolved=False))
+        elif kind == "evidence_response":
+            for evidence_request in item.get("evidence_requests", []):
+                if evidence_request["version"] == value["request_version"]:
+                    evidence_request.update(resolved=True,response=value["text"])
+            if item["status"] == "awaiting_evidence" and all(r["resolved"] for r in item.get("evidence_requests", [])):
+                item["status"] = "investigating"
     for item in items.values():
         item.setdefault("version", 0)
         item.setdefault("history", [])
@@ -119,6 +131,10 @@ def save_event(key, fid, kind, model, request):
         item = cases(db, key, report, fid)[fid]
         if model.expected_version != item["version"]:
             raise HTTPException(409, {"message": "Investigation changed", "version": item["version"]})
+        if kind == "evidence_response":
+            pending = [r for r in item.get("evidence_requests", []) if r["version"] == model.request_version and not r["resolved"]]
+            if not pending:
+                raise HTTPException(422, "Evidence request is unavailable or already answered")
         if kind == "assignment" and model.owner is not None:
             owner = db.execute("SELECT u.role,s.repos FROM users u LEFT JOIN scopes s ON s.name=u.name WHERE u.name=?",
                                (model.owner,)).fetchone()
@@ -215,4 +231,9 @@ def assign(key: str, fid: str, data: Assignment, request: Request):
 @router.post("/api/workspace/{key}/{fid}/status")
 def transition(key: str, fid: str, data: Transition, request: Request):
     return save_event(key, fid, "status", data, request)
+
+
+@router.post("/api/workspace/{key}/{fid}/evidence-response")
+def respond(key: str, fid: str, data: EvidenceResponse, request: Request):
+    return save_event(key, fid, "evidence_response", data, request)
 
