@@ -90,3 +90,28 @@ Phase 01 and initial investigation slice: frontend/ contains the React TS build,
 
 Commands: pnpm --dir frontend run build (strict TypeScript and Vite, exit 0), node --test tests/dashboard.test.cjs (7/7), REVIEW_TEST_REACT=1 python tests/workspace_browser.py (all three Chrome suites passed). React checked persisted decisions, a real two-tab conflict with draft retention, source unavailable, direct reload, keyboard dialog, horizontal overflow at 1440/1024/390 and automated axe WCAG A/AA rules on the room. Data came from the archived public development SARIF. No hosted model request. Frontend dependency audit found one low development dependency advisory in esbuild.
 
+
+## R1 React implementation and acceptance · 2026-12-08
+
+Foundation commit f0a7789 on hamza/r1-react-workspace. Frontend source, lockfile and build settings are under frontend/. The previous prototype and portable report are still accessible. Screenshots are public development-fixture renders at 1440×900, 1024×768 and 390×844.
+
+| Phase | Implemented and exercised | Remaining boundary |
+| --- | --- | --- |
+| 01 Foundation | Authenticated SPA, URL routes, keyboard palette, scoped scan selector, classic bookmark translation, opt-in entry and rollback | Shared-device account changes require reauthentication |
+| 02 Investigation | Scoped paginated inbox, four severity meanings, versioned review, retained conflicting draft, verified Git excerpt in lazy Monaco, history and responsive widths | Exact-revision diff requires a verified pair |
+| 03 Repository and evidence | Searchable scoped catalog, per-repository scan history, indexed observation links and exports | Inventory artifact reader awaits producer contract |
+| 04 Collaboration | Versioned assignments, notes, requests and responses, activity cursor and idempotent intake. React retry after dropped 201 verified with the same UUID | Pre-scan onboarding and attachments deferred |
+| 05 Intelligence | Separate deterministic and hosted receipt views, exact observation associations, research cohort table with denominators, digest and revision binding | Historical hosted envelope unavailable on this base for populated browser acceptance |
+| 06 Delivery | Failed-attempt history, GitHub attempt links, revision overview, ASVS evidence links and coverage receipts | Enforcement, exceptions and verified remediation need reviewed producer contracts |
+| 07 Interoperability | Inspected newer integration adapter and documented required scoped outbox contract | Shared adapter coordination and a disposable Dojo instance pending |
+| 08 Verification | Browser, API, dependency audit, local volume measurement and screenshots | Docker build, screen-reader audit and integration CI pending |
+
+Changed backend files are deploy/server.py (SPA and scoped run filter), deploy/workspace.py (opt-in entry), and deploy/integration.py (catalog, identity, scoped research, bounded inbox page accumulation). deploy/Dockerfile and .github/workflows/dashboard.yml build the frontend. tests/test_workspace_api.py, tests/browser_react.cjs, tests/workspace_browser.py, tests/workspace_volume.py and frontend/tests contain the verification work. No database schema migration.
+
+**Verified commands**
+- Ubuntu: PYTHONPATH=.venv/linux python3 -m unittest discover -s tests -v ran 203 tests, 159 passed, 44 skipped, exit 0. The last run took 14.238 seconds.
+- Root: node --test tests/dashboard.test.cjs passed 7/7, exit 0.
+- Frontend: frozen offline installation and production build passed. pnpm --dir frontend test passed 2/2. pnpm --dir frontend run lint passed. pnpm --dir frontend audit reported no known vulnerabilities after updating the editor, sanitizer and bundler.
+- Chrome: tests/workspace_browser.py with REVIEW_TEST_REACT=1 and REVIEW_TEST_ENGINE_MODULE=app/role_workflow.py runs three suites. Disposable public development SARIF, deliberately missing baseline, an authored Git source citation and a synthetic failed pipeline receipt. No model calls. The browser checks include scoped source, original severity, conflict preservation, retry after dropped submission response, research artifact, deterministic Studio, pipeline failure, empty-scope access, three viewport widths and automated axe rules on the investigation room.
+- Ubuntu: python3 tests/workspace_volume.py measured 9 authenticated reads, 62.9 ms median and 76.0 ms maximum, SQLite 3.45.1, x86-64 Intel family 6 model 126 host. Fifty reports with 50 cases each, 40 visible reports, page offset 750, limit 25. Query still folds each visible report and performs one event read per report; only the requested page is accumulated. This is a local measurement.
+- Disposable SQLite online backup/restore rehearsal passed integrity and row checks. Docker Desktop Linux engine pipe unavailable. Container build and remote CI remain unverified.

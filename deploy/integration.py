@@ -2,6 +2,7 @@
 import hashlib
 import json
 import os
+from pathlib import Path
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Query, Request
@@ -11,6 +12,42 @@ from workspace import authorized_report, cases, require_reviewer
 from hosted_receipt_schema import verify_hosted, canonical
 
 router = APIRouter()
+
+
+@router.get("/api/workspace/context/me")
+def workspace_context(request: Request):
+    return dict(user=request.state.username, can_review=request.state.can_review)
+
+
+@router.get("/api/workspace/repositories/all")
+def repositories(q: str = Query("", max_length=160), limit: int = Query(25, ge=1, le=100),
+                 offset: int = Query(0, ge=0)):
+    with database() as db:
+        clause, params = scope_clause()
+        rows = db.execute(f"""SELECT json_extract(body,'$.repo') AS repo, count(*) FROM reports
+            WHERE {clause} AND instr(lower(json_extract(body,'$.repo')),lower(?))>0
+            GROUP BY repo ORDER BY repo LIMIT ? OFFSET ?""", (*params, q, limit+1, offset)).fetchall()
+        return dict(items=[dict(repo=name, runs=count) for name,count in rows[:limit]],
+                    has_more=len(rows)>limit)
+
+
+@router.get("/api/workspace/{key}/research")
+def research(key: str):
+    with database() as db:
+        report = authorized_report(db, key)
+    archive = Path(__file__).resolve().parents[1] / "docs/research/config-snapshot"
+    if report["repo"] != "OWASP-Benchmark/BenchmarkJava":
+        raise HTTPException(404, "No research artifact for this repository")
+    try:
+        scope = dict(field.split("=", 1) for field in (archive / "scope").read_text().split())
+        if report["commit"] != scope["revision"]:
+            raise HTTPException(404, "No research artifact for this revision")
+        artifact = (archive / "metrics.json").read_bytes()
+        metrics = json.loads(artifact)
+        return dict(revision=scope["revision"], sha256=hashlib.sha256(artifact).hexdigest(),
+                    cohorts={name: metrics[name] for name in ("original_24", "all_hash_cases")})
+    except (OSError, ValueError, KeyError):
+        raise HTTPException(503, "Research artifact unavailable")
 
 
 class ExecutionReceipt(BaseModel):
@@ -32,6 +69,7 @@ def execution_table(db):
 @router.get("/api/workspace/inbox/all")
 def all_work(request: Request, offset: int = Query(0, ge=0), limit: int = Query(30, ge=1, le=100),
              q: str = Query("", max_length=200), owner: str | None = None,
+             priority: Literal["error","warning","note"] | None = None,
              through_event: int | None = Query(None, ge=0), through_report: int | None = Query(None, ge=0),
              status: Literal["open","investigating","awaiting_evidence","reviewed"] | None = None):
     with database() as db:
@@ -42,19 +80,25 @@ def all_work(request: Request, offset: int = Query(0, ge=0), limit: int = Query(
         if through_report is None:
             through_report = db.execute("SELECT coalesce(max(rowid),0) FROM reports").fetchone()[0]
         result = []
+        total = 0
+        target_owner = request.state.username if owner == "me" else owner
+        needle = q.casefold()
         for key, raw in db.execute(f"SELECT id,body FROM reports WHERE {clause} AND rowid<=? ORDER BY rowid DESC,id", (*params,through_report)):
             report = json.loads(raw)
             for item in cases(db, key, report, through_event=through_event).values():
-                target_owner = request.state.username if owner == "me" else owner
                 if target_owner and item["owner"] != target_owner:
                     continue
                 if status and item["status"] != status:
                     continue
-                if q.casefold() not in " ".join(str(item.get(f) or "") for f in ["title","file","owner","family"]).casefold():
+                if priority and (item.get("priority") or item.get("proposed_severity")) != priority:
                     continue
-                result.append({k:item.get(k) for k in ["id","title","status","owner","version","priority","proposed_severity"]} |
-                              dict(run=key, repo=report["repo"], commit=report["commit"]))
-        return dict(items=result[offset:offset+limit], total=len(result), offset=offset,
+                if needle and needle not in " ".join(str(item.get(f) or "") for f in ["title","file","owner","family"]).casefold():
+                    continue
+                if offset <= total < offset + limit:
+                    result.append({k:item.get(k) for k in ["id","title","status","owner","version","priority","proposed_severity"]} |
+                                  dict(run=key, repo=report["repo"], commit=report["commit"]))
+                total += 1
+        return dict(items=result, total=total, offset=offset,
                     snapshot=dict(through_event=through_event,through_report=through_report))
 
 

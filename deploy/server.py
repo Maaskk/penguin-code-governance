@@ -29,7 +29,7 @@ if (bundle / "index.html").is_file():
     @app.get("/workspace/app/{route:path}", include_in_schema=False)
     def frontend(route: str):
         return FileResponse(bundle / "index.html", headers={
-            "Content-Security-Policy": "default-src 'self'; script-src 'self'; style-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+            "Content-Security-Policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; worker-src 'self'; font-src 'self' data:; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
         })
 
 
@@ -85,14 +85,16 @@ def record(key,fid,kind,value):
 
 
 @app.get("/api/runs")
-def runs(limit: int = Query(50, ge=1, le=100), offset: int = Query(0, ge=0)):
+def runs(limit: int = Query(50, ge=1, le=100), offset: int = Query(0, ge=0),
+         repo: str | None = Query(None, max_length=256)):
     with database() as db:
         clause, params = scope_clause()
         rows = db.execute(f"""
             SELECT id, json_extract(body,'$.title'), json_extract(body,'$.repo'),
                    json_extract(body,'$.commit'), json_array_length(body,'$.reviews')
-            FROM reports WHERE {clause} ORDER BY published DESC,rowid DESC LIMIT ? OFFSET ?
-        """, (*params, limit, offset))
+            FROM reports WHERE {clause} AND (? IS NULL OR json_extract(body,'$.repo')=?)
+            ORDER BY published DESC,rowid DESC LIMIT ? OFFSET ?
+        """, (*params, repo, repo, limit, offset))
         return [dict(id=k,title=t,repo=r,commit=c,findings=n) for k,t,r,c,n in rows]
 
 

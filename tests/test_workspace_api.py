@@ -19,6 +19,28 @@ from server import app
 
 
 class WorkspaceAPI(unittest.TestCase):
+    def test_scoped_catalog_and_identity(self):
+        path = "/api/workspace/repositories/all"
+        self.assertEqual(self.api.get(path).status_code, 401)
+        self.assertEqual(self.api.get(path, auth=("other", self.password)).json()["items"], [])
+        self.assertEqual(self.api.get(path+"?q=team", auth=("writer", self.password)).json(),
+                         dict(items=[dict(repo="team/repo", runs=1)], has_more=False))
+        self.assertEqual(self.api.get("/api/runs?repo=other/repo", auth=("writer", self.password)).json(), [])
+        self.assertEqual(self.api.get("/api/workspace/context/me", auth=("reader", self.password)).json(),
+                         dict(user="reader", can_review=False))
+    def test_research_is_bound_to_scope_and_published_revision(self):
+        original = json.loads((ROOT / "docs/research/r0/report.json").read_text(encoding="utf-8"))
+        key = store.publish(original)
+        path = f"/api/workspace/{key}/research"
+        self.assertEqual(self.api.get(path).status_code, 401)
+        self.assertEqual(self.api.get(path, auth=("other", self.password)).status_code, 404)
+        result = self.api.get(path, auth=("reader", self.password))
+        self.assertEqual(result.status_code, 200)
+        metrics = json.loads((ROOT / "docs/research/config-snapshot/metrics.json").read_text())
+        self.assertEqual(result.json()["cohorts"]["all_hash_cases"], metrics["all_hash_cases"])
+        key = store.publish(dict(original, commit="0" * 40))
+        self.assertEqual(self.api.get(f"/api/workspace/{key}/research", auth=("reader", self.password)).status_code, 404)
+
     def test_submission_retry_is_atomic_scoped_and_content_bound(self):
         path = self.base + "/reports"
         token = str(uuid.uuid4())

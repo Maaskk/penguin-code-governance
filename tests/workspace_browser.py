@@ -69,6 +69,15 @@ def main():
             if os.environ.get("REVIEW_TEST_REACT") == "1":
                 suites.append("browser_react.cjs")
             for suite in suites:
+                if suite == "browser_react.cjs":
+                    revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
+                    source_repo = "fixture/verified-source"
+                    source_key = store.publish(dict(repo=source_repo, commit=revision, tools={"fixture":"complete"},
+                        title="Authored source citation fixture", findings=[dict(tool="fixture", rule="fixture",
+                        file="README.md", line=1, message="Authored exact-source browser fixture",
+                        severity="note", state="New")]))
+                    os.environ["REVIEW_SOURCE_CHECKOUTS"] = json.dumps({source_repo:str(ROOT)})
+                    os.environ["VERIFIED_FIXTURE_RUN"] = source_key
                 subprocess.run(["node",str(ROOT / "tests" / suite)],check=True,timeout=100,
                     env=dict(os.environ, REVIEW_TEST_URL=f"http://127.0.0.1:{sock.getsockname()[1]}/workspace?run={key}",
                              FIXTURE_PASSWORD=password))
