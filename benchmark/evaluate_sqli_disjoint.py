@@ -12,6 +12,7 @@ ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
 from app.sqli_benchmark import PIN,LABEL_BLOB,score_baseline
 from app.sqli_disjoint import SEED,select_disjoint
+from app.sql_review_confirmation import select_confirmation,frozen_policy,evaluate,SEED as CONFIRMATION_SEED
 from app.sqli_audit import POLICY_SHA256,read_bound
 from app.source_evidence import GitEvidence
 from app.sql_evidence import inventory
@@ -24,11 +25,16 @@ def main():
     p.add_argument("checkout",type=Path)
     p.add_argument("output",type=Path)
     p.add_argument("--scan",action="store_true")
+    p.add_argument("--confirmation",action="store_true",help="New 100-case cohort excluding all 140 prior SQL cases")
     a=p.parse_args()
     source=GitEvidence(a.checkout,PIN)
     if source._git("rev-parse",PIN+":expectedresults-1.2.csv").decode().strip()!=LABEL_BLOB:
         raise ValueError("Unexpected label revision")
-    labels=select_disjoint(source._git("cat-file","blob",LABEL_BLOB))
+    if a.confirmation and not a.scan:
+        p.error("--confirmation requires --scan")
+    raw_labels=source._git("cat-file","blob",LABEL_BLOB)
+    labels=select_confirmation(raw_labels) if a.confirmation else select_disjoint(raw_labels)
+    freeze=frozen_policy(ROOT) if a.confirmation else None
     out=a.output.resolve()
     out.mkdir(mode=0o700,exist_ok=False)
     staged=out/"source"
@@ -48,6 +54,9 @@ def main():
     (out/"policy.yml").chmod(0o444)
     contract={"commit":PIN,"seed":SEED,"label_blob":LABEL_BLOB,"policy_sha256":POLICY_SHA256,
               "excluded_development_files":100,"files":manifest}
+    if a.confirmation:
+        contract.update(seed=CONFIRMATION_SEED,excluded_development_files=140,
+                        ranking_policy=freeze,review_budgets=[25,50],image=IMAGE)
     (out/"manifest.json").write_text(json.dumps(contract,indent=2))
     # The tools receive no labels.
     rows=inventory(staged,manifest)
@@ -84,13 +93,22 @@ def main():
                     for entry in manifest:
                         read_bound(staged/entry["file"],256*1024,entry["sha256"])
                     read_bound(out/"policy.yml",1024*1024,POLICY_SHA256)
-                    result["scores"]=score_baseline(json.loads(raw),labels)
+                    doc=json.loads(raw)
+                    result["scores"]=score_baseline(doc,labels)
+                    if a.confirmation:
+                        if frozen_policy(ROOT)!=freeze:
+                            raise ValueError("Ranking policy changed")
+                        result["review_ranking"]=evaluate(doc,manifest,links,rows,labels)
                     result["artifact_sha256"]=hashlib.sha256(raw).hexdigest()
                     result["scanner_status"]="scored"
                 except (ValueError,KeyError,TypeError):
                     result["scanner_status"]="invalid_artifact"
             else:
                 result["scanner_status"]="failed"
+    if a.confirmation:
+        result["schema"]="appsec.sqli-confirmation-scan.v1"
+        result["limitations"]=["public_cohort_disjoint_from_previous_140","frozen_review_policy",
+                               "not_independent_secret_holdout","review_selection_not_classification"]
     (out/"summary.json").write_text(json.dumps(result,indent=2))
     (out/"evidence.json").write_text(json.dumps({"inventory":rows,"links":links},indent=2))
     print(json.dumps({k:v for k,v in result.items() if k!="contract"},indent=2))

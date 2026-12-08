@@ -1,0 +1,11 @@
+# Prospective review confirmation and DefectDojo read-only reconciliation
+
+The 40-file exploratory result improved yield by exactly one case at both budgets. Freeze seven analysis/ranking source Git blob identities from d994075 before selecting a new 100-file balanced public SQL cohort excluding original 100 and exploratory 40. Deterministic seed appsec-sql-review-confirmation-v1; budgets 25 and 50 (same review fractions). Existing pinned Semgrep image and policy unchanged. The label-independent evidence tools receive only source manifest, not labels; ranking policy unchanged, results scored against file labels. Report positive yield/coverage, paired added/removed cases, unchanged scanner metrics; negative or zero improvements must be reported. No claiming a secret holdout, classification superiority or new vulnerabilities. This is a prospective public benchmark evaluation, not external independent replication.
+
+Run bash scripts/confirmation_gate.sh --scan once. Default without flag runs only focused tests, no scanner. No pull of scanner image, no model, no service installation or deployment. The scan uses a separate fresh output directory and private parent. If Docker/pinned image unavailable, scan reports blocked.
+
+DefectDojo exact import-history inspection uses GET /api/v2/tests/{id}/ and GET /api/v2/test_imports/{id}/ on the configured endpoint, checking original acknowledgement, engagement, revision and import identity. It reports created/closed/reactivated/untouched counts from exact history and flags unexpected lifecycle changes. No writes, retries, or lookup of newest history when bound import ID is absent. Unknown or incompatible response remains manual reconciliation. Outbox read-only. API contract: https://docs.defectdojo.com/automation/api/api-v2-docs/ . Live server schema compatibility and actual import/reimport behavior still need a disposable instance. No automatic closure. Example after explicit approved import, not as part of this gate:
+
+    python -m app.defectdojo_reconcile ARCHIVE OUTBOX --engagement 123 --read-remote
+
+Use same operation/test as original plan and existing approved destination/token environment; no guessing IDs. No real remote call during development. Nine new tests authored and unexecuted here.
