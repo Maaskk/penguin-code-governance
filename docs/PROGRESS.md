@@ -231,3 +231,7 @@ User requested one run instead of manual per-step validation. Added multi-tool h
 Added standalone read-only compact delegation receipt and included it in consolidated acceptance. Revalidates immutable source evidence, reconstructs request/usage for hosted mode, no application admission or provider call. No live tests executed in assistant session.
 
 Added adaptive two-capability feedback loop with durable A2/A3/A4 messages, six fixture tests and real acceptance replay/resume; unexecuted locally. No hosted multi-round call.
+
+## Verified consolidated checkpoint
+
+Mac e27f660: both offline and --scan acceptance returned 78 passed, 0 failed, 0 blocked, 301 Python tests, 0 skipped. See docs/research/acceptance-2026-12-08.md. Added standalone consumer validator and read-only acceptance handoff collector; new code not covered by prior runs. Numeric disjoint scores pending actual artifact readback. No external request/deploy.

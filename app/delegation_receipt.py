@@ -10,6 +10,7 @@ import json
 from pathlib import Path
 
 from .durable_workflow import MAX_BYTES
+from .delegation_receipt_schema import verify_delegation
 from .sql_selection import canonical,digest
 from .sql_selection_receipt import open_readonly
 from .sqli_audit import read_bound
@@ -120,7 +121,9 @@ def project(contract,outputs,tasks,source,baseline_sha,ledger=None):
              "limitations":["trusted_local_records_not_attestation","no_vulnerability_verdict",
                             "development_cohort","not_independent_autonomous_agents"]}
     require(len(canonical(payload))<=65536)
-    return {"payload":payload,"sha256":digest(payload)}
+    envelope={"payload":payload,"sha256":digest(payload)}
+    verify_delegation(envelope,repository=payload["repository"],commit=payload["commit"])
+    return envelope
 
 
 def main():

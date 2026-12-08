@@ -1,0 +1,8 @@
+# Delegation receipt consumer and handoff
+
+Standalone app/delegation_receipt_schema.py verifies the exact v1 envelope, repository/revision, review-only status, known capabilities, allowed public source path, bounded counts, argument ranges, usage and canonical digest. It intentionally depends only on the standard library so Hamza can include it in his application container. It does not independently run analyzers, verify source bytes, authenticate the producer or prove provider response authenticity. Those are distinct boundaries; the exporter revalidates source citations. New schema is limited to the pinned public benchmark. The application should use a dedicated immutable receipt collection, existing named publisher allowlist, authorized report scope, size cap and idempotent canonical digest. Do not admit it as deterministic executions or appsec.hosted-claim.v1. No inferred case matching by line alone. Preserve human decisions. Display tool/subject/usage/status and clear limitations; no fake autonomy. No deployment or change to Hamza's branch.
+
+For an existing successful acceptance run, execute from repo root:
+    PYTHONPATH=. python benchmark/collect_acceptance.py /path/to/acceptance-directory --output /path/to/new-handoff.json
+
+The collector reads existing reports and compact receipts, checks step totals, both local tool paths, adaptive two-tool review and disjoint scanner counts. It prints actual scan scores if present. It performs no scan, model call or publication. The summary is a trusted local artifact and not signed attestation. Validation tests and collector changes added after e27f660 require their own verification. Do not claim the prior 301 tests validate new code.
