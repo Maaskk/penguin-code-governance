@@ -9,6 +9,7 @@ from .durable_workflow import advance
 from .sql_selection import canonical,digest
 from .task_delegation import decision_view,choose_local_task,verify_result,TOOLS
 from .sql_role_control import require
+from .local_role_model import model_identity,validate_decision
 
 STAGES=("A2_plan","A3_first","A4_feedback","A3_followup","A4_final")
 GOALS=("coverage_gap","argument_shape")
@@ -50,11 +51,15 @@ def choose_feedback(view):
     return "stop"
 
 
-def advance_adaptive(database,contract,tasks,source,workers,*,feedback_choose=None):
+def advance_adaptive(database,contract,tasks,source,workers,*,feedback_choose=None,model_choose=None):
     require(contract["schema"]=="appsec.adaptive-delegation.v1" and contract["commit"]==source.commit)
     require(contract["goal"] in GOALS and contract["catalog_sha256"]==digest(tasks))
-    require(contract["mode"] in ("local_policy","scripted_fixture") and
-            (feedback_choose is not None)==(contract["mode"]=="scripted_fixture"))
+    require(contract["mode"] in ("local_policy","scripted_fixture","local_model") and
+            (feedback_choose is not None)==(contract["mode"]=="scripted_fixture") and
+            (model_choose is not None)==(contract["mode"]=="local_model"))
+    if model_choose is not None:
+        identity=contract["local_model"]
+        require(identity==model_identity(identity["model"],identity["model_digest"]))
     require(set(workers)==set(TOOLS))
     view=decision_view(tasks,contract["goal"])
     require(contract["view_sha256"]==digest(view))
@@ -69,10 +74,16 @@ def advance_adaptive(database,contract,tasks,source,workers,*,feedback_choose=No
         return response
     def execute(stage,outputs):
         if stage=="A2_plan":
-            action=choose_local_task(view)
+            model_record=None
+            if model_choose is not None and view["candidates"]:
+                model_record=model_choose("A2",json.loads(canonical(view)))
+                action=validate_decision("A2",view,identity,model_record)
+            else:
+                action=choose_local_task(view) if model_choose is None else "stop"
             msg=task_message(ids[action],source.commit,"A2") if action!="stop" else None
             return {"role":"A2","action":action,"message":msg,
-                    "sha256":digest(msg) if msg else None,"decision_origin":"local_policy"}
+                    "sha256":digest(msg) if msg else None,"decision_origin":contract["mode"] if model_choose else "local_policy",
+                    **({"model_decision":model_record} if model_choose else {})}
         if stage=="A3_first":
             plan=outputs["A2_plan"]
             if plan["action"]=="stop":
@@ -89,11 +100,19 @@ def advance_adaptive(database,contract,tasks,source,workers,*,feedback_choose=No
                         "decision_origin":"local_policy","reason":"no_first_task"}
             checked_result(first,plan["message"])
             decision=feedback_view(plan["message"]["task"],first,tasks)
-            action=choose_feedback(decision) if feedback_choose is None else feedback_choose(json.loads(canonical(decision)))
+            model_record=None
+            if model_choose is not None and decision["allowed"]:
+                model_record=model_choose("A4",json.loads(canonical(decision)))
+                action=validate_decision("A4",decision,identity,model_record)
+            elif model_choose is not None:
+                action="stop"
+            else:
+                action=choose_feedback(decision) if feedback_choose is None else feedback_choose(json.loads(canonical(decision)))
             require(isinstance(action,str) and action in {t["id"] for t in decision["allowed"]}|{"stop"})
             msg=task_message(ids[action],source.commit,"A4",first["sha256"]) if action!="stop" else None
             return {"role":"A4","action":action,"view":decision,"message":msg,
-                    "sha256":digest(msg) if msg else None,"decision_origin":contract["mode"]}
+                    "sha256":digest(msg) if msg else None,"decision_origin":contract["mode"],
+                    **({"model_decision":model_record} if model_choose else {})}
         if stage=="A3_followup":
             feedback=outputs["A4_feedback"]
             if feedback["action"]=="stop":
@@ -117,9 +136,12 @@ def advance_adaptive(database,contract,tasks,source,workers,*,feedback_choose=No
                 refs.update(response["result"]["citation_ids"])
                 tools.append(response["tool"])
             require(len(tools)==len(set(tools))<=2)
+            model_records=[outputs[k].get("model_decision") for k in ("A2_plan","A4_feedback")]
+            model_records=[r for r in model_records if r is not None]
             return {"role":"A4","status":"insufficient_evidence","review_required":True,
                     "tool_executions":len(tools),"tools":tools,"citation_ids":sorted(refs),
                     "question":"human_assess_origin_query_semantics_and_runtime_binding",
-                    "model_invocations":0}
+                    "model_invocations":len(model_records),
+                    **({"local_model_tokens":sum(r["prompt_tokens"]+r["completion_tokens"] for r in model_records)} if model_choose else {})}
         raise ValueError("Unknown stage")
     return advance(database,contract,execute,stages=STAGES)

@@ -93,3 +93,59 @@ class AdaptiveDelegationTest(unittest.TestCase):
         self.assertEqual(state["status"],"review_ready")
         self.assertNotIn("BenchmarkTest",str(seen))
         self.assertEqual(self.calls,[TOOLS[0]])
+
+    def model_loop(self,chooser):
+        from app.local_role_model import model_identity
+        c={"schema":"appsec.adaptive-delegation.v1","commit":self.source.commit,"goal":"coverage_gap",
+           "mode":"local_model","local_model":model_identity("qwen2.5:0.5b","a"*64),
+           "catalog_sha256":digest(self.tasks),"view_sha256":digest(decision_view(self.tasks,"coverage_gap"))}
+        for _ in STAGES:
+            state=advance_adaptive(self.db,c,self.tasks,self.source,
+                {TOOLS[0]:self.flow,TOOLS[1]:self.argument},model_choose=chooser)
+            if state["status"]!="paused":
+                break
+        return state
+
+    def model_record(self,role,view,action):
+        from app.local_role_model import request_body
+        model,checksum="qwen2.5:0.5b","a"*64
+        return {"action":action,"model":model,"model_digest":checksum,
+                "request_sha256":digest(request_body(role,view,model,checksum)),
+                "prompt_tokens":100,"completion_tokens":8}
+
+    def test_two_separate_model_decisions_and_resume(self):
+        seen=[]
+        def chooser(role,view):
+            seen.append((role,view))
+            return self.model_record(role,view,"t1" if role=="A2" else "t2")
+        state=self.model_loop(chooser)
+        self.assertEqual(state["status"],"review_ready")
+        self.assertEqual([r for r,v in seen],["A2","A4"])
+        self.assertEqual(seen[1][1]["fact"],"dependency_observed")
+        self.assertEqual(self.calls,list(TOOLS))
+        self.assertEqual(state["outputs"]["A4_final"]["model_invocations"],2)
+        self.assertEqual(state["outputs"]["A4_final"]["local_model_tokens"],216)
+        self.assertEqual(self.model_loop(chooser),state)
+        self.assertEqual(len(seen),2)
+
+    def test_model_abstention_no_second_decision(self):
+        seen=[]
+        def chooser(role,view):
+            seen.append(role)
+            return self.model_record(role,view,"stop")
+        state=self.model_loop(chooser)
+        self.assertEqual(state["status"],"review_ready")
+        self.assertEqual(seen,["A2"])
+        self.assertEqual(self.calls,[])
+        self.assertEqual(state["outputs"]["A4_final"]["model_invocations"],1)
+
+    def test_model_error_fails_without_fallback(self):
+        seen=[]
+        def chooser(role,view):
+            seen.append(role)
+            raise TimeoutError()
+        state=self.model_loop(chooser)
+        self.assertEqual(state["status"],"failed")
+        self.assertEqual(self.model_loop(chooser),state)
+        self.assertEqual(seen,["A2"])
+        self.assertEqual(self.calls,[])

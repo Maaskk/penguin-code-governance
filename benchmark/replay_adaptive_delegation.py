@@ -2,6 +2,7 @@
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 import sys
 import tempfile
@@ -19,6 +20,7 @@ from app.sql_argument_shape import inspect_argument
 from app.evidence_memory import private_path
 from app.task_delegation import catalog,decision_view,TOOLS
 from app.adaptive_delegation import advance_adaptive,STAGES,GOALS
+from app.local_role_model import model_identity,choose
 
 
 def main():
@@ -27,9 +29,15 @@ def main():
         p.add_argument(name,type=Path)
     p.add_argument("--goal",choices=GOALS,default="coverage_gap")
     p.add_argument("--output",type=Path)
+    p.add_argument("--local-model")
+    p.add_argument("--model-digest")
     a=p.parse_args()
     if a.output and a.output.exists():
         p.error("output exists")
+    local=None
+    if a.local_model or a.model_digest:
+        require(os.getenv("APPSEC_LOCAL_MODEL_OPT_IN")=="yes" and os.getenv("APPSEC_LOCAL_MODEL_OFFLINE_CONFIRMED")=="yes")
+        local=model_identity(a.local_model,a.model_digest)
     source=GitEvidence(a.checkout,PIN)
     require(source._git("rev-parse",PIN+":expectedresults-1.2.csv").decode().strip()==LABEL_BLOB)
     names=sorted(select_cohort(source._git("cat-file","blob",LABEL_BLOB)))
@@ -38,11 +46,17 @@ def main():
     view=decision_view(tasks,a.goal)
     files=sorted([*(ROOT/"app").rglob("*.py"),*(ROOT/"app/java").glob("*.java"),Path(__file__).resolve()])
     contract={"schema":"appsec.adaptive-delegation.v1","commit":PIN,
-              "repository":"OWASP-Benchmark/BenchmarkJava","mode":"local_policy",
+              "repository":"OWASP-Benchmark/BenchmarkJava","mode":"local_model" if local else "local_policy",
               "goal":a.goal,"catalog_sha256":digest(tasks),"view_sha256":digest(view),
               "baseline_sha256":hashlib.sha256(raw).hexdigest(),"checkout":str(a.checkout.resolve()),
               "runtime_hashes":{str(f.relative_to(ROOT)):hashlib.sha256(f.read_bytes()).hexdigest() for f in files}}
+    if local:
+        contract["local_model"]=local
     executed=[]
+    decisions=[]
+    def model_decide(role,view):
+        decisions.append(role)
+        return choose(role,view,local["model"],local["model_digest"])
     def dependency(t):
         executed.append(t["tool"])
         name=t["file"]
@@ -61,12 +75,14 @@ def main():
         return inspect_argument(source,t["calls"][0],t["source_sha256"])
     db=private_path(a.database,create=True)
     for _ in STAGES:
-        state=advance_adaptive(db,contract,tasks,source,{TOOLS[0]:dependency,TOOLS[1]:argument})
+        state=advance_adaptive(db,contract,tasks,source,{TOOLS[0]:dependency,TOOLS[1]:argument},
+                               model_choose=model_decide if local else None)
         if state["status"]!="paused":
             break
     result={"schema":"appsec.adaptive-delegation-result.v1","commit":PIN,"goal":a.goal,
             "state":state,"hosted_requests":0,"review_required":True,
-            "limitations":["local_policy_feedback_not_independent_autonomous_agents",
+            "mode":contract["mode"],
+            "limitations":["separate_role_calls_not_independent_autonomous_agents" if local else "local_policy_feedback_not_independent_autonomous_agents",
                            "development_cohort","no_vulnerability_verdict"]}
     if a.output and state["status"]=="review_ready":
         with a.output.open("x") as f:
@@ -76,7 +92,7 @@ def main():
     print(json.dumps({"status":state["status"],"completed":state["completed"],
                       "first_action":o.get("A2_plan",{}).get("action"),
                       "feedback":o.get("A4_feedback"),"review":o.get("A4_final"),
-                      "executed_tools_this_invocation":executed,"hosted_requests":0,
+                      "executed_tools_this_invocation":executed,"local_model_invocations_this_invocation":decisions,"hosted_requests":0,
                       "review_required":True},indent=2))
     return 0 if state["status"]=="review_ready" else 2
 
