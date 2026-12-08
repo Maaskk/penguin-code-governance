@@ -22,7 +22,7 @@ from app.evidence_memory import private_path
 from app.task_delegation import catalog,decision_view,TOOLS
 from app.adaptive_delegation import advance_adaptive,STAGES,GOALS
 from app.local_role_model import model_identity,choose
-from app.vps_model_transport import read_vps,ssh_args,WORKER
+from app.vps_model_transport import read_vps,ssh_args,WORKER,MODELS
 import re
 
 
@@ -46,7 +46,7 @@ def main():
         local=model_identity(a.local_model,a.model_digest)
     remote=None
     if a.vps_target or a.vps_worker:
-        require(local is not None and local["model"]=="qwen2.5:0.5b")
+        require(local is not None and local["model"] in MODELS)
         ssh_args(a.vps_target,a.vps_port)
         require(isinstance(a.vps_worker,str) and re.fullmatch(WORKER,a.vps_worker) is not None)
         remote=partial(read_vps,a.vps_target,a.vps_port,a.vps_worker)

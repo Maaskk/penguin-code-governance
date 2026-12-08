@@ -12,6 +12,7 @@ from .sql_selection import canonical
 
 TARGET=r"[A-Za-z0-9_.-]+(?:@[A-Za-z0-9_.-]+)?"
 WORKER=r"penguin-r1-isolated-[0-9a-f]{16}"
+MODELS=("qwen2.5:0.5b","qwen2.5:1.5b")
 ROUTES={("GET","/api/tags"),("POST","/api/generate")}
 REMOTE=r'''
 import http.client,json,os,re,subprocess,sys
@@ -30,7 +31,8 @@ data=sys.stdin.buffer.read(4097)
 assert len(data)<=4096
 if method=="POST":
     obj=json.loads(data)
-    assert obj["model"]=="qwen2.5:0.5b" and obj["stream"] is False
+    assert obj["model"] in ("qwen2.5:0.5b","qwen2.5:1.5b") and obj["stream"] is False
+    assert row["Config"]["Labels"].get("appsec.r1.model","qwen2.5:0.5b")==obj["model"]
     assert obj["options"]["num_predict"]==50 and obj["options"]["num_ctx"]==2048
 else:
     assert not data
@@ -72,7 +74,7 @@ def read_vps(target,port,worker,method,path,body=None,execute=subprocess.run):
     require((method,path) in ROUTES)
     require((method=="GET" and body is None) or (method=="POST" and isinstance(body,dict)))
     if body is not None:
-        require(body.get("model")=="qwen2.5:0.5b")
+        require(body.get("model") in MODELS)
     data=canonical(body) if body is not None else b""
     require(len(data)<=4096)
     cmd=ssh_args(target,port)+[shlex.join(["python3","-c",REMOTE,worker,method,path])]

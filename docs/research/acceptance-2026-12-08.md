@@ -67,3 +67,7 @@ Mac e1acf4bff28845c6b7696e0811825b9a920480fd: real pinned Gitleaks image sha256:
 ## VPS inventory
 
 Operator inventory: SSH 2222 working; 4 vCPU, 7.8 GiB RAM, 2.9 GiB available, 28 GB free. Live reports HTTP 200, penguin-model Ollama 0.12.6, qwen2.5:0.5b installed (397 MB, prefix a8b0c5157701), 1200m/1 CPU, no explicit OLLAMA_NO_CLOUD. Jannate container and image removed by operator; no attached mounts/named volumes found; exact two remaining directories identified; available RAM 3.0 GiB. No inference or deployment yet. VPS-only model operation requested.
+
+## First VPS-only model experiment
+
+Mac/VPS 68262536de8cfe618b35db838f6a22c6877574c5: 18/18 focused tests; TP directories removed; isolated Ollama 0.12.6 worker with existing qwen2.5:0.5b digest a8b0c51577010a279d933d14c2a8ab4b268079d44c5c8830c0a93900f1827c67 performed one accepted A2 stop decision, 330 local tokens, zero evidence tools/citations, no second model call. Review preserved, completed replay no additional calls, zero hosted requests, dashboard HTTP 200, existing containers retained, 3.0 GiB available. Transport and abstention verified; useful collaboration not demonstrated. Do not erase or recast as multi-role success.

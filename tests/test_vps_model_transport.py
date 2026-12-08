@@ -28,3 +28,9 @@ class VpsTransportTest(unittest.TestCase):
         with self.assertRaises(subprocess.TimeoutExpired):
             read_vps("root@host",2222,"penguin-r1-isolated-"+"a"*16,"GET","/api/tags",execute=run)
         self.assertEqual(run.call_count,1)
+
+    def test_second_pinned_model_transport(self):
+        run=Mock(return_value=subprocess.CompletedProcess([],0,b'{"ok":true}',b''))
+        r=read_vps("root@host",2222,"penguin-r1-isolated-"+"b"*16,"POST","/api/generate",
+                   {"model":"qwen2.5:1.5b"},execute=run)
+        self.assertTrue(r["ok"])

@@ -43,3 +43,13 @@ class LocalRoleModelTest(unittest.TestCase):
             with patch("app.local_role_model.read_http",side_effect=[{"models":[{"name":MODEL,"digest":SHA}]},reply]):
                 with self.assertRaises(ValueError):
                     choose("A2",self.view(),MODEL,SHA)
+
+    def test_compact_menu_preserves_abstention_and_all_choices(self):
+        v=self.view()
+        v["candidates"].append({"id":"t2","case":"c1","tool":TOOLS[1],"scanner":"neither",
+                                "collection_origin":"identifier_origin"})
+        a=request_body("A2",v,MODEL,SHA)
+        self.assertIn("t1 c1 trace neither identifier_origin",a["prompt"])
+        self.assertIn("t2 c1 shape neither identifier_origin",a["prompt"])
+        self.assertEqual(a["format"]["properties"]["action"]["enum"],["t1","t2","stop"])
+        self.assertEqual(a["options"]["seed"],42)

@@ -55,16 +55,29 @@ def request_body(role,view,model,checksum):
     model_identity(model,checksum)
     allowed=allowed_actions(role,view)
     require(len(allowed)>1)
-    instructions=("You are the planning role A2. Choose one evidence task from the menu or stop. "
-                  "Prioritize resolving missing context in the requested investigation goal. "
-                  "Scanner status is not vulnerability truth; identifier origin is not proven taint."
-                  if role=="A2" else
-                  "You are a separate review role A4. Given only the first observed fact, choose the remaining "
-                  "different capability if it could reduce uncertainty, or stop. No vulnerability or safety verdict.")
-    body={"model":model,"stream":False,"prompt":instructions+" Return only an action JSON.\n"+canonical(view).decode(),
+    tool_names={TOOLS[0]:"trace",TOOLS[1]:"shape"}
+    legend=("trace: inspect local data dependency from collection read to SQL. "
+            "shape: inspect SQL argument syntax. Neither proves a vulnerability. ")
+    if role=="A2":
+        goal=("Check missing scanner context using source evidence." if view["goal"]=="coverage_gap"
+              else "Inspect SQL argument syntax to reduce uncertainty.")
+        rows=[" ".join((r["id"],r["case"],tool_names[r["tool"]],r["scanner"],r["collection_origin"]))
+              for r in view["candidates"]]
+        instructions=("A2 planner. "+goal+" "+legend+
+                      "Rows: action case tool scanner_flags collection_origin. "
+                      "Select the most relevant available task if it can help. Stop if none can help.\n"+
+                      "\n".join(rows))
+    else:
+        rows=[" ".join((r["id"],tool_names[r["tool"]])) for r in view["allowed"]]
+        instructions=("A4 reviewer. "+legend+"First tool: "+tool_names[view["first_tool"]]+
+                      ". Observed fact: "+view["fact"]+". "
+                      "Choose the remaining tool if useful, or stop if it cannot help.\n"+
+                      "\n".join(rows))
+    body={"model":model,"stream":False,"prompt":instructions+"\nAllowed actions: "+", ".join(allowed)+
+          '\nReturn one JSON object with the key action and one allowed value.',
           "format":{"type":"object","properties":{"action":{"type":"string","enum":allowed}},
                     "required":["action"],"additionalProperties":False},
-          "options":{"temperature":0,"num_predict":50,"num_ctx":2048}}
+          "options":{"temperature":0,"num_predict":50,"num_ctx":2048,"seed":42}}
     require(len(canonical(body))<=4096)
     return body
 
