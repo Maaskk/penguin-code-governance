@@ -18,13 +18,96 @@ rules:
     languages: [python]
     severity: WARNING
     message: Check whether this digest is used for a security decision.
+    metadata:
+      cwe: ['CWE-328']
     pattern: hashlib.md5(...)
   - id: weak-java-digest
     languages: [java]
     severity: ERROR
     message: Check the cryptographic purpose of this weak digest.
+    metadata:
+      cwe: ['CWE-328']
     patterns:
       - pattern: java.security.MessageDigest.getInstance($ALG, ...)
       - metavariable-regex:
           metavariable: $ALG
           regex: '(?i)^"(md5|sha-?1)"$'
+
+  # All new rules report review candidates, not independently confirmed flaws.
+  - id: review-python-shell
+    languages: [python]
+    severity: WARNING
+    message: Review shell invocation and the origin of command arguments.
+    metadata:
+      cwe: ['CWE-78']
+    pattern: subprocess.run(..., shell=True, ...)
+  - id: review-python-yaml-loader
+    languages: [python]
+    severity: WARNING
+    message: Review whether YAML deserialization uses a loader that constructs arbitrary objects.
+    metadata:
+      cwe: ['CWE-502']
+    pattern: yaml.load(..., Loader=yaml.Loader, ...)
+  - id: review-python-pickle
+    languages: [python]
+    severity: WARNING
+    message: Verify that serialized pickle data comes only from trusted sources.
+    metadata:
+      cwe: ['CWE-502']
+    pattern: pickle.loads(...)
+  - id: review-python-eval
+    languages: [python]
+    severity: WARNING
+    message: Review the origin of the expression evaluated at runtime.
+    metadata:
+      cwe: ['CWE-95']
+    pattern: eval(...)
+  - id: review-python-tls-disabled
+    languages: [python]
+    severity: WARNING
+    message: TLS certificate verification is explicitly disabled for this request.
+    metadata:
+      cwe: ['CWE-295']
+    pattern: requests.get(..., verify=False, ...)
+  - id: review-python-sql-concat
+    languages: [python]
+    severity: WARNING
+    message: Review SQL string construction and whether values use bound parameters.
+    metadata:
+      cwe: ['CWE-89']
+    pattern: $CURSOR.execute($A + $B, ...)
+  - id: review-python-mktemp
+    languages: [python]
+    severity: WARNING
+    message: Review temporary file creation for a possible race condition.
+    metadata:
+      cwe: ['CWE-377']
+    pattern: tempfile.mktemp(...)
+  - id: review-java-sql-concat
+    languages: [java]
+    severity: WARNING
+    message: Review concatenated SQL and the trust boundary of its operands.
+    metadata:
+      cwe: ['CWE-89']
+    pattern: $STMT.executeQuery($A + $B)
+  - id: review-java-des
+    languages: [java]
+    severity: WARNING
+    message: Review the cryptographic use of the legacy DES cipher.
+    metadata:
+      cwe: ['CWE-327']
+    pattern: javax.crypto.Cipher.getInstance("DES")
+  - id: review-js-innerhtml
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: Review whether content assigned to innerHTML is trusted or sanitized.
+    metadata:
+      cwe: ['CWE-79']
+    pattern: $ELEMENT.innerHTML = $VALUE
+  - id: review-js-eval
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: Review dynamically evaluated JavaScript expressions.
+    metadata:
+      cwe: ['CWE-95']
+    pattern: eval(...)
