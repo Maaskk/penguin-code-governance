@@ -207,3 +207,7 @@ Mac at f92d665: 7/7 selection tests passed, SQL role replay no tools. Local and 
 ## SQL receipt serialization fix
 
 Mac fd25a78: seven tests passed, real export failed request digest check. Corrected reconstruction to match canonical copy supplied by original hosted dispatcher. Added actual local dispatcher/reservation with mocked HTTPS regression and negative wrong-order test. Nine tests pending Mac; original records unchanged, no request replay or relaxed integrity check.
+
+## Revision-scoped evidence memory
+
+Mac e50bf3a: nine receipt tests passed, real receipt c8356916674c775db3d3c42b012d75d7024f87ef3c012cd3abd67887d2512eca verified matching action, evidence, reference and four citations. Added private local SQL receipt memory with exact scope keys, immutable Git citation revalidation, idempotent insertion and read-only recall. Eight tests authored, unexecuted. Dispatcher integration pending. No inference or deployment.
