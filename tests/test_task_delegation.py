@@ -131,3 +131,32 @@ class TaskDelegationTest(unittest.TestCase):
         bad=dict(self.call,citation_id="0"*64)
         with self.assertRaises(ValueError):
             inspect_argument(self.source,bad,self.hash)
+
+    def test_hosted_adapter_selects_second_tool(self):
+        c=self.contract("evidence_gap")
+        c["mode"]="hosted"
+        seen=[]
+        def chooser(view):
+            seen.append(view)
+            return "t2"
+        for _ in ROLES:
+            state=advance_delegation(self.db,c,self.tasks,self.source,
+                {TOOLS[0]:self.dependency,TOOLS[1]:self.argument},hosted_choose=chooser)
+        self.assertEqual(state["status"],"review_ready")
+        self.assertEqual(state["outputs"]["A2"]["decision"]["accepted_responses"],1)
+        self.assertEqual(self.calls,[TOOLS[1]])
+        self.assertEqual(len(seen),1)
+
+    def test_hosted_failure_does_not_fallback(self):
+        from app.claim_provider import ProviderUnavailable
+        c=self.contract("evidence_gap")
+        c["mode"]="hosted"
+        def chooser(view):
+            raise ProviderUnavailable("provider_http_429")
+        for _ in ROLES:
+            state=advance_delegation(self.db,c,self.tasks,self.source,
+                {TOOLS[0]:self.dependency,TOOLS[1]:self.argument},hosted_choose=chooser)
+        self.assertEqual(state["status"],"review_ready")
+        self.assertEqual(state["outputs"]["A2"]["decision"]["status"],"provider_unavailable")
+        self.assertEqual(state["outputs"]["A3"]["tool_executions"],0)
+        self.assertEqual(self.calls,[])

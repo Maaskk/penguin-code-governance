@@ -219,3 +219,7 @@ Mac e786fc3: 8/8 tests passed, real import/recall returned one witness, four rev
 ## Typed multi-tool delegation
 
 Mac a5a8f80: 8/8 memory dispatch tests and actual historical/current/replay outputs validated; same evidence and four citations, zero hosted calls. Added first SQL argument syntax probe and typed A2/A3/A4 budget-one delegation for two actual capabilities, nine tests authored pending Mac. No new inference, deployment or autonomous-agent claim.
+
+## Consolidated multi-tool implementation
+
+Mac a5a8f80: eight memory dispatch tests passed, both real paths and historical replay succeeded. 27b6332 delegation not yet pulled/tested. Added optional one-request Groq tool choice, compact redacted view, typed decision status and no fallback; default offline. Authored additional tests, not executed here.

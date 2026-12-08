@@ -12,7 +12,7 @@ from .evidence_memory import hex_id
 
 ROLES=("A2","A3","A4")
 TOOLS=("trace_collection_to_sql","inspect_sql_argument")
-GOALS=("coverage_gap","argument_shape")
+GOALS=("coverage_gap","argument_shape","evidence_gap")
 
 
 def catalog(report,names,source):
@@ -54,7 +54,7 @@ def decision_view(tasks,goal):
 
 
 def choose_local_task(view):
-    prefer=TOOLS[0] if view["goal"]=="coverage_gap" else TOOLS[1]
+    prefer=TOOLS[1] if view["goal"]=="argument_shape" else TOOLS[0]
     candidates=[t for t in view["candidates"] if t["tool"]==prefer]
     if not candidates:
         return "stop"
@@ -93,11 +93,12 @@ def verify_result(task,result,source):
     return dict(result,kind="sql_first_argument_shape")
 
 
-def advance_delegation(database,contract,tasks,source,workers,*,fixture_choose=None):
+def advance_delegation(database,contract,tasks,source,workers,*,fixture_choose=None,hosted_choose=None):
     require(contract["schema"]=="appsec.task-delegation.v1" and contract["commit"]==source.commit)
     require(contract["catalog_sha256"]==digest(tasks))
-    require(contract["mode"] in ("local_policy","scripted_fixture") and
-            (fixture_choose is not None)==(contract["mode"]=="scripted_fixture"))
+    require(contract["mode"] in ("local_policy","scripted_fixture","hosted") and
+            (fixture_choose is not None)==(contract["mode"]=="scripted_fixture") and
+            (hosted_choose is not None)==(contract["mode"]=="hosted"))
     require(set(workers)==set(TOOLS))
     view=decision_view(tasks,contract["goal"])
     require(contract["view_sha256"]==digest(view))
@@ -105,14 +106,34 @@ def advance_delegation(database,contract,tasks,source,workers,*,fixture_choose=N
 
     def execute(role,outputs):
         if role=="A2":
-            action=choose_local_task(view) if fixture_choose is None else fixture_choose(json.loads(canonical(view)))
-            require(isinstance(action,str) and action in set(by_id)|{"stop"})
+            decision={"model_invocations":0,"accepted_responses":0}
+            if hosted_choose is not None and not view["candidates"]:
+                action="stop"
+                decision["status"]="no_candidates"
+            elif hosted_choose is not None:
+                from .claim_provider import ProviderUnavailable, safe_reason
+                decision["model_invocations"]=1
+                try:
+                    action=hosted_choose(json.loads(canonical(view)))
+                    require(isinstance(action,str) and action in set(by_id)|{"stop"})
+                except ProviderUnavailable as exc:
+                    action="stop"
+                    decision.update(status="provider_unavailable",reason=safe_reason(exc))
+                except (ValueError,TypeError,KeyError):
+                    action="stop"
+                    decision["status"]="invalid_decision"
+                else:
+                    decision.update(status="accepted",accepted_responses=1)
+            else:
+                action=choose_local_task(view) if fixture_choose is None else fixture_choose(json.loads(canonical(view)))
+                require(isinstance(action,str) and action in set(by_id)|{"stop"})
+                decision["status"]="accepted"
             if action=="stop":
-                return {"role":"A2","action":"stop","task":None,"origin":contract["mode"]}
+                return {"role":"A2","action":"stop","task":None,"origin":contract["mode"],"decision":decision}
             # Store explicit role-to-role message and bind its immutable inputs.
             body={"sender":"A2","recipient":"A3","commit":source.commit,
                   "budget":1,"task":by_id[action]}
-            return {"role":"A2","action":action,"task":body,"task_sha256":digest(body),"origin":contract["mode"]}
+            return {"role":"A2","action":action,"task":body,"task_sha256":digest(body),"origin":contract["mode"],"decision":decision}
         if role=="A3":
             a2=outputs["A2"]
             if a2["action"]=="stop":

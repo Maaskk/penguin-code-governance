@@ -18,6 +18,9 @@ from app.sql_read_flow import trace
 from app.sql_argument_shape import inspect_argument
 from app.evidence_memory import private_path
 from app.task_delegation import catalog,decision_view,advance_delegation,ROLES,TOOLS,GOALS
+from app.claim_provider import configured_model
+from app.hosted_budget import GROQ_MODEL,settings
+from app.delegation_provider import choose
 
 
 def main():
@@ -26,6 +29,7 @@ def main():
         p.add_argument(name,type=Path)
     p.add_argument("--goal",choices=GOALS,required=True)
     p.add_argument("--output",type=Path)
+    p.add_argument("--mode",choices=("local_policy","hosted"),default="local_policy")
     args=p.parse_args()
     if args.output and args.output.exists():
         p.error("output exists")
@@ -36,9 +40,15 @@ def main():
     report=json.loads(raw)
     tasks=catalog(report,names,source)
     view=decision_view(tasks,args.goal)
+    model,budget=None,None
+    if args.mode=="hosted":
+        model=configured_model()
+        ledger,limit=settings(model)
+        require(model==GROQ_MODEL and limit==1)
+        budget=[str(ledger),limit]
     files=sorted([*(ROOT/"app").rglob("*.py"),*(ROOT/"app/java").glob("*.java"),Path(__file__).resolve()])
     contract={"schema":"appsec.task-delegation.v1","repository":"OWASP-Benchmark/BenchmarkJava",
-              "commit":PIN,"mode":"local_policy","goal":args.goal,"catalog_sha256":digest(tasks),
+              "commit":PIN,"mode":args.mode,"model":model,"budget":budget,"goal":args.goal,"catalog_sha256":digest(tasks),
               "view_sha256":digest(view),"baseline_sha256":hashlib.sha256(raw).hexdigest(),
               "checkout":str(args.checkout.resolve()),
               "runtime_hashes":{str(f.relative_to(ROOT)):hashlib.sha256(f.read_bytes()).hexdigest() for f in files}}
@@ -61,12 +71,14 @@ def main():
         return inspect_argument(source,t["calls"][0],t["source_sha256"])
     db=private_path(args.database,create=True)
     for _ in ROLES:
-        state=advance_delegation(db,contract,tasks,source,{TOOLS[0]:dependency,TOOLS[1]:argument})
+        state=advance_delegation(db,contract,tasks,source,{TOOLS[0]:dependency,TOOLS[1]:argument},
+                                 hosted_choose=(lambda v:choose(v,model)) if model else None)
         if state["status"]!="paused":
             break
+    o=state["outputs"]
     result={"schema":"appsec.task-delegation-result.v1","commit":PIN,"view":view,"state":state,
-            "hosted_requests":0,"review_required":True,
-            "limitations":["local_policy_not_autonomous_agents","development_cohort_not_held_out",
+            "model_invocations":o.get("A2",{}).get("decision",{}).get("model_invocations",0),"model":model,"review_required":True,
+            "limitations":["bounded_roles_not_autonomous_agents","development_cohort_not_held_out",
                            "argument_shape_not_parameter_binding_proof","no_vulnerability_verdict"]}
     if args.output and state["status"]=="review_ready":
         with args.output.open("x") as out:
@@ -75,7 +87,7 @@ def main():
     o=state["outputs"]
     print(json.dumps({"status":state["status"],"completed":state["completed"],"view":view,
                       "A2":o.get("A2"),"A3":o.get("A3"),"A4":o.get("A4"),
-                      "executed_tools_this_invocation":executed,"hosted_requests":0,
+                      "executed_tools_this_invocation":executed,"model_invocations":o.get("A2",{}).get("decision",{}).get("model_invocations",0),
                       "review_required":True},indent=2))
     return 0 if state["status"]=="review_ready" else 2
 
