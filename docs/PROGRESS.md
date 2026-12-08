@@ -187,3 +187,7 @@ Mac at bbeaede: 27/27 targeted tests passed in 58.860s; pinned row 0 actual dige
 ## Frozen digest cohort and offline policy evaluation
 
 Mac at eabbcd5: receiver tests 6/6 in 16.994s, real public row 0 file_writer_constructor, zero model attempts. Frozen 12-case stratified development pilot from 73 archived rows; row 0 excluded. Added exhaustive reference runner and fixed budget-two offline selection projections, seven authored tests pending execution. No held-out labels, model inference, actual runtime I/O proof, frontend changes, main merge or deployment.
+
+## Durable multi-role pilot control
+
+Mac at 7dd3a5e: seven cohort tests passed, actual 12-case report showed six supported weak candidates and six outside scope; all six receiver probes FileWriter. No ranking signal. Added durable A1 archive/A2 correlation/A3 evidence/A4 review orchestration with stage-order binding, no new inference or scanner run. Seven tests authored, pending execution. No autonomous-agent claim, main merge or deployment.

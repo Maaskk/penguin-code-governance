@@ -5,6 +5,7 @@ Trusted worker and private SQLite storage only; digests are not authentication.
 from contextlib import closing
 import hashlib
 import json
+import re
 import sqlite3
 
 STAGES = ('scan', 'investigate', 'associate', 'review')
@@ -22,11 +23,18 @@ def digest(raw):
     return hashlib.sha256(raw).hexdigest()
 
 
-def advance(database, contract, execute):
+def advance(database, contract, execute, *, stages=STAGES):
     """Reserve at most one stage. Never automatically replay an uncertain call.
 
     One private database per execution. execute is trusted local worker code.
     """
+    if (not isinstance(stages, tuple) or not 1 <= len(stages) <= 16 or
+            not all(isinstance(s, str) and re.fullmatch(r"[a-zA-Z0-9_-]{1,40}", s) for s in stages)
+            or len(set(stages)) != len(stages)):
+        raise ValueError("Invalid stage contract")
+    # Keep the legacy default contract bytes unchanged; custom order is bound.
+    if stages != STAGES:
+        contract = {"stage_order": list(stages), "execution_contract": contract}
     contract_bytes = encode(contract)
     with closing(sqlite3.connect(database, timeout=15)) as db:
         db.execute('PRAGMA synchronous=FULL')
@@ -41,30 +49,30 @@ def advance(database, contract, execute):
             outputs = {}
             terminal = None
             for i, (pos, status, body, checksum) in enumerate(saved):
-                if pos != i or i >= len(STAGES) or terminal is not None:
+                if pos != i or i >= len(stages) or terminal is not None:
                     raise ValueError('Invalid stage sequence')
                 if status == 'completed':
                     if not isinstance(body, bytes) or len(body) > MAX_BYTES or digest(body) != checksum:
                         raise ValueError('Stored stage digest mismatch')
-                    outputs[STAGES[i]] = json.loads(body)
+                    outputs[stages[i]] = json.loads(body)
                 elif status in ('in_flight', 'failed') and body is None and checksum is None:
                     terminal = status
                 else:
                     raise ValueError('Invalid stage record')
             def summary(status):
                 return dict(status=status, completed=list(outputs), review_required=True,
-                            pending_stage=STAGES[len(outputs)] if len(outputs) < len(STAGES) else None,
+                            pending_stage=stages[len(outputs)] if len(outputs) < len(stages) else None,
                             outputs=outputs)
             if terminal:
                 return summary(terminal)
-            if len(outputs) == len(STAGES):
+            if len(outputs) == len(stages):
                 return summary('review_ready')
             pos = len(outputs)
             db.execute('INSERT INTO stages VALUES (?,\'in_flight\',NULL,NULL)', (pos,))
         # The reservation is committed before a tool can run. Other workers
         # see in_flight and cannot launch the same stage.
         try:
-            value = execute(STAGES[pos], json.loads(encode(outputs)))
+            value = execute(stages[pos], json.loads(encode(outputs)))
             if not isinstance(value, dict):
                 raise ValueError('Expected stage object')
             raw = encode(value)
@@ -77,8 +85,8 @@ def advance(database, contract, execute):
                                  (raw, digest(raw), pos)).rowcount
             if changed != 1:
                 raise ValueError('Stage reservation changed')
-        outputs[STAGES[pos]] = json.loads(raw)
-        return summary('review_ready' if len(outputs) == len(STAGES) else 'paused')
+        outputs[stages[pos]] = json.loads(raw)
+        return summary('review_ready' if len(outputs) == len(stages) else 'paused')
 
 
 def review_locations(association):
