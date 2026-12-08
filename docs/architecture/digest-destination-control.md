@@ -1,0 +1,7 @@
+# Digest destination control
+
+Operator at bbeaede: digest purpose 7/7, configuration 6/6, Java flow 8/8, paired comparison 6/6; 27/27 total. Real pinned row 0 produced supported baseline, write_named_call_argument, unresolved purpose, zero model attempts.
+
+New parse-only receiver probe re-identifies the same observed digest write using the existing parser and checks the nearest lexical receiver reference for a same-block variable declaration and direct recognized constructor. Explicit import or qualified spelling required; supports FileWriter, FileOutputStream, StringWriter, ByteArrayOutputStream. It rejects receiver reassignment/escape, ambiguous write locations, unrecognized syntax, anonymous classes and mismatching citation joins. This is a constructor spelling observation, not type attribution, actual destination, persistence, runtime flow or security purpose. Shared parser is not an independent second implementation of digest-use detection. A4 remains unassessed.
+
+Public row 0 contains a FileWriter declaration; expected new observation file_writer_constructor, not yet measured. Six new test methods authored (five real Git/JDK tests and one pipeline test with a mocked baseline and real receiver parser). No model calls. Next freeze a multi-case evaluation manifest (development fixtures distinct from untouched held-out cases), then add meaningful optional tool selection with durable traces and explicit provider consent. No arbitrary source or strings to hosted models, no changes to old receipts.

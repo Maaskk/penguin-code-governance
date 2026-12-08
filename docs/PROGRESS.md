@@ -179,3 +179,7 @@ Operator at c28ac7c: 29/29 focused tests passed. New Groq evidence-first-v2 requ
 ## Baseline-first digest use context
 
 Mac at 40bc359: six comparison tests passed in 0.073s, actual paired export validated equal input and runtime hashes. Added parse-only Java digest-use observer, immutable citation bridge, mandatory local baseline and public replay CLI. Seven real Git/JDK test methods authored, not executed here. Public row inspected directly at pinned commit but new parser not executed. A write-named call is not proof of storage or cryptographic purpose; no model inference, new scanner accuracy, deployment, main merge or frontend changes.
+
+## Digest destination evidence
+
+Mac at bbeaede: 27/27 targeted tests passed in 58.860s; pinned row 0 actual digest-use result write_named_call_argument, zero model attempts. Added bounded receiver-constructor syntax probe, citation join and deterministic destination control. Six tests authored, not executed here. No actual destination or security-purpose verdict, hosted call, frontend modification or deployment.
