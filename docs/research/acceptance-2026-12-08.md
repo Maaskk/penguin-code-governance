@@ -40,3 +40,14 @@ Mac 7db521e8aec8baebb835822ade1d0a9982e1e975: 30/30 tests (8 schema, 6 new admis
 ## Evidence-prioritized review results
 
 Mac d994075fd3119fa21072dc0a7b66e5cf713b1662: 19/19 focused tests passed (5 ranking, 5 mocked local role adapter, 9 adaptive). Archived 40-case scanner b06de52695b1c692cf33b6323ac22624b8ccdc0f6b06b46d364e06d227656aff and fresh parse-only evidence reproduced (evidence b4893cfd4d1a334dff95833031bd02d2d4530d686c0b2bbe83ed5ca2b8a815bb). Equal budgets: 10 reviews scanner 7 positive/3 negative vs evidence 8/2; 20 reviews scanner 11/9 vs evidence 12/8. One changed slot at each budget, one identifier witness file, zero unflagged identifier witness files. This is exploratory ranking improvement, not new vulnerability discovery, statistical significance or classification accuracy. Adaptive control t1 -> t2, two distinct tools, four citations, review preserved; no real local model generation or hosted calls. New prospective policy is frozen at this revision, 100 cases excluding previous 140, budgets 25 and 50; results not yet observed.
+
+## Prospective SQL confirmation
+
+Mac 8567dca5cba4f4c5895317a037f30848ed74b9e4: 20/20 focused tests passed (4 confirmation, 5 ranking, 6 adapter, 5 reconciliation). Fresh pinned Semgrep scan of 100 cases (50 positive, 50 negative) disjoint from the previous 140 completed, artifact fc4b7eede97a19cfbf4225955fbe0f3478931cade19f48eb2c2515bcbe7c1c92. Frozen seven analysis files verified before/after. Inventory 70 JDBC and 30 framework calls, 35 constant conditions, 11 constant char selectors, five dependency witnesses.
+
+| Rule | TP | FP | FN | TN | Precision | Recall | F1 | Accuracy |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| sink | 37 | 33 | 13 | 17 | .528571 | .74 | .616667 | .54 |
+| taint | 32 | 23 | 18 | 27 | .581818 | .64 | .609524 | .59 |
+
+Review budget 25: scanner 13 positive/12 negative, evidence 15/10, +2 positive, yield .52 -> .60, coverage .26 -> .30. Budget 50: scanner 30/20, evidence 32/18, +2 positive, yield .60 -> .64, coverage .60 -> .64. At both budgets three positive entrants displace one positive and two negatives. Three identifier witness files, all already flagged by at least one scanner. Zero unflagged identifier witnesses. No new vulnerability discovery, classification gain or statistical significance claim. The prior 40-case exploratory gain and this prospective disjoint gain are evidence of improved review prioritization for these cohorts. 240 distinct SQL cases total across development, exploration and confirmation. No new model request. DefectDojo reconciliation tests used fixtures, not a live server. Preserve the frozen policy and results; stop adding SQL cohorts for R1.
