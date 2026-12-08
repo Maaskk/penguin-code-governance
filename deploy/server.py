@@ -6,6 +6,8 @@ from pathlib import Path
 from typing import Literal
 from fastapi import FastAPI, HTTPException, Query, Request
 from starlette.middleware.trustedhost import TrustedHostMiddleware
+from starlette.staticfiles import StaticFiles
+from fastapi.responses import FileResponse
 from urllib.parse import urlsplit
 from fastapi.responses import HTMLResponse, PlainTextResponse
 from pydantic import BaseModel, Field
@@ -19,6 +21,16 @@ from integration import router as integration_router
 app=FastAPI(title="Security review workspace")
 app.include_router(router)
 app.include_router(integration_router)
+
+bundle = Path(__file__).with_name("frontend-dist")
+if (bundle / "index.html").is_file():
+    app.mount("/workspace/app/assets", StaticFiles(directory=bundle / "assets"), name="workspace-assets")
+
+    @app.get("/workspace/app/{route:path}", include_in_schema=False)
+    def frontend(route: str):
+        return FileResponse(bundle / "index.html", headers={
+            "Content-Security-Policy": "default-src 'self'; script-src 'self'; style-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+        })
 
 
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1", "[::1]"])
@@ -39,7 +51,7 @@ async def protect_review_writes(request: Request, call_next):
         scope = db.execute("SELECT repos FROM scopes WHERE name=?", (username,)).fetchone()
         role = db.execute("SELECT role FROM users WHERE name=?", (username,)).fetchone()
     named = os.getenv("PENGUIN_AUTH", "tunnel") == "accounts"
-    if request.url.path.startswith("/api/workspace/") and not named:
+    if request.url.path.startswith(("/api/workspace/", "/workspace/app")) and not named:
         return PlainTextResponse("Named accounts are required for the investigation workspace", status_code=403)
     request.state.can_review = named and role is not None and role[0] == "reviewer"
     token = repo_scope.set(json.loads(scope[0]) if named and scope else None)

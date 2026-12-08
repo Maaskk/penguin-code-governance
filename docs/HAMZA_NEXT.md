@@ -10,3 +10,7 @@ Resume on `hamza/r1-workspace` after implementation checkpoint `6ac8a6a`. Start 
 
 No paid service, hosted model or production environment was used in this checkpoint.
 
+
+## Active React branch · 2026-12-08
+
+Use hamza/r1-react-workspace at the approved integration checkpoint c28ac7c. Build and test using frontend/README.md. Continue with exact-source browser fixture, source editor and panel resizing, evidence catalog, structured Studio records and artifact-backed research; validate React intake retry, authorization and repository switching. Delivery governance needs revision-bound artifacts. Coordinate DefectDojo adapter ownership (newer integration already contains adapter work). Remaining acceptance includes performance, Docker, restore and broader accessibility. Approval for integration and deployment remains separate.

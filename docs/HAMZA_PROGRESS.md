@@ -81,3 +81,12 @@ The browser journey exercises keyboard search/navigation, filter and empty resul
 
 Changed files: `.gitignore`, `.github/workflows/dashboard.yml`, `.github/workflows/publish.yml`, `app/review.html`, `deploy/{Dockerfile,accounts.py,server.py,store.py,workspace.py,workspace.html}`, `tests/{browser_severity.cjs,browser_workspace.cjs,test_workspace_api.py,workspace_browser.py}`, `docs/{workspace-fixture.png,HAMZA_PROGRESS.md,HAMZA_NEXT.md}`.
 
+
+## React migration checkpoint · 2026-12-08
+
+Branch hamza/r1-react-workspace from the approved c28ac7c. The inherited Ubuntu suite ran 201 tests, 157 passed and 44 skipped (exit 0). All 7 root Node tests passed. Both inherited Chrome journeys passed against disposable storage.
+
+Phase 01 and initial investigation slice: frontend/ contains the React TS build, authenticated inbox, URL filters, run and case routes, evidence and review inspector. deploy/server.py and deploy/workspace.py serve the optional bundle and preserve the classic application. No schema change. tests/browser_react.cjs and tests/workspace_browser.py cover the new route. Reference review and rendered screenshots are in docs/design/.
+
+Commands: pnpm --dir frontend run build (strict TypeScript and Vite, exit 0), node --test tests/dashboard.test.cjs (7/7), REVIEW_TEST_REACT=1 python tests/workspace_browser.py (all three Chrome suites passed). React checked persisted decisions, a real two-tab conflict with draft retention, source unavailable, direct reload, keyboard dialog, horizontal overflow at 1440/1024/390 and automated axe WCAG A/AA rules on the room. Data came from the archived public development SARIF. No hosted model request. Frontend dependency audit found one low development dependency advisory in esbuild.
+

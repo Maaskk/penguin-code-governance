@@ -150,6 +150,14 @@ def save_event(key, fid, kind, model, request):
 
 
 @router.get("/workspace", response_class=HTMLResponse)
+def workspace_entry(request: Request):
+    if os.getenv("REVIEW_REACT_WORKSPACE") == "1" and Path(__file__).with_name("frontend-dist").joinpath("index.html").is_file():
+        from fastapi.responses import RedirectResponse
+        return RedirectResponse("/workspace/app/" + ("?" + request.url.query if request.url.query else ""))
+    return workspace()
+
+
+@router.get("/workspace/classic", response_class=HTMLResponse)
 def workspace():
     return Path(__file__).with_name("workspace.html").read_text(encoding="utf-8")
 

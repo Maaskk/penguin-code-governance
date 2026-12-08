@@ -65,7 +65,10 @@ def main():
                               repo=data["repo"],
                               status="completed",conclusion="failure",expected_version=0)
                 publish(base,key,"fixture-reviewer",password,pipeline,"pipelines")
-            for suite in ["browser_workspace.cjs", "browser_severity.cjs"]:
+            suites = ["browser_workspace.cjs", "browser_severity.cjs"]
+            if os.environ.get("REVIEW_TEST_REACT") == "1":
+                suites.append("browser_react.cjs")
+            for suite in suites:
                 subprocess.run(["node",str(ROOT / "tests" / suite)],check=True,timeout=100,
                     env=dict(os.environ, REVIEW_TEST_URL=f"http://127.0.0.1:{sock.getsockname()[1]}/workspace?run={key}",
                              FIXTURE_PASSWORD=password))
