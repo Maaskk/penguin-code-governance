@@ -91,3 +91,7 @@ Native Trivy JSON scan now feeds SARIF conversion and a separate revision-bound 
 ### B2 scanner continuation
 
 911b0ec accepted 33 focused tests, 2 SBOM components, 10 CVE observations/10 exact-PURL candidate links, complete Trivy/IaC and independent bundle verification. Product Java PMD path and restricted selected-file Gitleaks pair added; live gate pending. PMD copies prior single weak-digest policy, not broad Java rule coverage. Gitleaks intentionally separate from automatic PR publication because unrelated scanner raw artifacts can include source text. Known candidate source/assist restricted across same-revision reports. Next: bulk NVD/EPSS/CAPEC/CPE/OSV and shared A1–A4 runtime/provider gateway; frontend and Codex remain paused.
+
+### B2 bulk intelligence continuation
+
+Validated dd19700: 40 focused tests, two PMD and two restricted Gitleaks actual runs, expected observations and verified bundles. Bulk import now implemented for 25 NVD annual feeds (2002–2026), full OSV export, daily EPSS and CAPEC 3.9; new immutable catalog from existing CVE snapshot, source-specific transactions, NVD META verification, raw archive retention, indexed OSV alias and CAPEC/CWE relationships. New bulk run not yet validated. CPE dictionary and match feed ingestion still separate pending confirmed archive format and storage budget; NVD applicability configurations retained within projection limit, no version-matching verdict. No full worldwide coverage claim. B3 unified agent/provider runtime next; no frontend, VPS or Codex work.

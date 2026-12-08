@@ -91,3 +91,7 @@ bb3986ce916dccca0ad7a0e9e39e4108e9db935a: operator gate six suites 25/25 tests. 
 ## B2 dependency live acceptance
 
 911b0ec7e3d465f0615544d96ab146c6ddee3d06: eight suites 33/33 tests; real Trivy and Trivy IaC complete on authored urllib3 1.26.5 same-base/head manifests; 2 SBOM components, 1 matching urllib3 component, 10 native CVE observations and 10 candidate exact-PURL links, verified artifact bundle. SBOM SHA f30437c1ba02575d98feb1da897a3be40119da17c4832d83c087eca6f38f3172; native JSON SHA 134842b9807e164ef3eed8eee8ba1305e5de10211a3593fcd788126d3a6f7ec2. No remediation test, no general accuracy claim, no model calls or production rollout.
+
+## B2 Java and restricted secret acceptance
+
+dd19700bd5e93a1d7e17c8174d839628b7895423: nine suites 40/40, actual two PMD runs (base 0, head 1 weak digest observation, both complete), actual two Gitleaks runs (base 0, head 1 synthetic marker, intentionally incomplete repository coverage). Both bundles independently verified, marker absent from report and ZIP members; cross-report source and assistance restriction tests passed. No inference or production deployment. PMD policy SHA 1b5d1fac4f490ad026343ad8df40b1d63ff2a237ec17d696706e5beeb809890a. Synthetic fixture only, not general accuracy.

@@ -43,6 +43,14 @@ def search(kind:str,q:str=Query("",max_length=128),limit:int=Query(50,ge=1,le=10
     return access(lambda:c.query(kind,q,limit,offset))
 
 
+@router.get("/api/catalog/{kind}/{identity}/related")
+def related(kind:str,identity:str,limit:int=Query(50,ge=1,le=100),offset:int=Query(0,ge=0,le=1000000)):
+    if kind not in ("osv","attack_patterns") or len(identity)>160:
+        raise HTTPException(404,"Unknown catalog relation")
+    c=catalog()
+    return access(lambda:c.related(kind,identity,limit,offset))
+
+
 @router.get("/api/catalog/{kind}/{identity}")
 def lookup(kind:str,identity:str):
     if kind not in KINDS or len(identity)>160:
@@ -83,6 +91,13 @@ def intelligence(key:str,fid:str):
                 if r["snapshot"]!=source["snapshot"]:
                     raise ValueError("Snapshot changed during read")
                 result["catalog_matches"].append({"kind":kind,"id":ident,"status":r["status"],"items":r["items"]})
+        for kind,ids in (("attack_patterns",meta["cwe_ids"]),("osv",meta["cve_ids"])):
+            for ident in ids[:32]:
+                r=c.related(kind,ident,limit=10)
+                if r["snapshot"]!=source["snapshot"]:
+                    raise ValueError("Snapshot changed during read")
+                result["catalog_matches"].append({"kind":kind,"id":ident,"relationship":"source_reported",
+                    "status":r["status"],"total":r["total"],"items":r["items"]})
         result["snapshot"]=source["snapshot"]
         result["status"]="catalog_lookup_not_applicability"
         return result
