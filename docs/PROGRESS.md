@@ -215,3 +215,7 @@ Mac e50bf3a: nine receipt tests passed, real receipt c8356916674c775db3d3c42b012
 ## Memory-aware dispatcher
 
 Mac e786fc3: 8/8 tests passed, real import/recall returned one witness, four revalidated citations, no analysis or hosted calls. Added durable local dispatch with explicit historical recall, current runtime cache miss and real local execution, no silent historical fallback. Eight tests authored, unexecuted. No new provider calls or deployment.
+
+## Typed multi-tool delegation
+
+Mac a5a8f80: 8/8 memory dispatch tests and actual historical/current/replay outputs validated; same evidence and four citations, zero hosted calls. Added first SQL argument syntax probe and typed A2/A3/A4 budget-one delegation for two actual capabilities, nine tests authored pending Mac. No new inference, deployment or autonomous-agent claim.
