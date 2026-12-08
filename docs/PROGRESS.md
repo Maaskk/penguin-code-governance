@@ -223,3 +223,7 @@ Mac a5a8f80: 8/8 memory dispatch tests and actual historical/current/replay outp
 ## Consolidated multi-tool implementation
 
 Mac a5a8f80: eight memory dispatch tests passed, both real paths and historical replay succeeded. 27b6332 delegation not yet pulled/tested. Added optional one-request Groq tool choice, compact redacted view, typed decision status and no fallback; default offline. Authored additional tests, not executed here.
+
+## Consolidated acceptance batch
+
+User requested one run instead of manual per-step validation. Added multi-tool hosted adapter, guarded DefectDojo v2 public scan plan/outbox, disjoint 40-file SQL experiment and offline-first acceptance runner for all Python suites and actual replay paths. All new implementation since 27b6332 remains unexecuted on Mac. Optional hosted and scanner flags are explicit, live external publication not included. No main/deploy/frontend changes. See consolidated-acceptance.md.
