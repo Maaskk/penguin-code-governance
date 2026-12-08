@@ -63,3 +63,7 @@ Mac edfcb5601bff4a1b663c0fff9f48ec6060e1fca5: 29/29 focused tests (6 adapter, 7 
 ## Local integration activation
 
 Mac e1acf4bff28845c6b7696e0811825b9a920480fd: real pinned Gitleaks image sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f downloaded and synthetic smoke passed. Two selected files, one observation, positive detected and negative unflagged. Fixture commit ee460f1061bf7e6303259a563d0292a59e932581, policy SHA-256 a5286e985978879757447b6c21c78384e6f8620a3f0e4f12ca63503b19b311f3, sanitized SARIF SHA-256 029f01d48f73909df31b58c9c9a33ff743016255e0851a099e101ad827d9a486. No real credential detection accuracy claim, no automatic PR gate. Ollama startup/local-only verification failed before model invocation; cause requires ollama.log, no generation or hosted requests. DefectDojo not configured. Production not approved.
+
+## VPS inventory
+
+Operator inventory: SSH 2222 working; 4 vCPU, 7.8 GiB RAM, 2.9 GiB available, 28 GB free. Live reports HTTP 200, penguin-model Ollama 0.12.6, qwen2.5:0.5b installed (397 MB, prefix a8b0c5157701), 1200m/1 CPU, no explicit OLLAMA_NO_CLOUD. Jannate container and image removed by operator; no attached mounts/named volumes found; exact two remaining directories identified; available RAM 3.0 GiB. No inference or deployment yet. VPS-only model operation requested.

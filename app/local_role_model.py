@@ -83,14 +83,15 @@ def read_http(method,path,body=None):
         connection.close()
 
 
-def choose(role,view,model,checksum):
+def choose(role,view,model,checksum,*,read=None):
+    read=read or read_http
     body=request_body(role,view,model,checksum)
     # Metadata check cannot download a model. The local operator is responsible
     # for service trust and disabling external network/cloud processing.
-    tags=read_http("GET","/api/tags")
+    tags=read("GET","/api/tags")
     matches=[r for r in tags["models"] if r.get("name")==model or r.get("model")==model]
     require(len(matches)==1 and matches[0].get("digest","").removeprefix("sha256:")==checksum)
-    reply=read_http("POST","/api/generate",body)
+    reply=read("POST","/api/generate",body)
     require(reply.get("model")==model and reply.get("done") is True and reply.get("done_reason") in (None,"stop"))
     decision=json.loads(reply["response"])
     require(isinstance(decision,dict) and set(decision)=={"action"} and decision["action"] in allowed_actions(role,view))

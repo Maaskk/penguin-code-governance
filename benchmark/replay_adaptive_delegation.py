@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import sys
 import tempfile
+from functools import partial
 
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
@@ -21,6 +22,8 @@ from app.evidence_memory import private_path
 from app.task_delegation import catalog,decision_view,TOOLS
 from app.adaptive_delegation import advance_adaptive,STAGES,GOALS
 from app.local_role_model import model_identity,choose
+from app.vps_model_transport import read_vps,ssh_args,WORKER
+import re
 
 
 def main():
@@ -31,6 +34,9 @@ def main():
     p.add_argument("--output",type=Path)
     p.add_argument("--local-model")
     p.add_argument("--model-digest")
+    p.add_argument("--vps-target")
+    p.add_argument("--vps-port",type=int,default=2222)
+    p.add_argument("--vps-worker")
     a=p.parse_args()
     if a.output and a.output.exists():
         p.error("output exists")
@@ -38,6 +44,12 @@ def main():
     if a.local_model or a.model_digest:
         require(os.getenv("APPSEC_LOCAL_MODEL_OPT_IN")=="yes" and os.getenv("APPSEC_LOCAL_MODEL_OFFLINE_CONFIRMED")=="yes")
         local=model_identity(a.local_model,a.model_digest)
+    remote=None
+    if a.vps_target or a.vps_worker:
+        require(local is not None and local["model"]=="qwen2.5:0.5b")
+        ssh_args(a.vps_target,a.vps_port)
+        require(isinstance(a.vps_worker,str) and re.fullmatch(WORKER,a.vps_worker) is not None)
+        remote=partial(read_vps,a.vps_target,a.vps_port,a.vps_worker)
     source=GitEvidence(a.checkout,PIN)
     require(source._git("rev-parse",PIN+":expectedresults-1.2.csv").decode().strip()==LABEL_BLOB)
     names=sorted(select_cohort(source._git("cat-file","blob",LABEL_BLOB)))
@@ -52,11 +64,14 @@ def main():
               "runtime_hashes":{str(f.relative_to(ROOT)):hashlib.sha256(f.read_bytes()).hexdigest() for f in files}}
     if local:
         contract["local_model"]=local
+        if remote:
+            contract["execution_location"]="vps_network_isolated_ssh"
+            contract["worker_id"]=a.vps_worker
     executed=[]
     decisions=[]
     def model_decide(role,view):
         decisions.append(role)
-        return choose(role,view,local["model"],local["model_digest"])
+        return choose(role,view,local["model"],local["model_digest"],read=remote)
     def dependency(t):
         executed.append(t["tool"])
         name=t["file"]
@@ -81,7 +96,7 @@ def main():
             break
     result={"schema":"appsec.adaptive-delegation-result.v1","commit":PIN,"goal":a.goal,
             "state":state,"hosted_requests":0,"review_required":True,
-            "mode":contract["mode"],
+            "mode":contract["mode"],"execution_location":contract.get("execution_location","local"),
             "limitations":["separate_role_calls_not_independent_autonomous_agents" if local else "local_policy_feedback_not_independent_autonomous_agents",
                            "development_cohort","no_vulnerability_verdict"]}
     if a.output and state["status"]=="review_ready":
