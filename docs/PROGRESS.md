@@ -151,3 +151,7 @@ Mac at 5f13862: Groq transport 4/4, budget 5/5, claims 8/8, planner 5/5 offline 
 ## Alibaba billing-risk checkpoint
 
 Mac at 9abc385: all eight provider preflight tests passed (0.017s). Native Alibaba read-only metadata returned HTTP 400; authentication not established. No Alibaba inference performed. Operator wishes to remove Alibaba payment card; advise revoking unused key, checking resources and bills, and using official unbind/support procedure. Native Alibaba remains excluded from hosted generation; Groq Qwen is the validated alternative. Card removal and account state not verified. No additional inference, runtime changes, merge or deployment.
+
+## Four-provider plan retained
+
+Operator explicitly clarified that native Alibaba Cloud must remain in the architecture with the same zero-spend constraint. Supersedes the previous recommendation to remove the card/revoke the key; no account changes were performed by assistant. Retain DashScope credentials locally and native Alibaba as a planned provider, generation disabled until exact model free quota, expiration, region and Stop-on-Exhaust verified. Read-only metadata HTTP 400 remains unresolved; no assumption about credential validity. Continue useful engine and workspace integration work in parallel with metadata-only configuration diagnosis. Groq Qwen is a separate provider with one accepted live decision (107 tokens); Gemini and OpenRouter authenticated, live generation not yet established. No additional inference or deployment.
