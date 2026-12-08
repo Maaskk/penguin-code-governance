@@ -1,6 +1,11 @@
 {
   "name": "penguin-review-dashboard",
   "private": true,
-  "scripts": { "test": "node --test tests/dashboard.test.cjs" },
-  "devDependencies": { "jsdom": "26.1.0" }
+  "scripts": {
+    "test": "node --test tests/dashboard.test.cjs"
+  },
+  "devDependencies": {
+    "jsdom": "26.1.0",
+    "playwright": "1.62.1"
+  }
 }

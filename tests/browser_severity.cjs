@@ -6,7 +6,9 @@ const assert = require('node:assert/strict');
   assert.equal(url.hostname, '127.0.0.1');
   const browser = await chromium.launch({executablePath: process.env.CHROME_BIN, headless: true});
   try {
-    const page = await browser.newPage();
+    const page = await browser.newPage(process.env.FIXTURE_PASSWORD ? {
+      httpCredentials:{username:'fixture-reviewer',password:process.env.FIXTURE_PASSWORD}
+    } : {});
     const errors = [];
     page.on('pageerror', e => errors.push(e.message));
     const report = await (await page.request.get(url.origin+'/api/report')).json();
@@ -26,7 +28,7 @@ const assert = require('node:assert/strict');
     }
     await details.getByLabel('Priority').selectOption('note');
     await details.getByLabel('Reason for decision').fill('Disposable browser check of independent adjudication.');
-    await Promise.all([page.waitForResponse(r=>r.url().endsWith('/decision') && r.status()===200),
+    await Promise.all([page.waitForNavigation(),page.waitForResponse(r=>r.url().endsWith('/decision') && r.status()===200),
                        details.getByRole('button',{name:'Save decision'}).click()]);
     const restored=await(await page.request.get(url.origin+'/api/report')).json();
     const saved=restored.reviews.find(r=>r.decision?.reason==='Disposable browser check of independent adjudication.');

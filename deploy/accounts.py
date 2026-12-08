@@ -5,6 +5,7 @@ import binascii
 import getpass
 import hashlib
 import hmac
+import json
 import os
 import secrets
 from store import database
@@ -14,7 +15,7 @@ def derive(password, salt):
     return hashlib.scrypt(password.encode(), salt=salt, n=16384, r=8, p=1)
 
 
-def provision(username, role, password):
+def provision(username, role, password, repos=None):
     if not username or ":" in username or len(username) > 80 or role not in {"viewer", "reviewer"}:
         raise ValueError("Invalid username or role")
     if not 14 <= len(password) <= 256:
@@ -24,6 +25,8 @@ def provision(username, role, password):
     with database() as db:
         db.execute("INSERT OR REPLACE INTO users(name, role, salt, digest) VALUES (?,?,?,?)",
                    (username, role, salt, digest))
+        if repos is not None:
+            db.execute("INSERT OR REPLACE INTO scopes VALUES (?,?)", (username,json.dumps(repos)))
 
 
 def authorize(header, method):
@@ -53,5 +56,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Create a team login or rotate its password")
     parser.add_argument("username")
     parser.add_argument("role", choices=["viewer", "reviewer"])
+    parser.add_argument("--repo", action="append", help="Limit this account to the named repository (repeatable)")
     args = parser.parse_args()
-    provision(args.username, args.role, getpass.getpass("New password: "))
+    provision(args.username, args.role, getpass.getpass("New password: "), args.repo)

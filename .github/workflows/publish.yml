@@ -42,7 +42,9 @@ jobs:
           if report["repo"]!=os.environ["GITHUB_REPOSITORY"] or report["commit"]!=run["head_sha"]:
               raise ValueError("Report identity mismatch")
           with open("envelope.json","w") as f:
-              json.dump(dict(report=report,sequence=int(run["id"])),f)
+              receipt=dict(id=int(run["id"]),repo=os.environ["GITHUB_REPOSITORY"],
+                           commit=run["head_sha"],conclusion=run["conclusion"])
+              json.dump(dict(report=report,sequence=receipt["id"],pipeline=receipt),f)
           PY
       - name: Import validated data
         env:
