@@ -1,0 +1,293 @@
+"""B3 shared review runtime: verified scanner artifacts -> human review.
+
+Trusted local worker; no target execution, publication, hosted inference or
+automatic decisions. Raw source and advisory descriptions are not persisted.
+"""
+import argparse
+from contextlib import closing
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import sqlite3
+import zipfile
+
+from .agents import audit
+from .durable_workflow import advance,encode,digest
+from .verify_bundle import verify
+from .source_evidence import GitEvidence,EvidenceError,OID
+from .vulnerability_metadata import summarize,validate
+from .vulnerability_catalog import Catalog
+from .secret_restrictions import restricted_files
+
+STAGES=("A1_intake","A2_correlate","A3_investigate","A4_review")
+MAX_CASES=32
+MAX_LOOKUPS=256
+MAX_ROWS=2000
+
+
+def require(ok,message="Invalid product runtime contract"):
+    if not ok:
+        raise ValueError(message)
+
+
+def hashfile(path):
+    h=hashlib.sha256()
+    with Path(path).open("rb") as f:
+        for chunk in iter(lambda:f.read(1024*1024),b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def private_db(path):
+    path=Path(path)
+    require(path.is_absolute() and path.parent.is_dir() and not path.parent.is_symlink()
+            and not path.parent.stat().st_mode&0o077,"Private absolute database directory required")
+    if not path.exists() and not path.is_symlink():
+        fd=os.open(path,os.O_CREAT|os.O_EXCL|os.O_WRONLY,0o600)
+        os.close(fd)
+    require(path.is_file() and not path.is_symlink() and not path.stat().st_mode&0o077,
+            "Private database required")
+    return path
+
+
+def load_bundle(bundle,repository,commit):
+    require(isinstance(repository,str) and len(repository)<=200 and
+            re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+",repository))
+    require(isinstance(commit,str) and OID.fullmatch(commit))
+    with zipfile.ZipFile(bundle) as z:
+        require(len(z.infolist())<=256 and sum(x.filename=="report.json" for x in z.infolist())==1)
+        info=z.getinfo("report.json")
+        require(info.file_size<=7_500_000)
+        report=json.loads(z.read(info))
+        require(report["repo"]==repository and report["commit"]==commit,"Bundle scope mismatch")
+        require(isinstance(report["findings"],list) and len(report["findings"])<=MAX_ROWS)
+        require(verify(z,report).startswith("verified:"),"Verified current-format bundle required")
+    return report
+
+
+def runtime_hash():
+    root=Path(__file__).parent
+    files=("product_runtime.py","agents.py","durable_workflow.py","verify_bundle.py","review.py",
+           "source_evidence.py","vulnerability_catalog.py","vulnerability_metadata.py",
+           "dependency_inventory.py","secret_restrictions.py","sarif_levels.py")
+    return digest(encode({p:hashfile(root/p) for p in files}))
+
+
+def compact_record(row):
+    """Reference exact catalog record, not an inferred mapping or verdict."""
+    result={"id":row["id"],"source":row["source"],"record_sha256":digest(encode(row))}
+    # Fixed vocabulary/values; no copied untrusted prose or source excerpts.
+    for key in ("status","date","modified","withdrawn","detail_status","closed_at"):
+        val=row.get(key)
+        if isinstance(val,str) and len(val)<=128:
+            result[key]=val
+    for key in ("probability","percentile","epss"):
+        val=row.get(key)
+        if type(val) in (int,float) and 0<=val<=1:
+            result[key]=val
+    return result
+
+
+def correlate(report):
+    # Discard publisher-derived reviews, trace, and decisions. Rebuild from
+    # verified observations; preserve native dependency observations separately.
+    audited=audit({k:report[k] for k in ("repo","commit","findings","tools")})
+    rows=[]
+    for r in audited["reviews"]:
+        for e in r["evidence"]:
+            validate(e.get("vulnerability_metadata",[]))
+        rows.append({"id":r["id"],"kind":"scanner_finding","file":r["file"],"line":r["line"],
+                     "family":r["family"],"priority":r["priority"],
+                     "relationship":r.get("correlation","single_observation"),
+                     "evidence":[{k:e[k] for k in ("tool","rule","source_ref","location_index","file","line","severity","state")}
+                                 for e in r["evidence"]],
+                     "taxonomy":summarize(r["evidence"]),
+                     "requirement":(r.get("asvs_assessment") or {}).get("id")})
+    inv=report.get("dependency_inventory")
+    if inv:
+        links={x["vulnerability_ref"]:x["component_ref"] for x in inv["candidate_links"]}
+        for v in inv["vulnerabilities"]:
+            rows.append({"id":digest(encode([report["repo"],report["commit"],v["source_ref"]]))[:24],
+                         "kind":"dependency_observation","file":v["target"],"line":0,
+                         "family":"dependency","priority":v["scanner_severity"],
+                         "relationship":"native_observation_not_sarif_linked",
+                         "evidence":[{"tool":"trivy-native","source_ref":v["source_ref"]}],
+                         "package":v["package"],"component_ref":links.get(v["source_ref"]),
+                         "taxonomy":summarize([v]),"requirement":None})
+    require(len({r["id"] for r in rows})==len(rows),"Ambiguous case identity")
+    return rows
+
+
+def source_anchor(source,case,restricted):
+    if case["file"] in restricted or any(e["tool"]=="gitleaks" for e in case["evidence"]):
+        return {"status":"restricted","citation":None}
+    if case["kind"]!="scanner_finding" or not all(e["tool"] in ("semgrep","bandit","pmd") for e in case["evidence"]):
+        return {"status":"not_source_location","citation":None}
+    if source is None:
+        return {"status":"checkout_not_supplied","citation":None}
+    if not case["line"]:
+        return {"status":"no_line","citation":None}
+    try:
+        c=source.lookup(case["file"],case["line"],case["line"])
+        if not source.verify(c):
+            return {"status":"unverified","citation":None}
+        return {"status":"verified_location_not_semantics",
+                "citation":{k:c[k] for k in ("id","commit","path","blob","sha256","start","end")}}
+    except EvidenceError:
+        return {"status":"source_unavailable","citation":None}
+
+
+def lookup_specs(taxonomy):
+    if not taxonomy:
+        return []
+    specs=[]
+    for ident in taxonomy["cwe_ids"][:8]:
+        specs.extend([("weaknesses",ident,False),("attack_patterns",ident,True)])
+    for ident in taxonomy["cve_ids"][:8]:
+        specs.extend((kind,ident,related) for kind,related in (
+            ("advisories",False),("cve_records",False),("kev",False),("epss",False),
+            ("osv",True),("certfr",True)))
+    for ident in taxonomy["advisory_ids"][:8]:
+        specs.append(("osv",ident,False))
+    return specs
+
+
+def run(bundle,catalog_path,database,repository,commit,*,checkout=None,max_cases=MAX_CASES,
+        secret_bundle=None):
+    require(type(max_cases) is int and 1<=max_cases<=MAX_CASES)
+    bundle=Path(bundle);catalog_path=Path(catalog_path)
+    require(bundle.is_file() and not bundle.is_symlink() and catalog_path.is_file() and not catalog_path.is_symlink())
+    report=load_bundle(bundle,repository,commit)
+    bundle_hash=hashfile(bundle)
+    catalog=Catalog(catalog_path)
+    snapshot=catalog.sources()["snapshot"]
+    catalog_hash=hashfile(catalog_path)
+    source=GitEvidence(checkout,commit) if checkout is not None else None
+    restricted=restricted_files(report)
+    secret_hash=None
+    if secret_bundle is not None:
+        secret_report=load_bundle(secret_bundle,repository,commit)
+        require(secret_report["tools"]=={"gitleaks":"incomplete"},"Expected restricted companion report")
+        restricted|=restricted_files(secret_report)
+        secret_hash=hashfile(secret_bundle)
+    contract={"schema":"appsec.product-runtime.v1","repository":repository,"commit":commit,
+              "bundle_sha256":bundle_hash,"catalog_sha256":catalog_hash,"snapshot":snapshot,
+              "runtime_sha256":runtime_hash(),"checkout":str(Path(checkout).resolve()) if checkout else None,
+              "secret_bundle_sha256":secret_hash,"max_cases":max_cases,"max_lookups":MAX_LOOKUPS,
+              "mode":"deterministic_local"}
+    db=private_db(database)
+    executed=[]
+    def execute(stage,previous):
+        executed.append(stage)
+        if stage=="A1_intake":
+            # load_bundle above verifies even on replay; no fresh scanner run.
+            return {"tool":"verify.bundle","status":"verified","bundle_sha256":bundle_hash,
+                    "scanner_status":report["tools"],"coverage":report["coverage"],
+                    "observations":len(report["findings"]),"native_dependency_observations":
+                    len(report.get("dependency_inventory",{}).get("vulnerabilities",[])),
+                    "fresh_scanner_runs":0}
+        if stage=="A2_correlate":
+            rows=correlate(report)
+            # Deterministic ordering, explicit bounded selection. No silent closure.
+            priority={"error":0,"CRITICAL":0,"HIGH":1,"warning":1,"MEDIUM":2,"note":3,"LOW":3}
+            rows.sort(key=lambda r:(priority.get(r["priority"],4),r["id"]))
+            selected=rows[:max_cases]
+            anchors={r["id"]:source_anchor(source,r,restricted) for r in selected}
+            return {"tool":"correlate.observations","status":"completed","total_cases":len(rows),
+                    "selected_cases":selected,"deferred_cases":len(rows)-len(selected),"anchors":anchors,
+                    "source_lookups":sum(a["status"] in ("verified_location_not_semantics","source_unavailable","unverified") for a in anchors.values())}
+        if stage=="A3_investigate":
+            cache={}
+            events=[]
+            investigations=[]
+            for case in previous["A2_correlate"]["selected_cases"]:
+                refs=[]
+                missing=0
+                specs=lookup_specs(case["taxonomy"])
+                for kind,ident,related in specs:
+                    key=(kind,ident,related)
+                    if key not in cache:
+                        if len(cache)>=MAX_LOOKUPS:
+                            missing+=1
+                            continue
+                        q=catalog.related(kind,ident,limit=3) if related else catalog.query(kind,limit=3,exact=ident)
+                        require(q["snapshot"]==snapshot,"Catalog snapshot changed")
+                        result={"tool":"catalog."+kind,"id":ident,"relation":related,"status":q["status"],
+                                "total":q["total"],"records":[compact_record(x) for x in q["items"]],
+                                "truncated":q["total"]>len(q["items"])}
+                        result["receipt_id"]=digest(encode(result))
+                        cache[key]=result
+                        events.append(result)
+                    refs.append(cache[key]["receipt_id"])
+                tax=case["taxonomy"] or {}
+                investigations.append({"case":case["id"],"status":"insufficient_evidence",
+                     "taxonomy":case["taxonomy"],"lookup_receipts":refs,"deferred_lookups":missing,
+                     "taxonomy_limit_reached":any(len(tax.get(k,[]))>8 for k in ("cve_ids","cwe_ids","advisory_ids")),
+                     "applicability":"not_assessed","review_required":True})
+            return {"tool":"catalog.lookup","snapshot":snapshot,"lookups":events,
+                    "actual_queries":len(events),"investigations":investigations,
+                    "semantic_verifiers":"not_dispatched_generic_scope"}
+        if stage=="A4_review":
+            requirements={}
+            queue=[]
+            for case in previous["A2_correlate"]["selected_cases"]:
+                ident=case["requirement"]
+                if ident and ident not in requirements:
+                    r=catalog.query("requirements",limit=3,exact=ident)
+                    require(r["snapshot"]==snapshot)
+                    requirements[ident]={"status":r["status"],"records":[compact_record(x) for x in r["items"]]}
+                anchor=previous["A2_correlate"]["anchors"][case["id"]]
+                queue.append({"case":case["id"],"kind":case["kind"],"status":"insufficient_evidence",
+                     "priority_source":"scanner_reported","priority":case["priority"],
+                     "source_status":anchor["status"],"requirement":ident,
+                     "requirement_status":"insufficient_evidence" if ident else "not_mapped",
+                     "review_required":True,"decision":None})
+            return {"tool":"review.prepare","queue":queue,"requirements":requirements,
+                    "actual_requirement_queries":len(requirements),
+                    "deferred_cases":previous["A2_correlate"]["deferred_cases"],
+                    "automatic_decisions":0,"review_required":True}
+        raise ValueError("Unknown role")
+    for _ in STAGES:
+        result=advance(db,contract,execute,stages=STAGES)
+        if result["status"]!="paused":
+            break
+    # Prevent a changed artifact/catalog from being represented as the pinned run.
+    require(hashfile(bundle)==bundle_hash and hashfile(catalog_path)==catalog_hash,"Input changed during run")
+    if secret_bundle is not None:
+        require(hashfile(secret_bundle)==secret_hash,"Companion changed during run")
+    return {"schema":"appsec.product-runtime-result.v1","contract":contract,
+            "status":result["status"],"completed":result["completed"],"outputs":result["outputs"],
+            "executed_stages_this_invocation":executed,"model_requests":0,"fresh_scanner_runs":0,
+            "review_required":True,"production_approved":False,
+            "limitations":["trusted_operator_bundle_to_repository_binding","local_read_only_catalog",
+                           "source_location_not_semantic_proof","bounded_selection_not_full_triage",
+                           "no_native_to_sarif_identity_link","no_private_source_transmission",
+                           "no_unified_hosted_provider_or_workspace_admission_yet"]}
+
+
+def main():
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--bundle",type=Path,required=True)
+    p.add_argument("--catalog",type=Path,required=True)
+    p.add_argument("--database",type=Path,required=True)
+    p.add_argument("--repo",required=True)
+    p.add_argument("--commit",required=True)
+    p.add_argument("--checkout",type=Path)
+    p.add_argument("--secret-bundle",type=Path)
+    p.add_argument("--max-cases",type=int,default=MAX_CASES)
+    p.add_argument("--output",type=Path,required=True)
+    a=p.parse_args()
+    os.umask(0o077)
+    require(not a.output.exists() and not a.output.is_symlink(),"New output required")
+    result=run(a.bundle,a.catalog,a.database,a.repo,a.commit,checkout=a.checkout,
+               max_cases=a.max_cases,secret_bundle=a.secret_bundle)
+    a.output.write_bytes(encode(result)+b"\n")
+    print(json.dumps({"status":result["status"],"completed":result["completed"],
+                      "executed_stages":result["executed_stages_this_invocation"],
+                      "output":str(a.output)},indent=2))
+    return 0 if result["status"]=="review_ready" else 2
+
+if __name__=="__main__":
+    raise SystemExit(main())

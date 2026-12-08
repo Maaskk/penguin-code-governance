@@ -99,3 +99,7 @@ dd19700bd5e93a1d7e17c8174d839628b7895423: nine suites 40/40, actual two PMD runs
 ## Bulk catalog partial acceptance
 
 ac77a89: 24/24 focused tests; all 25 NVD annual feeds imported (440422 source records including rejected); EPSS 421025, CAPEC 615 (56 deprecated, one obsolete), full OSV archive downloaded 3308162102 bytes but failed member-count limit. Snapshot 4b79b79d4c3e046b546b19d4e3e6e305cd663a38ddb82cfb07f0c0bee768014d, 1933017088 bytes, total 1305487 source rows, not unique vulnerabilities. Six CAPEC patterns related to CWE-89. Preserve partial snapshot; no re-download of passed feeds. OSV full import remains blocked; use scoped ecosystem shards to progress. No inference.
+
+## CERT-FR / OSV selected scope acceptance
+
+ffc9a1057bba4d8da8020d00ff098ef6a4965917: 26/26 focused tests; 18066 avis, 403 alertes, 200+100 selected details captured with zero failures. PyPI 27226, npm 234251, Maven 7281 source records; 268760 total OSV rows including two old targeted rows. Snapshot 42fd4f531ee3d306038389bf2cf39cefd3fe38dd6f56e0edab7af314904f3d6e; 2558791680 bytes; 1592714 total source rows, not unique vulnerabilities. Log4Shell two CERT-FR links, one OSV link, CVE List and both NVD sources. No model or deployment. Historical details, other OSV ecosystems, CPE and ReCyF remain open.

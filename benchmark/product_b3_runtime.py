@@ -1,0 +1,98 @@
+"""Reuse accepted scanner artifacts and the validated extended catalog."""
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tempfile
+import zipfile
+
+ROOT=Path(__file__).resolve().parents[1]
+sys.path.insert(0,str(ROOT))
+from app.product_runtime import run
+from app.vulnerability_catalog import Catalog
+
+SUITES=("test_product_runtime","test_durable_workflow","test_dependency_inventory",
+        "test_product_scanners","test_catalog_api","test_audit","test_source_evidence")
+STATE=Path.home()/".penguin-experiments"
+CATALOG=STATE/"product-certfr-xndwcbb2/catalog.sqlite"
+SNAPSHOT="42fd4f531ee3d306038389bf2cf39cefd3fe38dd6f56e0edab7af314904f3d6e"
+
+
+def require(ok,msg):
+    if not ok:
+        raise ValueError(msg)
+
+
+def main():
+    import argparse
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--catalog",type=Path,default=CATALOG)
+    a=p.parse_args()
+    def git(*args):
+        return subprocess.check_output(["git","-C",str(ROOT),*args],text=True,timeout=20).strip()
+    require(git("branch","--show-current")=="integration/r1-platform" and not git("status","--porcelain","--untracked-files=no"),"Clean integration branch required")
+    os.umask(0o077)
+    out=Path(tempfile.mkdtemp(prefix="product-b3-runtime-",dir=STATE))
+    print("Results:",out,flush=True)
+    summary={"schema":"appsec.product-b3-runtime.v1","engine_commit":git("rev-parse","HEAD"),
+             "tests":[],"runs":[],"model_requests":0,"fresh_scanner_runs":0,"production_approved":False}
+    def save():
+        tmp=out/"summary.tmp";tmp.write_text(json.dumps(summary,indent=2)+"\n");tmp.replace(out/"summary.json")
+    save()
+    env={k:v for k,v in os.environ.items() if k in ("PATH","HOME","LANG","LC_ALL","LC_CTYPE","TMPDIR","SYSTEMROOT")}
+    env.update(PYTHONPATH=str(ROOT),APPSEC_HOSTED_OPT_IN="no")
+    for suite in SUITES:
+        log=out/(suite+".log")
+        with log.open("w") as f:
+            rc=subprocess.run([sys.executable,"-m","unittest","discover","-s","tests","-p",suite+".py","-v"],
+                              cwd=ROOT,env=env,stdout=f,stderr=subprocess.STDOUT,timeout=180).returncode
+        body=log.read_text(errors="replace");m=re.findall(r"Ran (\d+) tests? in",body)
+        ok=rc==0 and bool(m) and int(m[-1])>0 and body.rstrip().endswith("OK")
+        summary["tests"].append({"suite":suite,"status":"passed" if ok else "failed","tests":int(m[-1]) if m else 0})
+        print("PASSED" if ok else "FAILED",suite,flush=True);save()
+    if any(r["status"]!="passed" for r in summary["tests"]):
+        summary["status"]="tests_failed";save();print("Summary:",out/"summary.json");return 1
+    require(Catalog(a.catalog).sources()["snapshot"]==SNAPSHOT,"Expected accepted CERT-FR catalog")
+    fixtures=STATE/"product-b2-scanners-1uulii61"
+    inputs=(
+        ("dependencies",STATE/"product-b2-dependencies-pgh6ndut/bundle.zip","synthetic/dependency-fixture","a"*40,None),
+        ("java",fixtures/"pmd-bundle.zip","synthetic/java-fixture","a0eaf3e0f816375ae06dceda77f97186202ba20a",fixtures/"synthetic-repo"),
+        ("secrets",fixtures/"secret-report/bundle.zip","synthetic/secret-fixture","a0eaf3e0f816375ae06dceda77f97186202ba20a",None))
+    for name,path,repo,commit,checkout in inputs:
+        print("Executing four roles:",name,flush=True)
+        try:
+            db=out/(name+".sqlite")
+            result=run(path,a.catalog,db,repo,commit,checkout=checkout)
+            (out/(name+".json")).write_text(json.dumps(result,indent=2)+"\n")
+            replay=run(path,a.catalog,db,repo,commit,checkout=checkout)
+            outputs=result["outputs"]
+            same=result["status"]=="review_ready" and replay["status"]=="review_ready" and not replay["executed_stages_this_invocation"] and outputs==replay["outputs"]
+            a2=outputs["A2_correlate"];a3=outputs["A3_investigate"];a4=outputs["A4_review"]
+            rows=a2["selected_cases"]
+            native=sum(c["kind"]=="dependency_observation" for c in rows)
+            anchors=[c["status"] for c in a2["anchors"].values()]
+            good=same and len(result["executed_stages_this_invocation"])==4 and a4["automatic_decisions"]==0
+            if name=="dependencies":
+                good=good and native==10 and a3["actual_queries"]>0
+            elif name=="java":
+                good=good and anchors==["verified_location_not_semantics"]
+            else:
+                good=good and anchors==["restricted"]
+            summary["runs"].append({"name":name,"status":"verified" if good else "incomplete",
+                "completed":result["completed"],"scanner_observations":outputs["A1_intake"]["observations"],
+                "cases":a2["total_cases"],"native_dependency_cases":native,"deferred_cases":a2["deferred_cases"],
+                "catalog_queries":a3["actual_queries"],"catalog_hits":sum(x["total"]>0 for x in a3["lookups"]),
+                "source_statuses":anchors,"review_queue":len(a4["queue"]),"resume_no_new_stages":same})
+        except (OSError,ValueError,KeyError,TypeError,sqlite3.Error) as e:
+            summary["runs"].append({"name":name,"status":"failed_or_blocked","reason":type(e).__name__,"detail":str(e)[:160]})
+        print(json.dumps(summary["runs"][-1]),flush=True);save()
+    good=all(x["status"]=="verified" for x in summary["runs"])
+    summary["status"]="runtime_checks_passed" if good else "incomplete"
+    save();print(json.dumps(summary,indent=2));print("Summary:",out/"summary.json")
+    return 0 if good else 1
+
+if __name__=="__main__":
+    import sqlite3
+    raise SystemExit(main())
