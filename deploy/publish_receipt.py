@@ -39,11 +39,17 @@ def main():
     kind = parser.add_mutually_exclusive_group()
     kind.add_argument("--pipeline", action="store_true")
     kind.add_argument("--hosted-claim", action="store_true")
+    kind.add_argument("--delegation", action="store_true")
     args = parser.parse_args()
     if args.input.stat().st_size > 262144:
         parser.error("Receipt exceeds 256 KiB")
     result = json.loads(args.input.read_text(encoding="utf-8"))
-    if args.hosted_claim:
+    if args.delegation:
+        if args.expected_version != 0:
+            parser.error("Delegation receipts are immutable; use --expected-version 0")
+        body = result
+        resource = "delegations"
+    elif args.hosted_claim:
         if args.expected_version != 0:
             parser.error("Hosted claim receipts are immutable; use --expected-version 0")
         body = result

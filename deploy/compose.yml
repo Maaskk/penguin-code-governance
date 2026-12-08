@@ -8,6 +8,7 @@ services:
     security_opt: [no-new-privileges:true]
     environment:
       PENGUIN_AUTH: ${PENGUIN_AUTH:-tunnel}
+      REVIEW_ENGINE_PUBLISHERS: ${REVIEW_ENGINE_PUBLISHERS:-}
       PENGUIN_MODEL: ${PENGUIN_MODEL:-qwen2.5:0.5b}
     volumes: ["state:/state"]
     ports: ["127.0.0.1:18793:8080"]

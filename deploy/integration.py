@@ -9,6 +9,8 @@ from pydantic import BaseModel, ConfigDict, Field
 from store import database, scope_clause
 from workspace import authorized_report, cases, require_reviewer
 from hosted_receipt_schema import verify_hosted, canonical
+from delegation_receipt_schema import verify_delegation
+from starlette.concurrency import run_in_threadpool
 
 router = APIRouter()
 
@@ -249,4 +251,75 @@ def hosted_claims(key: str, limit: int = Query(50, ge=1, le=100), offset: int = 
         rows = db.execute("""SELECT digest,body,actor,recorded_at FROM hosted_claim_receipts
             WHERE run=? ORDER BY rowid DESC LIMIT ? OFFSET ?""", (key, limit, offset))
         return [dict(digest=d, receipt=json.loads(b), publisher=a, recorded_at=t)
+                for d,b,a,t in rows]
+
+
+# Delegation receipts remain distinct from scanner findings and hosted-claim v1.
+DELEGATION_BODY_LIMIT = 131072
+
+
+def delegation_table(db):
+    db.execute("""CREATE TABLE IF NOT EXISTS delegation_receipts (
+        run TEXT NOT NULL, digest TEXT NOT NULL, body TEXT NOT NULL,
+        actor TEXT NOT NULL, recorded_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY(run,digest))""")
+
+
+def unique_json_object(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("Duplicate JSON key")
+        result[key] = value
+    return result
+
+
+def store_delegation(key, envelope, actor):
+    with database() as db:
+        db.execute("BEGIN IMMEDIATE")
+        report = authorized_report(db, key)
+        try:
+            verify_delegation(envelope, repository=report["repo"], commit=report["commit"])
+            body = canonical(envelope).decode()
+        except (ValueError, TypeError, KeyError, RecursionError, AttributeError):
+            raise HTTPException(422, "Invalid delegation receipt or report scope")
+        digest = envelope["sha256"]
+        delegation_table(db)
+        db.execute("INSERT OR IGNORE INTO delegation_receipts(run,digest,body,actor) VALUES(?,?,?,?)",
+                   (key,digest,body,actor))
+        # Idempotency preserves the original publisher and recording time.
+        stored = db.execute("SELECT body FROM delegation_receipts WHERE run=? AND digest=?",
+                            (key,digest)).fetchone()
+        if stored is None or stored[0] != body:
+            raise HTTPException(409, "Conflicting immutable receipt")
+        return {"digest":digest}
+
+
+@router.post("/api/workspace/{key}/delegations")
+async def ingest_delegation(key: str, request: Request):
+    require_reviewer(request)
+    if request.state.username not in os.getenv("REVIEW_ENGINE_PUBLISHERS", "").split(","):
+        raise HTTPException(403, "Engine publisher access required")
+    if request.headers.get("content-type", "").split(";",1)[0].strip().lower() != "application/json":
+        raise HTTPException(415, "JSON receipt required")
+    raw = bytearray()
+    async for chunk in request.stream():
+        if len(raw) + len(chunk) > DELEGATION_BODY_LIMIT:
+            raise HTTPException(413, "Delegation receipt exceeds limit")
+        raw.extend(chunk)
+    try:
+        envelope = json.loads(raw, object_pairs_hook=unique_json_object)
+    except (ValueError, TypeError, RecursionError, UnicodeError):
+        raise HTTPException(422, "Invalid delegation JSON")
+    return await run_in_threadpool(store_delegation,key,envelope,request.state.username)
+
+
+@router.get("/api/workspace/{key}/delegations")
+def delegation_receipts(key: str, limit: int = Query(50, ge=1, le=100), offset: int = Query(0, ge=0)):
+    with database() as db:
+        authorized_report(db,key)
+        delegation_table(db)
+        rows = db.execute("""SELECT digest,body,actor,recorded_at FROM delegation_receipts
+            WHERE run=? ORDER BY rowid DESC LIMIT ? OFFSET ?""",(key,limit,offset))
+        return [dict(digest=d,receipt=json.loads(b),publisher=a,recorded_at=t)
                 for d,b,a,t in rows]

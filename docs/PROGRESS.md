@@ -237,3 +237,7 @@ Added adaptive two-capability feedback loop with durable A2/A3/A4 messages, six 
 Mac e27f660: both offline and --scan acceptance returned 78 passed, 0 failed, 0 blocked, 301 Python tests, 0 skipped. See docs/research/acceptance-2026-12-08.md. Added standalone consumer validator and read-only acceptance handoff collector; new code not covered by prior runs. Numeric disjoint scores pending actual artifact readback. No external request/deploy.
 
 Mac 8e191fc: eight consumer tests passed and read-only handoff generated; actual disjoint 40-case scores documented. Added focused last-mile delegation gate, mocked HTTPS/real ledger regression checks and pre-dispatch completion token validation. New tests not yet executed by Mac or assistant. No hosted request or external publication initiated.
+
+## Hosted multi-tool gate and additive workspace admission
+
+Mac ebda1e0: 26/26 focused tests passed; live Groq selected t1 from eight tasks, actual dependency witness and four citations, request ledger verified 225+12=237 tokens, total across four requests 705. Receipt effc10205a85204f4d4e073488a3831ada662143c638c825ed83c6b7f91f107e. Added immutable scoped delegation receipt API, explicit publisher flag, Dockerfile/compose wiring, six new API tests and in-process real receipt admission gate. New code pending Mac. No frontend branch edit, live publication, additional inference or deployment.

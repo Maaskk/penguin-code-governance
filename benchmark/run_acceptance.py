@@ -189,6 +189,10 @@ def main():
             run(name+"_receipt",[py,"-m","app.delegation_receipt",checkout,base,
                 out/(name+".sqlite"),"--output",out/(name+"-receipt.json")],
                 check=lambda name=name:assert_that(load(out/(name+"-receipt.json"))["payload"]["review_required"] is True,"invalid receipt"))
+    local_receipts=[out/"delegate_coverage_gap-receipt.json",out/"delegate_argument_shape-receipt.json"]
+    run("delegation_admission",[py,"benchmark/replay_delegation_admission.py",*local_receipts,
+        "--output",out/"delegation-admission.json"],requires=local_receipts,
+        check=lambda:assert_that(load(out/"delegation-admission.json")["receipts_admitted"]==2,"receipt admission mismatch"))
     ap=out/"adaptive.json"
     acmd=[py,"benchmark/replay_adaptive_delegation.py",checkout,base,out/"adaptive.sqlite","--goal","coverage_gap"]
     def verify_adaptive():
