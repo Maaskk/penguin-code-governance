@@ -13,6 +13,13 @@ class BudgetError(RuntimeError):
 
 
 RESERVED_TOKENS = 4096
+GROQ_MODEL = 'qwen/qwen3.8-27b'
+
+
+def allowed_model(model):
+    if model == GROQ_MODEL:
+        return os.getenv('APPSEC_GROQ_FREE_CONFIRMED') == 'yes'
+    return bool(re.fullmatch(r'[A-Za-z0-9._-]+/[A-Za-z0-9._-]+:free', model))
 
 
 def settings(model):
@@ -20,7 +27,7 @@ def settings(model):
     limit = os.getenv('APPSEC_HOSTED_MAX_REQUESTS', '1')
     if (os.getenv('APPSEC_HOSTED_OPT_IN') != 'yes' or not path or
             limit not in ('1', '2', '3', '4') or
-            not re.fullmatch(r'[A-Za-z0-9._-]+/[A-Za-z0-9._-]+:free', model)):
+            not allowed_model(model)):
         raise BudgetError('hosted_budget_unconfigured')
     path = Path(path).expanduser()
     if not path.is_absolute() or not path.parent.is_dir() or path.parent.is_symlink() or path.parent.stat().st_mode & 0o077:
@@ -32,7 +39,9 @@ def settings(model):
 def reservation(model, body):
     path, limit = settings(model)
     payload = json.dumps(body, sort_keys=True, separators=(',', ':'), allow_nan=False).encode()
-    if len(payload) > 2048 or body.get('model') != model or body.get('max_tokens') != 50:
+    cap = 'max_completion_tokens' if model == GROQ_MODEL else 'max_tokens'
+    other_cap = 'max_tokens' if model == GROQ_MODEL else 'max_completion_tokens'
+    if len(payload) > 2048 or body.get('model') != model or body.get(cap) != 50 or other_cap in body:
         raise BudgetError('request_budget_invalid')
     try:
         fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)

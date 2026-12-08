@@ -9,7 +9,7 @@ from pathlib import Path
 import re
 import sqlite3
 
-from .hosted_budget import settings as budget_settings
+from .hosted_budget import GROQ_MODEL, settings as budget_settings
 
 from .claim_provider import ProviderUnavailable, choose_claim_tool, configured_model, safe_reason
 from .config_claims import verify_config_claim
@@ -80,6 +80,8 @@ def advance_claims(database, run_id, repository, checkout, investigation, resour
             initial = {"run_id": run_id, "commit": investigation["commit"], "mode": mode,
                        "status": "paused", "review_required": True, "decision_steps": 0,
                        "model_attempts": 0, "model_responses": 0, "claims": {}, "events": []}
+            if mode == "hosted":
+                initial.update(model=model, provider="groq" if model == GROQ_MODEL else "openrouter")
             db.execute("INSERT OR IGNORE INTO claim_runs VALUES (?,?,?)", (run_id, contract, json.dumps(initial)))
             saved_contract, raw = db.execute("SELECT contract,state FROM claim_runs WHERE id=?", (run_id,)).fetchone()
             if saved_contract != contract:

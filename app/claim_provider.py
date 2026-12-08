@@ -4,7 +4,7 @@ import json
 import os
 import re
 
-from .hosted_budget import BudgetError, reservation, settings as budget_settings
+from .hosted_budget import BudgetError, GROQ_MODEL, reservation, settings as budget_settings
 
 
 class ProviderUnavailable(RuntimeError):
@@ -12,7 +12,7 @@ class ProviderUnavailable(RuntimeError):
 
 
 SAFE_REASONS = frozenset({
-    "free_provider_unconfigured", "provider_configuration_changed",
+    "free_provider_unconfigured", "provider_configuration_changed", "groq_free_tier_unconfirmed",
     "hosted_budget_unconfigured", "private_ledger_directory_required",
     "private_ledger_required", "request_budget_invalid",
     "budget_contract_changed", "budget_exhausted_or_uncertain", "usage_unverified",
@@ -37,9 +37,15 @@ def http_reason(status):
 
 def configured_model():
     model = os.getenv("APPSEC_FREE_MODEL", "")
-    if (os.getenv("APPSEC_PUBLIC_BENCHMARK_CONSENT") != "yes" or
-            not os.getenv("OPENROUTER_API_KEY") or
-            not re.fullmatch(r"[A-Za-z0-9._-]+/[A-Za-z0-9._-]+:free", model)):
+    if os.getenv("APPSEC_PUBLIC_BENCHMARK_CONSENT") != "yes":
+        raise ProviderUnavailable("free_provider_unconfigured")
+    if model == GROQ_MODEL:
+        if os.getenv("APPSEC_GROQ_FREE_CONFIRMED") != "yes":
+            raise ProviderUnavailable("groq_free_tier_unconfirmed")
+        if not os.getenv("GROQ_API_KEY"):
+            raise ProviderUnavailable("free_provider_unconfigured")
+    elif (not os.getenv("OPENROUTER_API_KEY") or
+          not re.fullmatch(r"[A-Za-z0-9._-]+/[A-Za-z0-9._-]+:free", model)):
         raise ProviderUnavailable("free_provider_unconfigured")
     try:
         budget_settings(model)
@@ -66,12 +72,20 @@ def choose_claim_tool(view, model):
                          {"role": "user", "content": json.dumps({"allowed": allowed, "claims": claims})}],
             "provider": {"allow_fallbacks": False, "data_collection": "deny",
                          "max_price": {"prompt": 0, "completion": 0, "request": 0}}}
+    if model == GROQ_MODEL:
+        body.pop("provider")
+        body["max_completion_tokens"] = body.pop("max_tokens")
+        body["reasoning_effort"] = "none"
+        body["response_format"] = {"type": "json_object"}
+        host, path, variable = "api.groq.com", "/openai/v1/chat/completions", "GROQ_API_KEY"
+    else:
+        host, path, variable = "openrouter.ai", "/api/v1/chat/completions", "OPENROUTER_API_KEY"
     try:
         with reservation(model, body) as usage:
-            conn = http.client.HTTPSConnection("openrouter.ai", timeout=20)
+            conn = http.client.HTTPSConnection(host, timeout=20)
             try:
-                conn.request("POST", "/api/v1/chat/completions", json.dumps(body),
-                             {"Content-Type": "application/json", "Authorization": "Bearer " + os.environ["OPENROUTER_API_KEY"]})
+                conn.request("POST", path, json.dumps(body),
+                             {"Content-Type": "application/json", "Authorization": "Bearer " + os.environ[variable]})
                 response = conn.getresponse()
                 if response.status != 200:
                     raise ProviderUnavailable(http_reason(response.status))
