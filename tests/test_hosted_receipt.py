@@ -5,6 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from copy import deepcopy
+from contextlib import closing
 
 from app.hosted_receipt import export_receipt, project
 from app.workspace_handoff import canonical
@@ -73,10 +74,10 @@ class HostedReceiptTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             a, b = Path(tmp)/"agent.sqlite", Path(tmp)/"budget.sqlite"
             self.contract["budget"][0] = str(b)
-            with sqlite3.connect(a) as db:
+            with closing(sqlite3.connect(a)) as db, db:
                 db.execute("CREATE TABLE claim_runs(id TEXT, contract TEXT, state TEXT)")
                 db.execute("INSERT INTO claim_runs VALUES(?,?,?)", ("hosted-0", json.dumps(self.contract), json.dumps(self.state)))
-            with sqlite3.connect(b) as db:
+            with closing(sqlite3.connect(b)) as db, db:
                 db.execute("CREATE TABLE budget(id INTEGER, model TEXT, request_limit INTEGER)")
                 db.execute("INSERT INTO budget VALUES(1,?,1)", (GROQ_MODEL,))
                 db.execute("CREATE TABLE requests(id INTEGER, digest TEXT,status TEXT,reserved_tokens INTEGER,prompt_tokens INTEGER,completion_tokens INTEGER)")

@@ -8,6 +8,7 @@ from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel, ConfigDict, Field
 from store import database, scope_clause
 from workspace import authorized_report, cases, require_reviewer
+from hosted_receipt_schema import verify_hosted, canonical
 
 router = APIRouter()
 
@@ -207,3 +208,45 @@ def pipeline_history(key: str):
                 for body,v,actor,t in db.execute("""SELECT body,version,actor,recorded_at
                     FROM pipeline_attempts WHERE run=? ORDER BY external_id DESC,attempt DESC,version DESC""", (key,))]
 
+
+
+def hosted_table(db):
+    db.execute("""CREATE TABLE IF NOT EXISTS hosted_claim_receipts (
+        run TEXT NOT NULL, digest TEXT NOT NULL, body TEXT NOT NULL, actor TEXT NOT NULL,
+        recorded_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY(run,digest))""")
+
+
+@router.post("/api/workspace/{key}/hosted-claims")
+def ingest_hosted(key: str, envelope: dict, request: Request):
+    require_reviewer(request)
+    if request.state.username not in os.getenv("REVIEW_ENGINE_PUBLISHERS", "").split(","):
+        raise HTTPException(403, "Engine publisher access required")
+    try:
+        if len(canonical(envelope)) > 17000:
+            raise ValueError("Receipt exceeds limit")
+        p = verify_hosted(envelope)
+    except (ValueError, TypeError, KeyError, RecursionError, AttributeError):
+        raise HTTPException(422, "Invalid hosted claim receipt")
+    digest = envelope["sha256"]
+    body = canonical(envelope).decode()
+    with database() as db:
+        db.execute("BEGIN IMMEDIATE")
+        report = authorized_report(db, key)
+        if p["commit"] != report["commit"] or p["repository"] != report["repo"]:
+            raise HTTPException(422, "Hosted claim identity differs from report")
+        hosted_table(db)
+        db.execute("INSERT OR IGNORE INTO hosted_claim_receipts(run,digest,body,actor) VALUES(?,?,?,?)",
+                   (key, digest, body, request.state.username))
+        return {"digest": digest}
+
+
+@router.get("/api/workspace/{key}/hosted-claims")
+def hosted_claims(key: str, limit: int = Query(50, ge=1, le=100), offset: int = Query(0, ge=0)):
+    with database() as db:
+        authorized_report(db, key)
+        hosted_table(db)
+        rows = db.execute("""SELECT digest,body,actor,recorded_at FROM hosted_claim_receipts
+            WHERE run=? ORDER BY rowid DESC LIMIT ? OFFSET ?""", (key, limit, offset))
+        return [dict(digest=d, receipt=json.loads(b), publisher=a, recorded_at=t)
+                for d,b,a,t in rows]

@@ -350,7 +350,26 @@ async function start() {
     const host=$('executions');host.replaceChildren();
     try{
       const receipts=$('execution-history').checked?await api('/api/workspace/'+key+'/executions?history=true'):executionReceipts;
-      if(!receipts.length)element(host,'p','No engine execution receipts have been ingested for this revision.','empty');
+      const hosted=await api('/api/workspace/'+encodeURIComponent(key)+'/hosted-claims?limit=50');
+      if(!receipts.length&&!hosted.length)element(host,'p','No engine execution receipts have been ingested for this revision.','empty');
+      if(hosted.length)element(host,'p','Hosted A3 decisions · latest '+hosted.length+' immutable receipts','sub');
+      for(const record of hosted){
+        const p=record.receipt.payload;
+        const panel=element(host,'article');
+        element(panel,'h2','A3 · '+p.run_id+' · '+p.status);
+        fields(panel,[['Provider',p.provider],['Model',p.model],
+          ['Selected action',p.selected_action],['Input tokens',p.usage.prompt_tokens],
+          ['Output tokens',p.usage.completion_tokens],['Total tokens',p.usage.total_tokens],
+          ['Model responses',p.model_responses],['Tools executed',p.tool_executions],
+          ['Subject',p.subject.source+':'+p.subject.sink_line],
+          ['Published by',record.publisher],['Recorded',record.recorded_at],
+          ['Receipt digest',record.digest]]);
+        element(panel,'p','Human review required. Publisher-supplied, single-role evidence; not a vulnerability verdict or full multi-agent execution.','sub');
+        const trace=element(panel,'details');element(trace,'summary','Recorded tool and decision events');
+        element(trace,'pre',JSON.stringify(p.events,null,2));
+        const evidence=element(panel,'details');element(evidence,'summary','Evidence citations and claim status');
+        element(evidence,'pre',JSON.stringify({citation_ids:p.subject.citation_ids,claims:p.claims},null,2));
+      }
       for(const receipt of receipts){
         const panel=element(host,'article');
         element(panel,'h2',receipt.id+' · v'+receipt.version);

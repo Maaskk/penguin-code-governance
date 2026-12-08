@@ -36,12 +36,19 @@ def main():
     parser.add_argument("--username", required=True)
     parser.add_argument("--expected-version", required=True, type=int)
     parser.add_argument("--execution-id")
-    parser.add_argument("--pipeline", action="store_true")
+    kind = parser.add_mutually_exclusive_group()
+    kind.add_argument("--pipeline", action="store_true")
+    kind.add_argument("--hosted-claim", action="store_true")
     args = parser.parse_args()
     if args.input.stat().st_size > 262144:
         parser.error("Receipt exceeds 256 KiB")
     result = json.loads(args.input.read_text(encoding="utf-8"))
-    if args.pipeline:
+    if args.hosted_claim:
+        if args.expected_version != 0:
+            parser.error("Hosted claim receipts are immutable; use --expected-version 0")
+        body = result
+        resource = "hosted-claims"
+    elif args.pipeline:
         body = dict(schema_version=1, id=result["id"], attempt=result["run_attempt"],
                     repo=result["repository"]["full_name"],
                     commit=result["head_sha"], status=result["status"],
