@@ -183,3 +183,7 @@ Mac at 40bc359: six comparison tests passed in 0.073s, actual paired export vali
 ## Digest destination evidence
 
 Mac at bbeaede: 27/27 targeted tests passed in 58.860s; pinned row 0 actual digest-use result write_named_call_argument, zero model attempts. Added bounded receiver-constructor syntax probe, citation join and deterministic destination control. Six tests authored, not executed here. No actual destination or security-purpose verdict, hosted call, frontend modification or deployment.
+
+## Frozen digest cohort and offline policy evaluation
+
+Mac at eabbcd5: receiver tests 6/6 in 16.994s, real public row 0 file_writer_constructor, zero model attempts. Frozen 12-case stratified development pilot from 73 archived rows; row 0 excluded. Added exhaustive reference runner and fixed budget-two offline selection projections, seven authored tests pending execution. No held-out labels, model inference, actual runtime I/O proof, frontend changes, main merge or deployment.

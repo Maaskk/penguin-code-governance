@@ -1,0 +1,94 @@
+{
+  "schema": "appsec.digest-cohort.v1",
+  "repository": "OWASP-Benchmark/BenchmarkJava",
+  "commit": "cf1a3e951c25e07dee587d5d6f5474f22f81928c",
+  "artifact_commit": "e99fa843179ec54859f3b9397170bbadb3833fd8",
+  "artifact_blob": "e7ae06b5c6c635d1827c6ce12c12ab6cabeac225",
+  "artifact_path": "docs/research/config-snapshot/bindings.tsv",
+  "corpus_rows": 73,
+  "selection": "six midpoint-ranked rows per archived classification, ascending original row order, excluding row 0",
+  "split": "development_corpus_pilot_not_held_out",
+  "optional_tool_budget": 2,
+  "development": [
+    {
+      "row": 0,
+      "source": "src/main/java/org/owasp/benchmark/testcode/BenchmarkTest00003.java",
+      "sink_line": 72,
+      "classification": "weak_digest_candidate"
+    }
+  ],
+  "pilot": [
+    {
+      "row": 6,
+      "source": "src/main/java/org/owasp/benchmark/testcode/BenchmarkTest00226.java",
+      "sink_line": 74,
+      "classification": "weak_digest_candidate"
+    },
+    {
+      "row": 8,
+      "source": "src/main/java/org/owasp/benchmark/testcode/BenchmarkTest00228.java",
+      "sink_line": 78,
+      "classification": "outside_weak_list"
+    },
+    {
+      "row": 18,
+      "source": "src/main/java/org/owasp/benchmark/testcode/BenchmarkTest00641.java",
+      "sink_line": 60,
+      "classification": "outside_weak_list"
+    },
+    {
+      "row": 19,
+      "source": "src/main/java/org/owasp/benchmark/testcode/BenchmarkTest00710.java",
+      "sink_line": 55,
+      "classification": "weak_digest_candidate"
+    },
+    {
+      "row": 28,
+      "source": "src/main/java/org/owasp/benchmark/testcode/BenchmarkTest00965.java",
+      "sink_line": 73,
+      "classification": "outside_weak_list"
+    },
+    {
+      "row": 33,
+      "source": "src/main/java/org/owasp/benchmark/testcode/BenchmarkTest01043.java",
+      "sink_line": 58,
+      "classification": "weak_digest_candidate"
+    },
+    {
+      "row": 40,
+      "source": "src/main/java/org/owasp/benchmark/testcode/BenchmarkTest01169.java",
+      "sink_line": 60,
+      "classification": "outside_weak_list"
+    },
+    {
+      "row": 46,
+      "source": "src/main/java/org/owasp/benchmark/testcode/BenchmarkTest01415.java",
+      "sink_line": 67,
+      "classification": "weak_digest_candidate"
+    },
+    {
+      "row": 51,
+      "source": "src/main/java/org/owasp/benchmark/testcode/BenchmarkTest01582.java",
+      "sink_line": 55,
+      "classification": "outside_weak_list"
+    },
+    {
+      "row": 57,
+      "source": "src/main/java/org/owasp/benchmark/testcode/BenchmarkTest01996.java",
+      "sink_line": 68,
+      "classification": "weak_digest_candidate"
+    },
+    {
+      "row": 64,
+      "source": "src/main/java/org/owasp/benchmark/testcode/BenchmarkTest02220.java",
+      "sink_line": 57,
+      "classification": "outside_weak_list"
+    },
+    {
+      "row": 67,
+      "source": "src/main/java/org/owasp/benchmark/testcode/BenchmarkTest02393.java",
+      "sink_line": 55,
+      "classification": "weak_digest_candidate"
+    }
+  ]
+}
