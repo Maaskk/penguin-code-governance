@@ -23,3 +23,4 @@ The baseline, catalog, evidence editor, research, failed-attempt history, retry-
 2. Supply a sanitized genuine appsec.hosted-claim.v1 envelope for the matching archived run. Verify the Studio representation with the real historical receipt. Deterministic replay and hosted API contract tests are available independently.
 3. Review docs/architecture/frontend-contracts-r1.md for SBOM, revision-linked remediation, policy, exceptions and releases. The public research archive is a development cohort.
 4. Verify Docker on a host with a working daemon and coordinate CI and review target. Validate screen-reader use, account switching and organization-scale data. Check the complete acceptance matrix before enabling the React entry by default.
+Resume from implementation checkpoint a97a198 on hamza/r1-react-workspace.
