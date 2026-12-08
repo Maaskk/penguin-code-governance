@@ -199,3 +199,7 @@ Mac e36a6ef: 13/13 focused tests passed. Real hash control A1-A4 review_ready, 1
 ## SQL bounded selection
 
 Mac 05bf9e9: 7/7 tests, actual SQL A1-A4 completed with 130 alerts, 75 overlapping calls, 25 nonoverlapping calls, 10 unmatched alerts, ten local dependency links and 100 review questions. Final replay not reported. Added bounded one-case selection with offline policy and opt-in Groq adapter, durable decision/tool/review stages; seven fixtures authored, unexecuted. No model inference, deployment or frontend modifications.
+
+## Successful hosted SQL selection and mixed receipt
+
+Mac at f92d665: 7/7 selection tests passed, SQL role replay no tools. Local and live Groq both selected c1, actual one-case tool execution and one dependency witness each. Groq ledger completed one request, 190+13=203 tokens (468 across three recorded requests). Added read-only paired receipt export with request digest and checkpoint/reference comparison; seven tests authored pending Mac. No new requests, no superiority claim, no deployment.
