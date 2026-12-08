@@ -139,6 +139,7 @@ class ClaimAgentTest(unittest.TestCase):
             self.assertEqual(result["status"], "needs_review")
             self.assertEqual(result["model_attempts"], 1)
             self.assertEqual(result["model_responses"], 0)
+            self.assertEqual(result["provider_failure"], "provider_http_429")
             self.assertEqual(self.step(mode="hosted"), result)
             self.assertEqual(conn.call_count, 1)
             with patch.dict(os.environ, {"APPSEC_FREE_MODEL": "test/model"}):

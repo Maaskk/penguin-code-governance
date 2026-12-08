@@ -127,3 +127,7 @@ Added a private SQLite per-experiment request ledger, explicit live opt-in, 1–
 ## Hosted budget integration verified on Mac
 
 At b879ac7, all 18 focused offline tests passed: budget 5/5 (0.026s), claim agent 8/8 (11.699s), planner 5/5 (0.036s). Mock transport and durable reservation behavior verified. No live inference consumed by these tests. 162 implemented tests; complete combined suite not yet run. Next execute exactly one explicitly opted-in OpenRouter decision on archived public benchmark metadata, using the listed free model nvidia/nemotron-3.5-lightning:free and a private one-request ledger. No other provider activation, fallback or repeat after failure. Actual model response, usage and account routing eligibility not yet verified. No code changes, merge or deployment in this checkpoint.
+
+## First live attempt and safe diagnostics
+
+Mac at f46c5ec: one hosted decision reservation, zero accepted model responses, no verifier call, ledger failed with unknown token counts. No retry. Original error not recoverable from saved state. OpenRouter's public Nemotron 3.5 Lightning free model page discloses NVIDIA data collection, potentially incompatible with deny routing. Not a confirmed cause. Added allowlisted A3 HTTP/transport/budget reason codes and read-only GET /api/v1/key metadata inspection, no raw response/credentials printed. New tests authored, not yet executed. Existing privacy and zero-price restrictions unchanged. Next run offline tests and metadata only. No new inference, main merge or deploy.

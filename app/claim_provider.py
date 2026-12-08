@@ -11,6 +11,30 @@ class ProviderUnavailable(RuntimeError):
     pass
 
 
+SAFE_REASONS = frozenset({
+    "free_provider_unconfigured", "provider_configuration_changed",
+    "hosted_budget_unconfigured", "private_ledger_directory_required",
+    "private_ledger_required", "request_budget_invalid",
+    "budget_contract_changed", "budget_exhausted_or_uncertain", "usage_unverified",
+    "provider_http_400", "provider_http_401", "provider_http_402",
+    "provider_http_403", "provider_http_404", "provider_http_408",
+    "provider_http_422", "provider_http_429", "provider_http_500",
+    "provider_http_502", "provider_http_503", "provider_http_504",
+    "provider_http_other", "response_too_large", "invalid_action",
+    "provider_connection_failed", "invalid_provider_response",
+})
+
+
+def safe_reason(exc):
+    reason = str(exc)
+    return reason if reason in SAFE_REASONS else "provider_failure"
+
+
+def http_reason(status):
+    code = f"provider_http_{status}"
+    return code if code in SAFE_REASONS else "provider_http_other"
+
+
 def configured_model():
     model = os.getenv("APPSEC_FREE_MODEL", "")
     if (os.getenv("APPSEC_PUBLIC_BENCHMARK_CONSENT") != "yes" or
@@ -50,7 +74,7 @@ def choose_claim_tool(view, model):
                              {"Content-Type": "application/json", "Authorization": "Bearer " + os.environ["OPENROUTER_API_KEY"]})
                 response = conn.getresponse()
                 if response.status != 200:
-                    raise ProviderUnavailable("provider_unavailable")
+                    raise ProviderUnavailable(http_reason(response.status))
                 raw = response.read(65537)
                 if len(raw) > 65536:
                     raise ProviderUnavailable("response_too_large")
@@ -60,8 +84,10 @@ def choose_claim_tool(view, model):
                 if not isinstance(action, dict) or set(action) != {"action"} or action["action"] not in allowed:
                     raise ProviderUnavailable("invalid_action")
                 return action["action"]
-            except (OSError, http.client.HTTPException, ValueError, KeyError, TypeError, IndexError, AttributeError, RecursionError) as exc:
-                raise ProviderUnavailable("provider_failed") from exc
+            except (OSError, http.client.HTTPException) as exc:
+                raise ProviderUnavailable("provider_connection_failed") from exc
+            except (ValueError, KeyError, TypeError, IndexError, AttributeError, RecursionError) as exc:
+                raise ProviderUnavailable("invalid_provider_response") from exc
             finally:
                 conn.close()
     except BudgetError as exc:

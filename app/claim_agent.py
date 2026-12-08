@@ -11,7 +11,7 @@ import sqlite3
 
 from .hosted_budget import settings as budget_settings
 
-from .claim_provider import ProviderUnavailable, choose_claim_tool, configured_model
+from .claim_provider import ProviderUnavailable, choose_claim_tool, configured_model, safe_reason
 from .config_claims import verify_config_claim
 from .java_flow_claims import verify_java_flow
 from .source_evidence import GitEvidence
@@ -59,9 +59,9 @@ def advance_claims(database, run_id, repository, checkout, investigation, resour
     if mode == "hosted":
         try:
             model = configured_model()
-        except ProviderUnavailable:
+        except ProviderUnavailable as exc:
             return {"run_id": run_id, "commit": investigation["commit"], "mode": mode,
-                    "status": "provider_unavailable", "reason": "free_provider_unconfigured",
+                    "status": "provider_unavailable", "reason": safe_reason(exc),
                     "review_required": True, "decision_steps": 0, "model_attempts": 0,
                     "model_responses": 0, "claims": {}, "events": []}
     names = ("claim_agent.py", "config_claims.py", "java_flow_claims.py", "source_evidence.py",
@@ -106,6 +106,9 @@ def advance_claims(database, run_id, repository, checkout, investigation, resour
                       choose(view) if mode == "scripted_fixture" else available[0])
             if mode == "hosted":
                 state["model_responses"] += 1
+        except ProviderUnavailable as exc:
+            action = None
+            state["provider_failure"] = safe_reason(exc)
         except Exception:
             action = None
         if not isinstance(action, str) or action not in available + ["stop"]:
