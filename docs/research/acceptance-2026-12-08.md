@@ -83,3 +83,7 @@ Mac eda769ed3d3ef5d3aff0ec08a47e126abd3031a5: four provider metadata HTTP 200, O
 ## B1 actual catalog acceptance
 
 075a7ee80ea8d32e3fc5dc5b702a5363e5a8d627: 47/47 focused tests, seven public source imports parsed, 3148 records, snapshot 33d06b22706ddcc2cc76bc268f31e6dba9973e70fbb93d5704af4ecbbd81a4f2. CWE 4.21 984, ASVS 5.0.0 345, KEV 2026.12.07 1815, NVD 1, EPSS 1, OSV 2. Seven representative lookups found, OSV alias matched. Prior SQL artifact 125 observations, zero explicit metadata, no new scan or inference. Native Trivy live not requested. Foundation acceptance passed; full public CVE mirror and broader scanner policy still open.
+
+## CVE mirror and first B2 policy acceptance
+
+bb3986ce916dccca0ad7a0e9e39e4108e9db935a: operator gate six suites 25/25 tests. Official 2026-12-08 midnight archive SHA-256 16ea7d4824a018194ae94c86c4fa562a30382adc31c0e7a183e56c15e4bc972d, imported 440277 records (420798 PUBLISHED, 19479 REJECTED); catalog snapshot 87b46218b80a615cb10ad78d33315dd80af7d269dc5fb97a3724c3c030af7002, 600121344 bytes. Prior B1 retained; Log4Shell has CVE List and NVD sources. Expanded policy SHA f3502ede7ea36753704e498c8e91c695026c72ed4d76d7ec40b98b549cec8144, two actual isolated Semgrep scans: 13/13 expected positive rules, zero corrected fixture alerts, 13 mapped rules covering nine CWE classes, SARIF no issues. This is structural synthetic acceptance, not real-world recall or precision. No inference, no deployment. Full NVD, CPE, CAPEC, OSV and dated EPSS enrichment remain open; no re-download of this accepted baseline needed.
