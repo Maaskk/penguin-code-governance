@@ -83,11 +83,17 @@ def transport(base, token, plan, raw):
     return json.loads(data)
 
 
-def send_once(database,base,token,plan,raw,send=transport):
+def send_once(database,base,token,plan,raw,send=transport,*,product=None,scope_read=None):
     base=validate_endpoint(base)
     p=plan["payload"]
     require(plan==build_plan(raw,p["operation"],p["engagement"],p["test"]))
     require(isinstance(token,str) and bool(token) and not any(ord(c)<33 or ord(c)>126 for c in token))
+    # The production transport always requires a pre-verified destination hierarchy.
+    if send is transport:
+        require(type(product) is int and product>0)
+    if product is not None:
+        from .defectdojo_scope import verify_scope, get_scope_record
+        verify_scope(base,token,plan,product,read=scope_read or get_scope_record)
     # One job per destination and exact plan. Never retry ambiguous outcomes.
     path=private_path(database,create=True)
     key=digest({"destination":base,"plan":plan["sha256"]})
@@ -127,6 +133,8 @@ def main():
     p.add_argument("--operation",choices=("import","reimport"),default="import")
     p.add_argument("--engagement",required=True,type=int)
     p.add_argument("--test",type=int)
+    p.add_argument("--product",type=int,help="Explicit existing product ID required for --send")
+    p.add_argument("--check-scope",action="store_true",help="Read-only destination verification")
     p.add_argument("--output",type=Path)
     p.add_argument("--send",action="store_true")
     p.add_argument("--outbox",type=Path)
@@ -136,13 +144,20 @@ def main():
     if a.output:
         with a.output.open("x") as f:
             json.dump(plan,f,indent=2)
-    if a.send:
-        require(a.outbox is not None and os.getenv("APPSEC_DOJO_PUBLIC_EXPORT_CONSENT")=="yes")
-        result=send_once(a.outbox,os.environ["APPSEC_DOJO_BASE_URL"],os.environ["APPSEC_DOJO_TOKEN"],plan,raw)
+    if a.send or a.check_scope:
+        require(not (a.send and a.check_scope))
+        require(type(a.product) is int and a.product>0 and os.getenv("APPSEC_DOJO_PUBLIC_EXPORT_CONSENT")=="yes")
+        base,token=os.environ["APPSEC_DOJO_BASE_URL"],os.environ["APPSEC_DOJO_TOKEN"]
+        if a.send:
+            require(a.outbox is not None)
+            result=send_once(a.outbox,base,token,plan,raw,product=a.product)
+        else:
+            from .defectdojo_scope import verify_scope
+            result=verify_scope(base,token,plan,a.product)
     else:
         result={"status":"dry_run","plan":plan,"network_requests":0}
     print(json.dumps(result,indent=2))
-    return 0 if result["status"] in ("dry_run","acknowledged_needs_reconciliation") else 2
+    return 0 if result["status"] in ("dry_run","acknowledged_needs_reconciliation","scope_verified") else 2
 
 
 if __name__=="__main__":

@@ -51,3 +51,7 @@ Mac 8567dca5cba4f4c5895317a037f30848ed74b9e4: 20/20 focused tests passed (4 conf
 | taint | 32 | 23 | 18 | 27 | .581818 | .64 | .609524 | .59 |
 
 Review budget 25: scanner 13 positive/12 negative, evidence 15/10, +2 positive, yield .52 -> .60, coverage .26 -> .30. Budget 50: scanner 30/20, evidence 32/18, +2 positive, yield .60 -> .64, coverage .60 -> .64. At both budgets three positive entrants displace one positive and two negatives. Three identifier witness files, all already flagged by at least one scanner. Zero unflagged identifier witnesses. No new vulnerability discovery, classification gain or statistical significance claim. The prior 40-case exploratory gain and this prospective disjoint gain are evidence of improved review prioritization for these cohorts. 240 distinct SQL cases total across development, exploration and confirmation. No new model request. DefectDojo reconciliation tests used fixtures, not a live server. Preserve the frozen policy and results; stop adding SQL cohorts for R1.
+
+## Full R1 release-candidate regression
+
+Mac b038c4799f34349062dcb5b2f2eeb7ce07c2b09e: 347 Python tests run, zero skipped, 86 acceptance steps passed, zero failed/blocked, four not requested. Offline checks passed. Docker and JDK available; Ollama CLI present but loopback metadata unavailable; Gitleaks image not configured; DefectDojo URL/token absent. No generation, new scan or external publication. This is the single-revision offline release checkpoint, not production approval.
