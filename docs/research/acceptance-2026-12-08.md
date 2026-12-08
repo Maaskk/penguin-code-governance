@@ -103,3 +103,7 @@ ac77a89: 24/24 focused tests; all 25 NVD annual feeds imported (440422 source re
 ## CERT-FR / OSV selected scope acceptance
 
 ffc9a1057bba4d8da8020d00ff098ef6a4965917: 26/26 focused tests; 18066 avis, 403 alertes, 200+100 selected details captured with zero failures. PyPI 27226, npm 234251, Maven 7281 source records; 268760 total OSV rows including two old targeted rows. Snapshot 42fd4f531ee3d306038389bf2cf39cefd3fe38dd6f56e0edab7af314904f3d6e; 2558791680 bytes; 1592714 total source rows, not unique vulnerabilities. Log4Shell two CERT-FR links, one OSV link, CVE List and both NVD sources. No model or deployment. Historical details, other OSV ecosystems, CPE and ReCyF remain open.
+
+## B3 runtime initial gate
+
+693b512e550ba60bef1005ad4c6fda066712ba8b: six of seven suites reported passed; catalog API suite failed before the three archived-bundle runs. Source inspection identified the stale dispatch assertion (`not_unified_yet` versus `bounded_local_report_runtime_implemented`). The local traceback was not provided, so additional failures are not ruled out. Updated assertion and runner diagnostics; acceptance still pending. No catalog rebuild, scanner run or model request required.

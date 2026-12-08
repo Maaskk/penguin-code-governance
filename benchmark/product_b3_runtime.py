@@ -6,7 +6,7 @@ import re
 import subprocess
 import sys
 import tempfile
-import zipfile
+import sqlite3
 
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
@@ -50,8 +50,11 @@ def main():
                               cwd=ROOT,env=env,stdout=f,stderr=subprocess.STDOUT,timeout=180).returncode
         body=log.read_text(errors="replace");m=re.findall(r"Ran (\d+) tests? in",body)
         ok=rc==0 and bool(m) and int(m[-1])>0 and body.rstrip().endswith("OK")
-        summary["tests"].append({"suite":suite,"status":"passed" if ok else "failed","tests":int(m[-1]) if m else 0})
-        print("PASSED" if ok else "FAILED",suite,flush=True);save()
+        summary["tests"].append({"suite":suite,"status":"passed" if ok else "failed","tests":int(m[-1]) if m else 0,"log":log.name})
+        print("PASSED" if ok else "FAILED",suite,flush=True)
+        if not ok:
+            print(body[-12000:],flush=True)
+        save()
     if any(r["status"]!="passed" for r in summary["tests"]):
         summary["status"]="tests_failed";save();print("Summary:",out/"summary.json");return 1
     require(Catalog(a.catalog).sources()["snapshot"]==SNAPSHOT,"Expected accepted CERT-FR catalog")
@@ -69,6 +72,11 @@ def main():
             replay=run(path,a.catalog,db,repo,commit,checkout=checkout)
             outputs=result["outputs"]
             same=result["status"]=="review_ready" and replay["status"]=="review_ready" and not replay["executed_stages_this_invocation"] and outputs==replay["outputs"]
+            if not same or not all(s in outputs for s in ("A1_intake","A2_correlate","A3_investigate","A4_review")):
+                summary["runs"].append({"name":name,"status":"incomplete","runtime_status":result["status"],
+                    "completed":result["completed"],"replay_status":replay["status"],
+                    "replay_executed":replay["executed_stages_this_invocation"],"result_file":name+".json"})
+                print(json.dumps(summary["runs"][-1]),flush=True);save();continue
             a2=outputs["A2_correlate"];a3=outputs["A3_investigate"];a4=outputs["A4_review"]
             rows=a2["selected_cases"]
             native=sum(c["kind"]=="dependency_observation" for c in rows)
@@ -94,5 +102,4 @@ def main():
     return 0 if good else 1
 
 if __name__=="__main__":
-    import sqlite3
     raise SystemExit(main())

@@ -56,7 +56,13 @@ class CatalogApiTest(unittest.TestCase):
     def test_tool_inventory_roles(self):
         result=self.get("/api/agents/tools").json()
         self.assertEqual({x["role"] for x in result["tools"]},{"A1","A2","A3","A4"})
-        self.assertEqual(result["dispatch"],"not_unified_yet")
+        self.assertEqual(result["dispatch"],"bounded_local_report_runtime_implemented")
+        self.assertIs(result["model_required"],False)
+        by_id={t["id"]:t for t in result["tools"]}
+        self.assertEqual(by_id["verify.bundle"]["role"],"A1")
+        self.assertEqual(by_id["review.prepare"]["role"],"A4")
+        self.assertEqual(by_id["verify.bundle"]["status"],"implemented_pending_runtime_acceptance")
+        self.assertEqual(by_id["review.prepare"]["status"],"implemented_pending_runtime_acceptance")
 
     def test_dependency_projection_scoped_pagination(self):
         from app.dependency_inventory import project
