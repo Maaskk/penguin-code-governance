@@ -59,3 +59,7 @@ Mac b038c4799f34349062dcb5b2f2eeb7ce07c2b09e: 347 Python tests run, zero skipped
 ## Focused R1 finishing checkpoint
 
 Mac edfcb5601bff4a1b663c0fff9f48ec6060e1fca5: 29/29 focused tests (6 adapter, 7 scope, 5 reconcile, 6 Gitleaks normalization, 5 finish runner), preflight passed. Verified saved b038c47 full acceptance summary SHA-256 242855aa6e97f40141600d2c7d1801a8434b80e4aaeeb9a166fd4b959df222af (347 tests, 86 passed steps). Twelve new test cases, not a single full 359-test run. No Gitleaks image, Ollama loopback unavailable, no DefectDojo URL/token. No live acceptance or production approval. No need to repeat the focused suite just to provision optional public artifacts.
+
+## Local integration activation
+
+Mac e1acf4bff28845c6b7696e0811825b9a920480fd: real pinned Gitleaks image sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f downloaded and synthetic smoke passed. Two selected files, one observation, positive detected and negative unflagged. Fixture commit ee460f1061bf7e6303259a563d0292a59e932581, policy SHA-256 a5286e985978879757447b6c21c78384e6f8620a3f0e4f12ca63503b19b311f3, sanitized SARIF SHA-256 029f01d48f73909df31b58c9c9a33ff743016255e0851a099e101ad827d9a486. No real credential detection accuracy claim, no automatic PR gate. Ollama startup/local-only verification failed before model invocation; cause requires ollama.log, no generation or hosted requests. DefectDojo not configured. Production not approved.

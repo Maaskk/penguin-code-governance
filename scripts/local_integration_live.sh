@@ -3,9 +3,9 @@
 set -u -o pipefail
 umask 077
 cd "$(dirname "$0")/.." || exit 1
-if [ "$#" -ne 1 ] || [ "$1" != "--provision-local" ]; then
-  echo "Usage: bash scripts/local_integration_live.sh --provision-local"
-  echo "Downloads public Gitleaks and Qwen artifacts if absent; no paid inference."
+if [ "$#" -ne 1 ] || { [ "$1" != "--provision-local" ] && [ "$1" != "--model-only" ]; }; then
+  echo "Usage: bash scripts/local_integration_live.sh --provision-local|--model-only"
+  echo "Downloads public artifacts for the selected checks if absent; no paid inference."
   exit 2
 fi
 if [ "$(git branch --show-current)" != "integration/r1-platform" ] || ! git diff --quiet || ! git diff --cached --quiet; then
@@ -38,12 +38,17 @@ PY
 
 run_local_model() (
     echo "=== Separate local A2/A4 model decisions ==="
+    if ! command -v ollama >/dev/null 2>&1; then
+        echo "Ollama executable missing; no generation."
+        return 1
+    fi
+    ollama --version >"$out/ollama-version.log" 2>&1 || true
     # Do not trust or stop a service started by someone else.
     if curl --noproxy '*' -fsS --max-time 2 http://127.0.0.1:11434/api/tags >/dev/null 2>&1; then
         echo "An existing Ollama service is running. Quit it yourself before this isolated check."
         return 1
     fi
-    export OLLAMA_HOST=127.0.0.1:11434 OLLAMA_NO_CLOUD=1 OLLAMA_NUM_PARALLEL=1
+    export OLLAMA_HOST=127.0.0.1:11434 OLLAMA_NO_CLOUD=1 OLLAMA_NUM_PARALLEL=1 OLLAMA_DEBUG=INFO
     export NO_PROXY="127.0.0.1,localhost" no_proxy="127.0.0.1,localhost"
     ollama serve >"$out/ollama.log" 2>&1 &
     pid=$!
@@ -51,16 +56,26 @@ run_local_model() (
     trap 'exit 130' INT
     trap 'exit 143' TERM
     ready=no
-    for i in $(seq 1 30); do
+    for i in $(seq 1 60); do
         kill -0 "$pid" 2>/dev/null || break
         if curl --noproxy '*' -fsS --max-time 2 http://127.0.0.1:11434/api/tags >/dev/null 2>&1; then
             ready=yes
-            break
+            if grep -Fq 'Ollama cloud disabled: true' "$out/ollama.log"; then
+                break
+            fi
         fi
         sleep 1
     done
-    if [ "$ready" != yes ] || ! grep -Fq 'Ollama cloud disabled: true' "$out/ollama.log"; then
-        echo "Local-only service could not be verified; see ollama.log. No generation."
+    if ! kill -0 "$pid" 2>/dev/null; then
+        echo "Ollama process exited during startup; inspect $out/ollama.log. No generation."
+        return 1
+    fi
+    if [ "$ready" != yes ]; then
+        echo "Ollama loopback API never became ready; inspect $out/ollama.log. No generation."
+        return 1
+    fi
+    if ! grep -Fq 'Ollama cloud disabled: true' "$out/ollama.log"; then
+        echo "Ollama API ready but required cloud-disable confirmation missing; inspect $out/ollama.log and ollama-version.log. No generation."
         return 1
     fi
     if ! ollama show "$model" >/dev/null 2>&1; then
@@ -96,9 +111,12 @@ print("Actual local tools:",a["review"]["tool_executions"])
 print("Review status:",a["review"]["status"])
 PY
 )
-gitleaks_status=failed
+gitleaks_status=not_requested
 model_status=failed
-if run_gitleaks; then gitleaks_status=passed; fi
+if [ "$1" = "--provision-local" ]; then
+    gitleaks_status=failed
+    if run_gitleaks; then gitleaks_status=passed; fi
+fi
 if run_local_model; then model_status=passed; fi
 "$PYTHON" - "$out" "$gitleaks_status" "$model_status" <<'PY'
 import json,sys
@@ -116,4 +134,4 @@ if data["local_model"]=="passed":
 print(json.dumps(data,indent=2))
 PY
 echo "Summary: $out/summary.json"
-[ "$gitleaks_status" = passed ] && [ "$model_status" = passed ]
+{ [ "$gitleaks_status" = passed ] || [ "$gitleaks_status" = not_requested ]; } && [ "$model_status" = passed ]
