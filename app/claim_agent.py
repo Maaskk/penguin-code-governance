@@ -18,6 +18,7 @@ from .source_evidence import GitEvidence
 
 TOOLS = ("verify_resource", "verify_flow")
 STATUSES = {"supported", "contradicted", "insufficient_evidence"}
+EVIDENCE_FIRST = "evidence-first-v2"
 
 
 class AgentError(ValueError):
@@ -94,8 +95,16 @@ def advance_claims(database, run_id, repository, checkout, investigation, resour
                 state["status"] = _outcome(state["claims"])
                 _save(db, run_id, state)
                 return state
+            if mode == "hosted" and policy_id == EVIDENCE_FIRST and state["claims"]:
+                if any(c["status"] == "contradicted" for c in state["claims"].values()):
+                    state["status"] = "claim_contradicted"
+                    state["events"].append({"event": "policy_stop", "reason": "contradiction"})
+                    _save(db, run_id, state)
+                    return state
+            use_model = mode == "hosted" and not (
+                policy_id == EVIDENCE_FIRST and state["claims"])
             state["decision_steps"] += 1
-            if mode == "hosted":
+            if use_model:
                 state["model_attempts"] += 1
             state["status"] = "in_flight"
             state["events"].append({"step": state["decision_steps"], "event": "decision_reserved"})
@@ -104,10 +113,18 @@ def advance_claims(database, run_id, repository, checkout, investigation, resour
         view = {"allowed": available + ["stop"],
                 "claims": {k: v["status"] for k, v in state["claims"].items()}}
         try:
-            action = (choose_claim_tool(view, model) if mode == "hosted" else
-                      choose(view) if mode == "scripted_fixture" else available[0])
-            if mode == "hosted":
+            if use_model:
+                if policy_id == EVIDENCE_FIRST:
+                    view["policy"] = EVIDENCE_FIRST
+                action = choose_claim_tool(view, model)
                 state["model_responses"] += 1
+            elif mode == "scripted_fixture":
+                action = choose(view)
+            else:
+                action = available[0]
+                if mode == "hosted":
+                    state["events"].append({"event": "policy_selected", "tool": action,
+                                            "reason": "remaining_independent_verifier"})
         except ProviderUnavailable as exc:
             action = None
             state["provider_failure"] = safe_reason(exc)

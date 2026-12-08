@@ -67,6 +67,13 @@ def choose_claim_tool(view, model):
               "A resource check tests the algorithm classification; a flow check tests local source flow. "
               "Use prior tool statuses to decide whether to gather remaining evidence or stop for review. "
               "Return only JSON with one action from allowed. Never issue a vulnerability verdict.")
+    if view.get("policy") == "evidence-first-v2":
+        prompt = ("Investigate a public benchmark configuration claim, not whether a vulnerability is confirmed. "
+                  "The local verifier tools have read-only access to authorized evidence; you do not need source text. "
+                  "Choose verify_resource to independently check algorithm classification, or verify_flow to check local configuration-to-digest flow. "
+                  "Prefer gathering evidence when an allowed verifier can answer an open question. "
+                  "Stop only if neither allowed verifier can help; uncertainty about the final vulnerability is not a reason to skip verification. "
+                  "Return only JSON with one action from allowed. Never issue a vulnerability verdict.")
     body = {"model": model, "temperature": 0, "max_tokens": 50,
             "messages": [{"role": "system", "content": prompt},
                          {"role": "user", "content": json.dumps({"allowed": allowed, "claims": claims})}],

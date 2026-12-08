@@ -5,6 +5,8 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+import sqlite3
+from contextlib import closing
 from pathlib import Path
 from unittest.mock import patch
 
@@ -146,3 +148,61 @@ class ClaimAgentTest(unittest.TestCase):
                 with self.assertRaises(ProviderUnavailable):
                     choose_claim_tool({"allowed": ["verify_flow", "verify_resource", "stop"], "claims": {}}, "test/model")
                 self.assertEqual(conn.call_count, 1)
+
+    def test_evidence_first_single_model_two_real_tools(self):
+        env = {"APPSEC_FREE_MODEL": "qwen/qwen3.8-27b", "GROQ_API_KEY": "fixture",
+               "APPSEC_GROQ_FREE_CONFIRMED": "yes", "APPSEC_PUBLIC_BENCHMARK_CONSENT": "yes",
+               "APPSEC_HOSTED_OPT_IN": "yes", "APPSEC_HOSTED_LEDGER": str(self.root / "budget.sqlite"),
+               "APPSEC_HOSTED_MAX_REQUESTS": "1"}
+        with patch.dict(os.environ, env, clear=True), patch("app.claim_provider.http.client.HTTPSConnection") as conn:
+            reply = conn.return_value.getresponse.return_value
+            reply.status = 200
+            reply.read.return_value = json.dumps({"choices": [{"message": {"content": '{"action":"verify_flow"}'}}],
+                                                 "usage": {"prompt_tokens": 140, "completion_tokens": 12}}).encode()
+            first = self.step(mode="hosted", policy_id="evidence-first-v2")
+            self.assertEqual(first["status"], "paused")
+            self.assertEqual(first["claims"]["verify_flow"]["status"], "supported")
+            self.assertEqual(first["model_attempts"], 1)
+            body = json.loads(conn.return_value.request.call_args.args[2])
+            self.assertIn("Prefer gathering evidence", body["messages"][0]["content"])
+            self.assertNotIn("MD5", json.dumps(body))
+            final = self.step(mode="hosted", policy_id="evidence-first-v2")
+            self.assertEqual(final["status"], "claims_supported")
+            self.assertEqual(final["model_attempts"], 1)
+            self.assertEqual(final["model_responses"], 1)
+            self.assertEqual(final["decision_steps"], 2)
+            self.assertIn({"event":"policy_selected","tool":"verify_resource",
+                           "reason":"remaining_independent_verifier"}, final["events"])
+            self.assertTrue(final["review_required"])
+            self.assertEqual(self.step(mode="hosted", policy_id="evidence-first-v2"), final)
+            self.assertEqual(conn.call_count, 1)
+            with closing(sqlite3.connect(env["APPSEC_HOSTED_LEDGER"])) as db:
+                self.assertEqual(db.execute("SELECT status,prompt_tokens,completion_tokens FROM requests").fetchall(),
+                                 [("completed",140,12)])
+
+    def test_evidence_first_contradiction_stops_without_second_model(self):
+        self.investigation["binding"]["analyzer_classification"] = "outside_weak_list"
+        env = {"APPSEC_FREE_MODEL":"test/model:free", "OPENROUTER_API_KEY":"fixture",
+               "APPSEC_PUBLIC_BENCHMARK_CONSENT":"yes", "APPSEC_HOSTED_OPT_IN":"yes",
+               "APPSEC_HOSTED_LEDGER":str(self.root / "budget.sqlite"), "APPSEC_HOSTED_MAX_REQUESTS":"1"}
+        with patch.dict(os.environ,env,clear=True), patch("app.claim_agent.choose_claim_tool",return_value="verify_resource") as choose:
+            first = self.step(mode="hosted",policy_id="evidence-first-v2")
+            self.assertEqual(first["claims"]["verify_resource"]["status"],"contradicted")
+            final = self.step(mode="hosted",policy_id="evidence-first-v2")
+            self.assertEqual(final["status"],"claim_contradicted")
+            self.assertEqual(set(final["claims"]),{"verify_resource"})
+            self.assertEqual(final["model_attempts"],1)
+            self.assertEqual(final["events"][-1],{"event":"policy_stop","reason":"contradiction"})
+            choose.assert_called_once()
+
+    def test_evidence_first_preserves_model_abstention(self):
+        env = {"APPSEC_FREE_MODEL":"test/model:free","OPENROUTER_API_KEY":"fixture",
+               "APPSEC_PUBLIC_BENCHMARK_CONSENT":"yes","APPSEC_HOSTED_OPT_IN":"yes",
+               "APPSEC_HOSTED_LEDGER":str(self.root / "budget.sqlite")}
+        with patch.dict(os.environ,env,clear=True), patch("app.claim_agent.choose_claim_tool",return_value="stop") as choose:
+            final = self.step(mode="hosted",policy_id="evidence-first-v2")
+            self.assertEqual(final["status"],"needs_review")
+            self.assertEqual(final["claims"],{})
+            self.assertEqual(final["model_responses"],1)
+            self.assertEqual(self.step(mode="hosted",policy_id="evidence-first-v2"),final)
+            choose.assert_called_once()

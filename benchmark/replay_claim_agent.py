@@ -23,6 +23,7 @@ def main():
     parser.add_argument("database", type=Path)
     parser.add_argument("--row", type=int, default=0)
     parser.add_argument("--mode", choices=("deterministic", "scripted_fixture", "hosted"), default="deterministic")
+    parser.add_argument("--policy", choices=("local-v1", "evidence-first-v2"), default="local-v1")
     args = parser.parse_args()
     raw = git(ROOT, "cat-file", "blob", RECORD + ":docs/research/config-snapshot/bindings.tsv")
     sources = frozenset(p for p in git(args.checkout, "ls-tree", "-r", "--name-only", "-z", PIN, "--", SOURCE)
@@ -34,7 +35,8 @@ def main():
         investigation = investigate_binding(args.checkout, scope, artifact, args.row)
         result = advance_claims(args.database, f"{args.mode}-{args.row}", "OWASP-Benchmark/BenchmarkJava",
                                 args.checkout, investigation, "src/main/resources", command,
-                                mode=args.mode, choose=fixture_choice if args.mode == "scripted_fixture" else None)
+                                mode=args.mode, policy_id=args.policy,
+                                choose=fixture_choice if args.mode == "scripted_fixture" else None)
     print(json.dumps(result, indent=2))
 
 
