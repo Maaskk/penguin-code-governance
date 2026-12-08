@@ -203,3 +203,7 @@ Mac 05bf9e9: 7/7 tests, actual SQL A1-A4 completed with 130 alerts, 75 overlappi
 ## Successful hosted SQL selection and mixed receipt
 
 Mac at f92d665: 7/7 selection tests passed, SQL role replay no tools. Local and live Groq both selected c1, actual one-case tool execution and one dependency witness each. Groq ledger completed one request, 190+13=203 tokens (468 across three recorded requests). Added read-only paired receipt export with request digest and checkpoint/reference comparison; seven tests authored pending Mac. No new requests, no superiority claim, no deployment.
+
+## SQL receipt serialization fix
+
+Mac fd25a78: seven tests passed, real export failed request digest check. Corrected reconstruction to match canonical copy supplied by original hosted dispatcher. Added actual local dispatcher/reservation with mocked HTTPS regression and negative wrong-order test. Nine tests pending Mac; original records unchanged, no request replay or relaxed integrity check.

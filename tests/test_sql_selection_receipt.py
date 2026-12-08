@@ -1,16 +1,18 @@
 import hashlib
 import json
+import os
 from pathlib import Path
 import sqlite3
 import tempfile
 import unittest
 from contextlib import closing
 from copy import deepcopy
+from unittest.mock import patch, Mock
 
 from app.durable_workflow import advance
 from app.hosted_budget import GROQ_MODEL
-from app.sql_selection import STAGES, candidate_view, digest, canonical
-from app.sql_selection_provider import request_body
+from app.sql_selection import STAGES, candidate_view, digest, canonical, advance_selection
+from app.sql_selection_provider import request_body, choose_sql
 from app.sql_selection_receipt import export, compare, read_checkpoint, read_usage
 from app.sqli_benchmark import PIN
 from app.sqli_audit import ARTIFACT_SHA256
@@ -54,7 +56,7 @@ class SelectionReceiptTest(unittest.TestCase):
             db.execute("CREATE TABLE budget (id INTEGER,model TEXT,request_limit INTEGER)")
             db.execute("INSERT INTO budget VALUES (1,?,1)",(GROQ_MODEL,))
             db.execute("CREATE TABLE requests (id INTEGER,digest TEXT,status TEXT,reserved_tokens INTEGER,prompt_tokens INTEGER,completion_tokens INTEGER)")
-            db.execute("INSERT INTO requests VALUES (1,?,'completed',4096,190,13)",(digest(request_body(self.view,GROQ_MODEL)),))
+            db.execute("INSERT INTO requests VALUES (1,?,'completed',4096,190,13)",(digest(request_body(json.loads(canonical(self.view)),GROQ_MODEL)),))
         self.usage=read_usage(self.ledger,self.view)
 
     def outputs(self,mode,action):
@@ -130,3 +132,46 @@ class SelectionReceiptTest(unittest.TestCase):
         other.write_bytes(self.ledger.read_bytes())
         with self.assertRaises(ValueError):
             export(self.baseline,self.local,self.hosted,other)
+
+    def test_actual_hosted_path_matches_exporter(self):
+        # Exercise the actual canonical copy, request builder, reservation and
+        # durable dispatcher. Mock only the external HTTPS transport.
+        ledger=self.root/"real-path-ledger.sqlite"
+        checkpoint=self.root/"real-path-agent.sqlite"
+        self.root.chmod(0o700)
+        contract=dict(self.hc,budget=[str(ledger),1])
+        response=Mock()
+        response.status=200
+        response.read.return_value=json.dumps({
+            "usage":{"prompt_tokens":190,"completion_tokens":13},
+            "choices":[{"message":{"content":'{"action":"c1"}'}}]
+        }).encode()
+        env={"APPSEC_FREE_MODEL":GROQ_MODEL,"GROQ_API_KEY":"fixture-not-a-real-key",
+             "APPSEC_HOSTED_OPT_IN":"yes","APPSEC_PUBLIC_BENCHMARK_CONSENT":"yes",
+             "APPSEC_GROQ_FREE_CONFIRMED":"yes","APPSEC_HOSTED_MAX_REQUESTS":"1",
+             "APPSEC_HOSTED_LEDGER":str(ledger)}
+        with patch.dict(os.environ,env), patch("app.sql_selection_provider.http.client.HTTPSConnection") as https:
+            connection=https.return_value
+            connection.getresponse.return_value=response
+            for _ in STAGES:
+                state=advance_selection(checkpoint,contract,self.view,self.mapping,
+                                        lambda name:[deepcopy(self.link)],
+                                        hosted_choose=lambda v:choose_sql(v,GROQ_MODEL))
+            self.assertEqual(state["status"],"review_ready")
+            self.assertEqual(https.call_count,1)
+            self.assertEqual(connection.request.call_count,1)
+            body=json.loads(connection.request.call_args.args[2])
+        self.assertEqual(body["messages"][1]["content"],canonical(self.view).decode())
+        actual_digest=digest(body)
+        self.assertNotEqual(actual_digest,digest(request_body(self.view,GROQ_MODEL)))
+        result=export(self.baseline,self.local,checkpoint,ledger)["payload"]
+        self.assertEqual(result["usage"]["request_sha256"],actual_digest)
+        self.assertTrue(result["same_evidence"])
+
+    def test_wrong_inner_serialization_rejected(self):
+        wrong=digest(request_body(self.view,GROQ_MODEL))
+        self.assertNotEqual(wrong,self.usage["request_sha256"])
+        with closing(sqlite3.connect(self.ledger)) as db,db:
+            db.execute("UPDATE requests SET digest=?",(wrong,))
+        with self.assertRaises(ValueError):
+            read_usage(self.ledger,self.view)

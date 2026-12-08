@@ -60,6 +60,13 @@ def read_checkpoint(path):
     return wrapper["execution_contract"],outputs
 
 
+def request_digest(view):
+    # f92d665 advance_selection passes json.loads(canonical(view)) to
+    # the hosted chooser. The provider embeds that object as a JSON string.
+    # Canonicalizing only the outer request cannot reorder the inner string.
+    return digest(request_body(json.loads(canonical(view)), GROQ_MODEL))
+
+
 def read_usage(path, view):
     with closing(open_readonly(path)) as db:
         db.execute("BEGIN")
@@ -70,7 +77,7 @@ def read_usage(path, view):
     require(ident==1 and status=="completed" and reserved==RESERVED_TOKENS)
     require(type(prompt) is int and type(completion) is int and 0<=prompt<=RESERVED_TOKENS
             and 0<=completion<=50 and prompt+completion<=RESERVED_TOKENS)
-    require(request==digest(request_body(view,GROQ_MODEL)))
+    require(request==request_digest(view))
     return {"scope":"dedicated_one_request_experiment","request_sha256":request,
             "requests":1,"prompt_tokens":prompt,"completion_tokens":completion,
             "total_tokens":prompt+completion}
@@ -148,7 +155,7 @@ def compare(baseline_raw,local,hosted,usage):
         require(equal(lc[key],hc[key]))
     require(set(usage)=={"scope","request_sha256","requests","prompt_tokens","completion_tokens","total_tokens"})
     require(usage["scope"]=="dedicated_one_request_experiment" and type(usage["requests"]) is int and usage["requests"]==1
-            and usage["request_sha256"]==digest(request_body(view,GROQ_MODEL)))
+            and usage["request_sha256"]==request_digest(view))
     p,c,t=(usage[k] for k in ("prompt_tokens","completion_tokens","total_tokens"))
     require(all(type(n) is int for n in (p,c,t)) and 0<=p<=RESERVED_TOKENS and 0<=c<=50 and t==p+c<=RESERVED_TOKENS)
     reference=report["state"]["outputs"]["A3"]["links"]
