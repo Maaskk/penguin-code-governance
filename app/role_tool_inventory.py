@@ -3,7 +3,7 @@ TOOLS=(
     ("A1","scan.semgrep","existing_pr_pipeline","app/scan.sh"),
     ("A1","scan.bandit","existing_pr_pipeline","app/scan.sh"),
     ("A1","scan.trivy","existing_pr_pipeline",".github/workflows/scan.yml"),
-    ("A1","scan.pmd","benchmark_only","benchmark/probe_digest.py"),
+    ("A1","scan.pmd","benchmark_only","app/java"),
     ("A1","scan.gitleaks","synthetic_live_validated","app/gitleaks_scan.py"),
     ("A2","normalize.sarif","implemented","app/review.py"),
     ("A2","normalize.trivy_json","implemented_pending_validation","app/vulnerability_metadata.py"),
