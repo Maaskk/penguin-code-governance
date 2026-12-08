@@ -195,3 +195,7 @@ Mac at 7dd3a5e: seven cohort tests passed, actual 12-case report showed six supp
 ## SQL multi-role evidence control
 
 Mac e36a6ef: 13/13 focused tests passed. Real hash control A1-A4 review_ready, 16 archive observations, 12 no-match cases, 6 supported weak candidates and 6 outside scope; replay no tool execution. Added separate SQL control reusing exact saved scanner artifact, real AST inventory and collection dependencies with Git citations and all-file review. Seven tests authored pending Mac. No new inference, scan, deployment or frontend changes.
+
+## SQL bounded selection
+
+Mac 05bf9e9: 7/7 tests, actual SQL A1-A4 completed with 130 alerts, 75 overlapping calls, 25 nonoverlapping calls, 10 unmatched alerts, ten local dependency links and 100 review questions. Final replay not reported. Added bounded one-case selection with offline policy and opt-in Groq adapter, durable decision/tool/review stages; seven fixtures authored, unexecuted. No model inference, deployment or frontend modifications.
