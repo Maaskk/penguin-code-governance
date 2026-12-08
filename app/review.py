@@ -7,9 +7,11 @@ from pathlib import Path
 
 
 if __package__:
-    from .sarif_levels import resolve
+    from .sarif_levels import resolve, descriptor
+    from .vulnerability_metadata import extract
 else:
-    from sarif_levels import resolve
+    from sarif_levels import resolve, descriptor
+    from vulnerability_metadata import extract
 
 
 MAX_SARIF_BYTES = 32 * 1024 * 1024
@@ -63,13 +65,21 @@ def read_scan(path):
                         uri = physical.get("artifactLocation", {}).get("uri", "(unspecified)")
                         line = physical.get("region", {}).get("startLine", 0)
                         rule, levels = resolve(run, result)
+                        ref = dict(result.get("rule", {}))
+                        if "ruleId" in result:
+                            ref["id"] = result["ruleId"]
+                        if "ruleIndex" in result:
+                            ref["index"] = result["ruleIndex"]
+                        _, desc = descriptor(run.get("tool", {}), ref)
+                        metadata = extract(rule, desc, result)
                         msg = result["message"]["text"]
                         if type(line) is not int or line < 0 or not all(isinstance(v, str) for v in (rule, msg, uri)):
                             raise TypeError
                         rows.append(dict(rule=rule, file=uri.removeprefix("file:///src/").removeprefix("/src/").removeprefix("./"),
                                          line=line, **levels, message=msg, fingerprint=result.get("partialFingerprints", {}),
                                          source_ref=f"{receipt['sha256']}#/runs/{run_index}/results/{index}",
-                                         location_index=loc_index if locations else None))
+                                         location_index=loc_index if locations else None,
+                                         **({"vulnerability_metadata": metadata} if metadata else {})))
                 except (KeyError, TypeError, AttributeError, IndexError):
                     issues.add("malformed_result")
                 else:

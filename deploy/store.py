@@ -8,6 +8,7 @@ import sqlite3
 import sys
 from pathlib import Path
 from agents import audit
+from vulnerability_metadata import validate
 
 DB = Path(os.environ.get("AUDIT_DB", "/state/audit.db"))
 repo_scope = ContextVar("repo_scope", default=None)
@@ -46,6 +47,8 @@ def publish(data, sequence=0, pipeline=None):
     if not isinstance(rows,list) or len(rows)>10000:
         raise ValueError("Invalid findings")
     for row in rows:
+        if "vulnerability_metadata" in row:
+            validate(row["vulnerability_metadata"])
         if not isinstance(row["line"],int) or row["line"] < 0 or row["tool"] not in tools:
             raise ValueError("Invalid evidence")
         for k in ("tool","rule","file","message","severity","state"):

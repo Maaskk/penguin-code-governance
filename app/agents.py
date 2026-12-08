@@ -3,6 +3,11 @@ import collections
 import hashlib
 import json
 
+if __package__:
+    from .vulnerability_metadata import summarize
+else:
+    from vulnerability_metadata import summarize
+
 FAMILIES = {("bandit", "B101"): "assert-check", ("semgrep", "review-python-assert"): "assert-check",
             ("bandit", "B324"): "hash-policy", ("semgrep", "review-md5"): "hash-policy",
             ("semgrep", "weak-java-digest"): "hash-policy", ("pmd", "WeakDigestLiteral"): "hash-policy"}
@@ -54,6 +59,9 @@ def audit(report):
         key = hashlib.sha256(json.dumps(signature).encode()).hexdigest()[:24]
         reviews.append(dict(id=key,file=file,line=line,family=family,evidence=evidence,priority=priority,
                             needs_review=needs_review or ambiguous,asvs_topic="ASVS v5.0.0-11.4.1" if family=="hash-policy" else None))
+        metadata = summarize(evidence)
+        if metadata:
+            reviews[-1]["taxonomy"] = metadata
         if family == "hash-policy" and all(r.get("source_ref") for r in evidence):
             reviews[-1]["asvs_assessment"] = {
                 **HASH_REQUIREMENT, "status": "insufficient_evidence",
