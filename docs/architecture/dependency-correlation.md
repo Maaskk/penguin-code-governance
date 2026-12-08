@@ -1,0 +1,7 @@
+# Native dependency representation correlation
+
+The Trivy SARIF writer (reference format https://github.com/aquasecurity/trivy/blob/v0.69.3/pkg/report/sarif.go) emits package, installed version, vulnerability ID, severity and fixed version as a structured message. This is a format reference, not a claim that our pinned image is v0.69.3. Pair only uniquely matching verified native and SARIF rows with identical target path and those fields, matching effective SARIF severity. Multi-location, duplicated or unrecognized rows remain separate; no fuzzy CVE-only grouping. Native case keeps package and component reference, both artifact references, original SARIF case ID and combined scanner taxonomy. No applicability or remediation verdict. Existing report/API IDs untouched; change is in B3 review queue only. Archived actual gate expects ten pairs and ten dependency cases instead of twenty. This expectation must be tested; unsupported formats remain separate, not silently forced together.
+
+Provider diagnostics now persist only fixed categories or allowlisted documented error codes from bounded error response; no raw messages or credentials. Historical HTTP404/403 cannot be retroactively diagnosed. No live requests in next gate. No relaxing free-only or privacy controls.
+
+Run bash scripts/product_b3_runtime.sh. Nine suites plus three archived workflow runs, including replay. No scanner, model, download or deployment. New code not locally executed by assistant.

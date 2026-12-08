@@ -22,6 +22,7 @@ from .vulnerability_metadata import summarize,validate
 from .vulnerability_catalog import Catalog
 from .secret_restrictions import restricted_files
 from .provider_gateway import config,followup,PROVIDERS
+from .dependency_correlation import pairs
 
 STAGES=("A1_intake","A2_correlate","A3_investigate","A4_review")
 MAX_CASES=32
@@ -73,7 +74,7 @@ def runtime_hash():
     root=Path(__file__).parent
     files=("product_runtime.py","agents.py","durable_workflow.py","verify_bundle.py","review.py",
            "source_evidence.py","vulnerability_catalog.py","vulnerability_metadata.py",
-           "dependency_inventory.py","secret_restrictions.py","sarif_levels.py","provider_gateway.py")
+           "dependency_inventory.py","secret_restrictions.py","sarif_levels.py","provider_gateway.py","dependency_correlation.py")
     return digest(encode({p:hashfile(root/p) for p in files}))
 
 
@@ -94,10 +95,15 @@ def compact_record(row):
 
 def correlate(report):
     # Discard publisher-derived reviews, trace, and decisions. Rebuild from
-    # verified observations; preserve native dependency observations separately.
+    # verified observations; link only unique native/SARIF representations.
     audited=audit({k:report[k] for k in ("repo","commit","findings","tools")})
     rows=[]
+    inv=report.get("dependency_inventory")
+    paired=pairs(audited["reviews"],inv) if inv and report["tools"].get("trivy")=="complete" else {}
+    linked_ids={r["id"] for r in paired.values()}
     for r in audited["reviews"]:
+        if r["id"] in linked_ids:
+            continue
         for e in r["evidence"]:
             validate(e.get("vulnerability_metadata",[]))
         rows.append({"id":r["id"],"kind":"scanner_finding","file":r["file"],"line":r["line"],
@@ -107,17 +113,21 @@ def correlate(report):
                                  for e in r["evidence"]],
                      "taxonomy":summarize(r["evidence"]),
                      "requirement":(r.get("asvs_assessment") or {}).get("id")})
-    inv=report.get("dependency_inventory")
     if inv:
         links={x["vulnerability_ref"]:x["component_ref"] for x in inv["candidate_links"]}
         for v in inv["vulnerabilities"]:
+            r=paired.get(v["source_ref"])
+            evidence=[{"tool":"trivy-native","source_ref":v["source_ref"]}]
+            if r:
+                evidence.extend({k:e[k] for k in ("tool","rule","source_ref","location_index","file","line","severity","state")} for e in r["evidence"])
             rows.append({"id":digest(encode([report["repo"],report["commit"],v["source_ref"]]))[:24],
                          "kind":"dependency_observation","file":v["target"],"line":0,
                          "family":"dependency","priority":v["scanner_severity"],
-                         "relationship":"native_observation_not_sarif_linked",
-                         "evidence":[{"tool":"trivy-native","source_ref":v["source_ref"]}],
+                         "relationship":"unique_reported_package_representation" if r else "native_observation_not_sarif_linked",
+                         "evidence":evidence,
+                         **({"linked_sarif_case":r["id"]} if r else {}),
                          "package":v["package"],"component_ref":links.get(v["source_ref"]),
-                         "taxonomy":summarize([v]),"requirement":None})
+                         "taxonomy":summarize([v]+(r["evidence"] if r else [])),"requirement":None})
     require(len({r["id"] for r in rows})==len(rows),"Ambiguous case identity")
     return rows
 
@@ -279,7 +289,7 @@ def run(bundle,catalog_path,database,repository,commit,*,checkout=None,max_cases
             "review_required":True,"production_approved":False,
             "limitations":["trusted_operator_bundle_to_repository_binding","local_read_only_catalog",
                            "source_location_not_semantic_proof","bounded_selection_not_full_triage",
-                           "no_native_to_sarif_identity_link","no_private_source_transmission",
+                           "unique_reported_representation_links_not_applicability","no_private_source_transmission",
                            "hosted_pilot_public_fixture_only","no_workspace_admission_yet"]}
 
 

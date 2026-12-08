@@ -110,3 +110,13 @@ class GatewayTest(unittest.TestCase):
     def test_no_page_without_explicit_truncation(self):
         task=tasks_for([dict(EVENTS[0],id="CVE-2021-44228",total=100,truncated=False)])[0]
         self.assertEqual(task["operation"],"repeat_exact")
+
+    def test_error_diagnostics_do_not_retain_raw_text(self):
+        from app.provider_gateway import error_diagnostic
+        raw=encode({"error":{"code":"AllocationQuota.FreeTierOnly","message":"SECRET_FIXTURE"}})
+        self.assertEqual(error_diagnostic(raw,403),{"category":"free_quota_exhausted_or_unavailable","known_code":"AllocationQuota.FreeTierOnly"})
+        raw=encode({"error":{"code":404,"message":"No endpoints found matching your data policy SECRET_FIXTURE"}})
+        self.assertEqual(error_diagnostic(raw,404),{"category":"no_matching_endpoint_reported"})
+        raw=encode({"error":{"code":"SECRET_FIXTURE","message":"SECRET_FIXTURE"}})
+        self.assertNotIn("SECRET_FIXTURE",json.dumps(error_diagnostic(raw,404)))
+        self.assertEqual(error_diagnostic(b"x"*65537,403)["category"],"error_body_unavailable")

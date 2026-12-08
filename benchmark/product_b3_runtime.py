@@ -13,7 +13,7 @@ sys.path.insert(0,str(ROOT))
 from app.product_runtime import run
 from app.vulnerability_catalog import Catalog
 
-SUITES=("test_product_runtime","test_durable_workflow","test_dependency_inventory",
+SUITES=("test_dependency_correlation","test_provider_gateway","test_product_runtime","test_durable_workflow","test_dependency_inventory",
         "test_product_scanners","test_catalog_api","test_audit","test_source_evidence")
 STATE=Path.home()/".penguin-experiments"
 CATALOG=STATE/"product-certfr-xndwcbb2/catalog.sqlite"
@@ -80,17 +80,18 @@ def main():
             a2=outputs["A2_correlate"];a3=outputs["A3_investigate"];a4=outputs["A4_review"]
             rows=a2["selected_cases"]
             native=sum(c["kind"]=="dependency_observation" for c in rows)
+            paired=sum(c["relationship"]=="unique_reported_package_representation" for c in rows)
             anchors=[c["status"] for c in a2["anchors"].values()]
             good=same and len(result["executed_stages_this_invocation"])==4 and a4["automatic_decisions"]==0
             if name=="dependencies":
-                good=good and native==10 and a3["actual_queries"]>0
+                good=good and native==10 and paired==10 and a2["total_cases"]==10 and a3["actual_queries"]>0
             elif name=="java":
                 good=good and anchors==["verified_location_not_semantics"]
             else:
                 good=good and anchors==["restricted"]
             summary["runs"].append({"name":name,"status":"verified" if good else "incomplete",
                 "completed":result["completed"],"scanner_observations":outputs["A1_intake"]["observations"],
-                "cases":a2["total_cases"],"native_dependency_cases":native,"deferred_cases":a2["deferred_cases"],
+                "cases":a2["total_cases"],"native_dependency_cases":native,"paired_representations":paired,"deferred_cases":a2["deferred_cases"],
                 "catalog_queries":a3["actual_queries"],"catalog_hits":sum(x["total"]>0 for x in a3["lookups"]),
                 "source_statuses":anchors,"review_queue":len(a4["queue"]),"resume_no_new_stages":same})
         except (OSError,ValueError,KeyError,TypeError,sqlite3.Error) as e:

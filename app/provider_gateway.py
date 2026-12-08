@@ -176,6 +176,49 @@ def parse(cfg,data,allowed):
             "completion_tokens":completion,"total_tokens":total}
 
 
+
+# Never retain provider error messages, which may echo credentials or input.
+# Only known public error codes and fixed classifications leave this function.
+KNOWN_ERRORS={
+    "AllocationQuota.FreeTierOnly":"free_quota_exhausted_or_unavailable",
+    "access_denied":"access_denied",
+    "ModelNotFound":"model_not_found",
+    "InvalidApiKey":"authentication_rejected",
+    "Arrearage":"account_arrears",
+    "NOT_FOUND":"not_found",
+    "PERMISSION_DENIED":"permission_denied",
+    "RESOURCE_EXHAUSTED":"quota_or_rate_limit",
+    "INVALID_ARGUMENT":"invalid_argument",
+    "FAILED_PRECONDITION":"failed_precondition",
+    "UNAUTHENTICATED":"authentication_rejected",
+    "rate_limit_exceeded":"quota_or_rate_limit",
+    "model_not_found":"model_not_found",
+}
+
+
+def error_diagnostic(raw,status):
+    if not isinstance(raw,bytes) or len(raw)>65536:
+        return {"category":"error_body_unavailable"}
+    try:
+        doc=json.loads(raw)
+        error=doc.get("error",doc)
+        if not isinstance(error,dict):
+            return {"category":"unrecognized_error"}
+        for value in (error.get("status"),error.get("code"),error.get("type")):
+            if isinstance(value,str) and value in KNOWN_ERRORS:
+                return {"category":KNOWN_ERRORS[value],"known_code":value}
+        message=error.get("message","")
+        if isinstance(message,str):
+            m=message.casefold()
+            if "no endpoints found" in m or "no endpoints available" in m:
+                return {"category":"no_matching_endpoint_reported"}
+            if "not supported for generatecontent" in m:
+                return {"category":"generation_method_not_supported_reported"}
+        return {"category":"unrecognized_error","http_status":status}
+    except (ValueError,TypeError,AttributeError,RecursionError):
+        return {"category":"non_json_or_invalid_error"}
+
+
 def choose(cfg,tasks):
     """Called once within reserved stage; a failed attempt never falls back."""
     receipt={"provider":cfg["provider"],"model":cfg["model"],"status":"not_attempted",
@@ -203,7 +246,11 @@ def choose(cfg,tasks):
         response=conn.getresponse()
         receipt["http_status"]=response.status
         if response.status!=200:
-            return dict(receipt,reason="provider_http_error")
+            try:
+                diagnostic=error_diagnostic(response.read(65537),response.status)
+            except (OSError,http.client.HTTPException):
+                diagnostic={"category":"error_body_unavailable"}
+            return dict(receipt,reason="provider_http_error",diagnostic=diagnostic)
         payload=response.read(65537)
         require(len(payload)<=65536,"Response too large")
         decision=parse(cfg,json.loads(payload),{r["action"] for r in menu}|{"stop"})
