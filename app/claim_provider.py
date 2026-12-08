@@ -4,6 +4,8 @@ import json
 import os
 import re
 
+from .hosted_budget import BudgetError, reservation, settings as budget_settings
+
 
 class ProviderUnavailable(RuntimeError):
     pass
@@ -15,6 +17,10 @@ def configured_model():
             not os.getenv("OPENROUTER_API_KEY") or
             not re.fullmatch(r"[A-Za-z0-9._-]+/[A-Za-z0-9._-]+:free", model)):
         raise ProviderUnavailable("free_provider_unconfigured")
+    try:
+        budget_settings(model)
+    except BudgetError as exc:
+        raise ProviderUnavailable(str(exc)) from exc
     return model
 
 
@@ -36,21 +42,27 @@ def choose_claim_tool(view, model):
                          {"role": "user", "content": json.dumps({"allowed": allowed, "claims": claims})}],
             "provider": {"allow_fallbacks": False, "data_collection": "deny",
                          "max_price": {"prompt": 0, "completion": 0, "request": 0}}}
-    conn = http.client.HTTPSConnection("openrouter.ai", timeout=20)
     try:
-        conn.request("POST", "/api/v1/chat/completions", json.dumps(body),
-                     {"Content-Type": "application/json", "Authorization": "Bearer " + os.environ["OPENROUTER_API_KEY"]})
-        response = conn.getresponse()
-        if response.status != 200:
-            raise ProviderUnavailable("provider_unavailable")
-        raw = response.read(65537)
-        if len(raw) > 65536:
-            raise ProviderUnavailable("response_too_large")
-        action = json.loads(json.loads(raw)["choices"][0]["message"]["content"])
-        if not isinstance(action, dict) or set(action) != {"action"} or action["action"] not in allowed:
-            raise ProviderUnavailable("invalid_action")
-        return action["action"]
-    except (OSError, http.client.HTTPException, ValueError, KeyError, TypeError, IndexError, AttributeError, RecursionError) as exc:
-        raise ProviderUnavailable("provider_failed") from exc
-    finally:
-        conn.close()
+        with reservation(model, body) as usage:
+            conn = http.client.HTTPSConnection("openrouter.ai", timeout=20)
+            try:
+                conn.request("POST", "/api/v1/chat/completions", json.dumps(body),
+                             {"Content-Type": "application/json", "Authorization": "Bearer " + os.environ["OPENROUTER_API_KEY"]})
+                response = conn.getresponse()
+                if response.status != 200:
+                    raise ProviderUnavailable("provider_unavailable")
+                raw = response.read(65537)
+                if len(raw) > 65536:
+                    raise ProviderUnavailable("response_too_large")
+                data = json.loads(raw)
+                usage.update(data.get("usage", {}))
+                action = json.loads(data["choices"][0]["message"]["content"])
+                if not isinstance(action, dict) or set(action) != {"action"} or action["action"] not in allowed:
+                    raise ProviderUnavailable("invalid_action")
+                return action["action"]
+            except (OSError, http.client.HTTPException, ValueError, KeyError, TypeError, IndexError, AttributeError, RecursionError) as exc:
+                raise ProviderUnavailable("provider_failed") from exc
+            finally:
+                conn.close()
+    except BudgetError as exc:
+        raise ProviderUnavailable(str(exc)) from exc

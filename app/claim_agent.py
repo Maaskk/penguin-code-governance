@@ -9,6 +9,8 @@ from pathlib import Path
 import re
 import sqlite3
 
+from .hosted_budget import settings as budget_settings
+
 from .claim_provider import ProviderUnavailable, choose_claim_tool, configured_model
 from .config_claims import verify_config_claim
 from .java_flow_claims import verify_java_flow
@@ -63,10 +65,11 @@ def advance_claims(database, run_id, repository, checkout, investigation, resour
                     "review_required": True, "decision_steps": 0, "model_attempts": 0,
                     "model_responses": 0, "claims": {}, "events": []}
     names = ("claim_agent.py", "config_claims.py", "java_flow_claims.py", "source_evidence.py",
-             "config_investigation.py", "java/VerifyDigestFlow.java", "claim_provider.py")
+             "config_investigation.py", "java/VerifyDigestFlow.java", "claim_provider.py", "hosted_budget.py")
     contract = json.dumps({"repository": repository, "checkout": str(checkout),
                            "input": hashlib.sha256(json.dumps(investigation, sort_keys=True).encode()).hexdigest(),
                            "resource_root": str(resource_root), "mode": mode, "policy_id": policy_id, "model": model,
+                           "budget": [str(budget_settings(model)[0]), budget_settings(model)[1]] if mode == "hosted" else None,
                            "hashes": {n: hashlib.sha256((Path(__file__).parent / n).read_bytes()).hexdigest()
                                       for n in names}}, sort_keys=True)
     with closing(sqlite3.connect(database, timeout=15)) as db:

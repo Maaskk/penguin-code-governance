@@ -76,6 +76,7 @@ class PlannerTest(unittest.TestCase):
                 provider.choose(states,list(states))
             connect.assert_not_called()
             os.environ["APPSEC_FREE_MODEL"]="test/model:free"
+            os.environ.update(APPSEC_HOSTED_OPT_IN="yes", APPSEC_HOSTED_LEDGER=str(self.path.parent / "budget.sqlite"), APPSEC_HOSTED_MAX_REQUESTS="3")
             reply=connect.return_value.getresponse.return_value
             reply.status=200
             reply.read.return_value=json.dumps({"choices":[{"message":{"content":'{"action":"pmd"}'}}],"usage":{"prompt_tokens":7,"completion_tokens":3}}).encode()
@@ -91,5 +92,6 @@ class PlannerTest(unittest.TestCase):
                 provider.choose(states,list(states))
             reply.status=200
             reply.read.return_value=b'{"choices":[{"message":{"content":"{}"}}]}'
-            with self.assertRaisesRegex(provider.Unavailable,"invalid_provider_action"):
+            with self.assertRaisesRegex(provider.Unavailable,"budget_exhausted_or_uncertain"):
                 provider.choose(states,list(states))
+            self.assertEqual(connect.call_count,2)

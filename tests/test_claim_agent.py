@@ -108,11 +108,12 @@ class ClaimAgentTest(unittest.TestCase):
 
     def test_hosted_transport_mock_is_bounded(self):
         env = {"APPSEC_FREE_MODEL": "test/model:free", "APPSEC_PUBLIC_BENCHMARK_CONSENT": "yes",
-               "OPENROUTER_API_KEY": "fixture-only"}
+               "OPENROUTER_API_KEY": "fixture-only", "APPSEC_HOSTED_OPT_IN": "yes",
+               "APPSEC_HOSTED_LEDGER": str(self.root / "budget.sqlite"), "APPSEC_HOSTED_MAX_REQUESTS": "2"}
         with patch.dict(os.environ, env, clear=True), patch("app.claim_provider.http.client.HTTPSConnection") as conn:
             response = conn.return_value.getresponse.return_value
             response.status = 200
-            response.read.side_effect = [json.dumps({"choices": [{"message": {"content": json.dumps({"action": t})}}]}).encode()
+            response.read.side_effect = [json.dumps({"choices": [{"message": {"content": json.dumps({"action": t})}}], "usage": {"prompt_tokens": 100, "completion_tokens": 10}}).encode()
                                          for t in ("verify_flow", "verify_resource")]
             self.assertEqual(self.step(mode="hosted")["status"], "paused")
             final = self.step(mode="hosted")
@@ -130,7 +131,8 @@ class ClaimAgentTest(unittest.TestCase):
 
     def test_provider_failure_no_fallback(self):
         env = {"APPSEC_FREE_MODEL": "test/model:free", "APPSEC_PUBLIC_BENCHMARK_CONSENT": "yes",
-               "OPENROUTER_API_KEY": "fixture-only"}
+               "OPENROUTER_API_KEY": "fixture-only", "APPSEC_HOSTED_OPT_IN": "yes",
+               "APPSEC_HOSTED_LEDGER": str(self.root / "budget.sqlite"), "APPSEC_HOSTED_MAX_REQUESTS": "2"}
         with patch.dict(os.environ, env, clear=True), patch("app.claim_provider.http.client.HTTPSConnection") as conn:
             conn.return_value.getresponse.return_value.status = 429
             result = self.step(mode="hosted")
