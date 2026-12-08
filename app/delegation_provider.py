@@ -56,7 +56,13 @@ def choose(view,model):
                 if len(raw)>65536:
                     raise ProviderUnavailable("response_too_large")
                 data=json.loads(raw)
-                usage.update(data.get("usage",{}))
+                counts=data.get("usage",{})
+                prompt=counts.get("prompt_tokens")
+                completion=counts.get("completion_tokens")
+                if (type(prompt) is not int or type(completion) is not int or
+                        not 0<=completion<=50 or not 0<=prompt or prompt+completion>4096):
+                    raise ProviderUnavailable("usage_unverified")
+                usage.update(prompt_tokens=prompt,completion_tokens=completion)
                 decision=json.loads(data["choices"][0]["message"]["content"])
                 if not isinstance(decision,dict) or set(decision)!={"action"} or decision["action"] not in allowed:
                     raise ProviderUnavailable("invalid_action")

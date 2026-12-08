@@ -235,3 +235,5 @@ Added adaptive two-capability feedback loop with durable A2/A3/A4 messages, six 
 ## Verified consolidated checkpoint
 
 Mac e27f660: both offline and --scan acceptance returned 78 passed, 0 failed, 0 blocked, 301 Python tests, 0 skipped. See docs/research/acceptance-2026-12-08.md. Added standalone consumer validator and read-only acceptance handoff collector; new code not covered by prior runs. Numeric disjoint scores pending actual artifact readback. No external request/deploy.
+
+Mac 8e191fc: eight consumer tests passed and read-only handoff generated; actual disjoint 40-case scores documented. Added focused last-mile delegation gate, mocked HTTPS/real ledger regression checks and pre-dispatch completion token validation. New tests not yet executed by Mac or assistant. No hosted request or external publication initiated.
