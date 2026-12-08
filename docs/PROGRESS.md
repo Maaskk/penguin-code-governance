@@ -191,3 +191,7 @@ Mac at eabbcd5: receiver tests 6/6 in 16.994s, real public row 0 file_writer_con
 ## Durable multi-role pilot control
 
 Mac at 7dd3a5e: seven cohort tests passed, actual 12-case report showed six supported weak candidates and six outside scope; all six receiver probes FileWriter. No ranking signal. Added durable A1 archive/A2 correlation/A3 evidence/A4 review orchestration with stage-order binding, no new inference or scanner run. Seven tests authored, pending execution. No autonomous-agent claim, main merge or deployment.
+
+## SQL multi-role evidence control
+
+Mac e36a6ef: 13/13 focused tests passed. Real hash control A1-A4 review_ready, 16 archive observations, 12 no-match cases, 6 supported weak candidates and 6 outside scope; replay no tool execution. Added separate SQL control reusing exact saved scanner artifact, real AST inventory and collection dependencies with Git citations and all-file review. Seven tests authored pending Mac. No new inference, scan, deployment or frontend changes.
