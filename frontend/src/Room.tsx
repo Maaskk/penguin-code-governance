@@ -23,7 +23,11 @@ function Source({ path }: { path: string }) {
       </small>
     </>
   ) : (
-    <p role="status">{error || "Loading source…"}</p>
+    <div className={"source-state " + (error ? "unavailable" : "")} role="status">
+      <strong>{error ? "Source not verified" : "Retrieving exact revision"}</strong>
+      <p>{error || "Loading source…"}</p>
+      {error && <small>The scanner observation remains available. Do not infer a verified finding from missing source.</small>}
+    </div>
   );
 }
 function Review({
@@ -205,19 +209,23 @@ function Case({ run, id }: { run: string; id: string }) {
     obs = item.evidence[index];
   return (
     <>
-      <header>
-        <small>
+      <header className="case-heading">
+        <small className="case-breadcrumb">
           <Link to="/">Investigations</Link> /{" "}
           <Link to={"/runs/" + enc(run)}>{data.repo}</Link> /{" "}
           {data.commit.slice(0, 12)}
         </small>
-        <h1>{item.title}</h1>
-        <small>
-          {item.evidence.length
-            ? "Scanner investigation"
-            : "Engineer-submitted report"}{" "}
-          · {item.status.replace("_", " ")} · {item.owner || "Unassigned"}
-        </small>
+        <div className="case-title-row">
+          <h1>{item.title}</h1>
+          <span className={"severity-label sev-" + (item.priority || item.proposed_severity || "unknown")}>
+            {item.priority || item.proposed_severity || "Unknown severity"}
+          </span>
+        </div>
+        <div className="case-context">
+          <span>{item.evidence.length ? "Scanner investigation" : "Engineer-submitted report"}</span>
+          <span className="status-text">{item.status.replace("_", " ")}</span>
+          <span>{item.owner || "Unassigned"}</span>
+        </div>
       </header>
       <label className="pane-size">
         Panel layout
@@ -227,8 +235,9 @@ function Case({ run, id }: { run: string; id: string }) {
         </select>
       </label>
       <div className={"panes " + width}>
-        <section className="panel">
-          <h2>Observations · {item.evidence.length}</h2>
+        <section className="panel observation-rail">
+          <h2>Observations <span className="count">{item.evidence.length}</span></h2>
+          <small>Select original scanner evidence</small>
           {item.evidence.map((x, i) => (
             <button
               key={i}
@@ -236,44 +245,47 @@ function Case({ run, id }: { run: string; id: string }) {
               aria-pressed={index === i}
               onClick={() => update({ observation: String(i) })}
             >
-              {x.tool}
+              <span className="observation-tool">{x.tool}</span>
               <small>{x.rule}</small>
+              <small className="mono">L{x.line}</small>
             </button>
           ))}
           {!item.evidence.length && (
             <p>{item.description || "No scanner observation published."}</p>
           )}
         </section>
-        <section className="panel">
+        <section className="panel evidence-workbench">
           <h2>Scanner evidence</h2>
           {obs ? (
             <>
-              <strong>
-                {obs.file} · L{obs.line}
-              </strong>
-              <p>{obs.message}</p>
-              <small>
-                Scanner receipt · {String(data.tools[obs.tool] || "Unknown")}
-              </small>
-              <small>
-                Artifact reference · {obs.source_ref || "Unavailable"}
-              </small>
-              <small>
-                Raw scanner severity · {obs.raw_severity ?? "Omitted"}
-              </small>
-              <small>Effective severity · {obs.severity}</small>
-              <details>
-                <summary>Original observation</summary>
-                <pre>{JSON.stringify(obs, null, 2)}</pre>
-              </details>
-              <h2>Verified source</h2>
+              <div className="file-heading mono">
+                <strong>{obs.file}</strong><span>L{obs.line}</span>
+              </div>
+              <h2 className="source-heading">Verified source</h2>
               <Source path={path + "/" + enc(id) + "/source/" + index} />
+              <div className="scanner-claim">
+                <h3>Scanner claim</h3>
+                <p>{obs.message}</p>
+                <dl className="fact-grid">
+                  <div><dt>Scanner receipt</dt><dd>{String(data.tools[obs.tool] || "Unknown")}</dd></div>
+                  <div><dt>Raw severity</dt><dd>{obs.raw_severity ?? "Omitted"}</dd></div>
+                  <div><dt>Effective severity</dt><dd>{obs.severity}</dd></div>
+                </dl>
+                <details>
+                  <summary>Artifact reference</summary>
+                  <code className="artifact-ref">{obs.source_ref || "Unavailable"}</code>
+                </details>
+                <details>
+                  <summary>Original observation</summary>
+                  <pre>{JSON.stringify(obs, null, 2)}</pre>
+                </details>
+              </div>
             </>
           ) : (
             <p>Source unavailable for this selection.</p>
           )}
         </section>
-        <section className="panel">
+        <section className="panel review-inspector">
           <h2>Review inspector</h2>
           <small>
             Lifecycle · {item.status} · v{item.version}
@@ -284,13 +296,10 @@ function Case({ run, id }: { run: string; id: string }) {
               {item.asvs_topic} · {item.asvs_assessment?.status || "Unassessed"}
             </small>
           )}
-          <small>
-            Suggested severity ·{" "}
-            {item.priority || item.proposed_severity || "Unknown"}
-          </small>
-          <small>
-            Human adjudication · {item.decision?.priority || "Pending"}
-          </small>
+          <dl className="review-facts">
+            <div><dt>Suggested severity</dt><dd>{item.priority || item.proposed_severity || "Unknown"}</dd></div>
+            <div><dt>Human adjudication</dt><dd>{item.decision?.priority || "Pending"}</dd></div>
+          </dl>
           {data.can_review ? (
             <Review
               item={item}
@@ -302,7 +311,7 @@ function Case({ run, id }: { run: string; id: string }) {
           )}
         </section>
       </div>
-      <h2>Review history</h2>
+      <h2 className="history-heading">Review history</h2>
       {item.history.length ? (
         item.history.map((h) => (
           <details key={h.version}>

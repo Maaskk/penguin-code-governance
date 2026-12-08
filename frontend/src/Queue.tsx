@@ -33,9 +33,9 @@ export function Queue() {
   const offset = Number(params.get("offset") || 0);
   return (
     <>
-      <header>
-        <small>Work / Investigations</small>
+      <header className="queue-heading">
         <h1>Investigation inbox</h1>
+        <p className="muted">Review scanner findings and engineer reports across authorized repositories.</p>
       </header>
       <section className="filters">
         <label>
@@ -97,10 +97,10 @@ export function Queue() {
       </section>
       {data ? (
         <>
-          <h2>{data.total} investigations</h2>
+          <div className="queue-summary"><h2>{data.total} investigations</h2><small>Showing {data.items.length ? offset + 1 : 0}–{offset + data.items.length} of {data.total}</small></div>
           <section
             className={
-              "rows " + (params.get("density") === "compact" ? "compact" : "")
+              "rows investigation-list " + (params.get("density") === "compact" ? "compact" : "")
             }
             aria-label="Investigation results"
             onKeyDown={(e) => {
@@ -124,8 +124,8 @@ export function Queue() {
                 key={x.run + "/" + x.id}
                 to={room(x.run, x.id)}
               >
-                <span className="marker" aria-hidden="true">
-                  ◇
+                <span className={"queue-severity sev-" + (x.priority || x.proposed_severity || "unknown")} aria-hidden="true">
+                  <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6"><path d="M10 3 17 7v6l-7 4-7-4V7z M10 7v4 M10 13h.01" strokeLinecap="round"/></svg>
                 </span>
                 <span>
                   <strong>{x.title}</strong>
@@ -134,7 +134,7 @@ export function Queue() {
                     {x.owner || "Unassigned"}
                   </small>
                 </span>
-                <span className="suggestion">
+                <span className={"suggestion severity-label sev-" + (x.priority || x.proposed_severity || "unknown")}>
                   {x.priority || x.proposed_severity || "Unknown severity"}
                 </span>
                 <span className="chip">{x.status.replace("_", " ")}</span>

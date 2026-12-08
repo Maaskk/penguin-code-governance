@@ -119,6 +119,13 @@ async function run() {
       .getByRole("link", { name: /Authored exact-source browser fixture/ })
       .click();
     await page.locator(".monaco-editor").waitFor();
+    if (process.env.REACT_SCREENSHOTS) {
+      for (const [width, height] of [[1440, 900], [1024, 768], [390, 844]]) {
+        await page.setViewportSize({ width, height });
+        assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+        await page.screenshot({path: path.join(process.env.REACT_SCREENSHOTS, "verified-room-" + width + ".png")});
+      }
+    }
     await page.getByText("Plain text excerpt").click();
     await page.locator("details[open] pre").waitFor();
     await page.goto(runUrl.href + "?view=Submit%20report");
