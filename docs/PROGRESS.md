@@ -211,3 +211,7 @@ Mac fd25a78: seven tests passed, real export failed request digest check. Correc
 ## Revision-scoped evidence memory
 
 Mac e50bf3a: nine receipt tests passed, real receipt c8356916674c775db3d3c42b012d75d7024f87ef3c012cd3abd67887d2512eca verified matching action, evidence, reference and four citations. Added private local SQL receipt memory with exact scope keys, immutable Git citation revalidation, idempotent insertion and read-only recall. Eight tests authored, unexecuted. Dispatcher integration pending. No inference or deployment.
+
+## Memory-aware dispatcher
+
+Mac e786fc3: 8/8 tests passed, real import/recall returned one witness, four revalidated citations, no analysis or hosted calls. Added durable local dispatch with explicit historical recall, current runtime cache miss and real local execution, no silent historical fallback. Eight tests authored, unexecuted. No new provider calls or deployment.
