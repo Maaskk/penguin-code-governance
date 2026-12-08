@@ -36,7 +36,7 @@ def sources():
 
 @router.get("/api/catalog/{kind}")
 def search(kind:str,q:str=Query("",max_length=128),limit:int=Query(50,ge=1,le=100),
-           offset:int=Query(0,ge=0,le=100000)):
+           offset:int=Query(0,ge=0,le=1000000)):
     if kind not in KINDS:
         raise HTTPException(404,"Unknown catalog")
     c=catalog()

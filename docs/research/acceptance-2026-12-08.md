@@ -79,3 +79,7 @@ Mac/VPS 68262536de8cfe618b35db838f6a22c6877574c5: 18/18 focused tests; TP direct
 ## Provider catalog readback
 
 Mac eda769ed3d3ef5d3aff0ec08a47e126abd3031a5: four provider metadata HTTP 200, OpenRouter free tier true, usage/limit/remaining zero, eleven advertised zero-price :free text models, all advertised tools, four structured outputs. Catalog discovery only, zero inference requests, no inference eligibility or quota guarantee. Groq remains previously live verified; Gemini, OpenRouter generation unverified, Alibaba generation gated. Keep existing zero-limit OpenRouter key; exposed Alibaba key must be rotated. No credentials recorded.
+
+## B1 actual catalog acceptance
+
+075a7ee80ea8d32e3fc5dc5b702a5363e5a8d627: 47/47 focused tests, seven public source imports parsed, 3148 records, snapshot 33d06b22706ddcc2cc76bc268f31e6dba9973e70fbb93d5704af4ecbbd81a4f2. CWE 4.21 984, ASVS 5.0.0 345, KEV 2026.12.07 1815, NVD 1, EPSS 1, OSV 2. Seven representative lookups found, OSV alias matched. Prior SQL artifact 125 observations, zero explicit metadata, no new scan or inference. Native Trivy live not requested. Foundation acceptance passed; full public CVE mirror and broader scanner policy still open.
