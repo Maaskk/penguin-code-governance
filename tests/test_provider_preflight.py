@@ -60,3 +60,25 @@ class PreflightTest(unittest.TestCase):
             self.conn.assert_not_called()
         self.reply.read.return_value = b'not json'
         self.assertEqual(inspect('OpenRouter')['status'], 'response_invalid')
+
+    def test_alibaba_workspace_required_no_network(self):
+        with patch.dict(os.environ, {'DASHSCOPE_API_KEY': 'fixture-alibaba'}):
+            self.assertEqual(inspect('Alibaba')['status'], 'workspace_id_required')
+            self.conn.assert_not_called()
+            os.environ['APPSEC_ALIBABA_WORKSPACE_ID'] = 'bad.example.org'
+            self.assertEqual(inspect('Alibaba')['status'], 'workspace_id_invalid')
+            self.conn.assert_not_called()
+
+    def test_alibaba_metadata_only(self):
+        with patch.dict(os.environ, {'DASHSCOPE_API_KEY': 'fixture-alibaba',
+                                    'APPSEC_ALIBABA_WORKSPACE_ID': 'llm-fixture'}):
+            self.reply.read.return_value = b'{"success":true,"output":{"total":2,"models":[{"model":"qwen-example"}]}}'
+            result = inspect('Alibaba')
+            self.assertEqual(result['status'], 'metadata_ok')
+            self.assertEqual(result['listed_models'], ['qwen-example'])
+            self.assertTrue(result['more_models'])
+            self.assertEqual(result['generation'], 'disabled_pending_verified_free_quota')
+            self.conn.assert_called_once_with('llm-fixture.ap-southeast-1.maas.aliyuncs.com', timeout=15)
+            self.assertEqual(self.conn.return_value.request.call_args.args,
+                             ('GET', '/api/v1/models?providers=qwen&page_no=1&page_size=20'))
+            self.assertNotIn('fixture-alibaba', json.dumps(result))

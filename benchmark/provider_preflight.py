@@ -32,7 +32,19 @@ def curl_status(host, path, header, value):
 
 
 def inspect(provider):
-    variable, host, path, header, prefix = PROVIDERS[provider]
+    if provider == 'Alibaba':
+        variable, header, prefix = 'DASHSCOPE_API_KEY', 'Authorization', 'Bearer '
+        workspace = os.getenv('APPSEC_ALIBABA_WORKSPACE_ID', '')
+        if not os.getenv(variable):
+            return {'status': 'key_missing'}
+        if not workspace:
+            return {'status': 'workspace_id_required'}
+        if not re.fullmatch(r'[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?', workspace):
+            return {'status': 'workspace_id_invalid'}
+        host = workspace + '.ap-southeast-1.maas.aliyuncs.com'
+        path = '/api/v1/models?providers=qwen&page_no=1&page_size=20'
+    else:
+        variable, host, path, header, prefix = PROVIDERS[provider]
     key = os.getenv(variable, '')
     if not key:
         return {'status': 'key_missing'}
@@ -62,6 +74,18 @@ def inspect(provider):
                 val = data.get(field)
                 if val is None or (type(val) in (int, float) and math.isfinite(val)):
                     result[field] = val
+        elif provider == 'Alibaba':
+            if doc.get('success') is not True:
+                return {'status': 'metadata_rejected', 'http_status': 200}
+            data = doc['output']
+            models = data['models']
+            if not isinstance(models, list) or type(data.get('total')) is not int or data['total'] < len(models):
+                raise ValueError('Invalid Alibaba model metadata')
+            names = [row['model'] for row in models if isinstance(row, dict) and
+                     isinstance(row.get('model'), str) and re.fullmatch(r'[A-Za-z0-9_./:-]{1,160}', row['model'])]
+            result.update(listed_models=sorted(set(names))[:50],
+                          more_models=data['total'] > len(models),
+                          generation='disabled_pending_verified_free_quota')
         else:
             models = doc['models' if provider == 'Gemini' else 'data']
             if not isinstance(models, list):
@@ -92,5 +116,4 @@ def inspect(provider):
 
 if __name__ == '__main__':
     print(json.dumps({'inference_requests': 0,
-                      'providers': {name: inspect(name) for name in PROVIDERS},
-                      'Alibaba': 'generation_disabled_pending_free_quota'}, indent=2))
+                      'providers': {name: inspect(name) for name in (*PROVIDERS, 'Alibaba')}}, indent=2))
