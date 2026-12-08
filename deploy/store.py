@@ -9,6 +9,7 @@ import sys
 from pathlib import Path
 from agents import audit
 from vulnerability_metadata import validate
+from dependency_inventory import validate_inventory
 
 DB = Path(os.environ.get("AUDIT_DB", "/state/audit.db"))
 repo_scope = ContextVar("repo_scope", default=None)
@@ -94,6 +95,10 @@ def publish(data, sequence=0, pipeline=None):
     report=audit({k:data[k] for k in (*fields,"tools","findings")})
     if "coverage" in data:
         report["coverage"] = coverage
+    if "dependency_inventory" in data:
+        if "coverage" not in data:
+            raise ValueError("Dependency inventory requires scan coverage")
+        report["dependency_inventory"] = validate_inventory(data["dependency_inventory"])
     key=hashlib.sha256(json.dumps(report, sort_keys=True).encode()).hexdigest()[:24]
     with database() as db:
         if pipeline is not None:

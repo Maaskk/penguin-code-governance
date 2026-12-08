@@ -10,16 +10,38 @@ import zipfile
 
 if __package__:
     from .review import read_scan
+    from .dependency_inventory import FILES, project, validate_inventory
 else:
     from review import read_scan
+    from dependency_inventory import FILES, project, validate_inventory
 
 MAX_RAW = 32 * 1024 * 1024
 MAX_TOTAL = 256 * 1024 * 1024
 
 
+def verify_inventory(archive, sizes, inventory):
+    validate_inventory(inventory)
+    payloads = {}
+    for kind, name in FILES.items():
+        path = "evidence/" + name
+        exit_path = "evidence/" + str(Path(name).with_suffix(".exitcode"))
+        if path not in sizes:
+            payloads[kind] = (None, 1)
+            continue
+        if sizes[path] > MAX_RAW or exit_path not in sizes or sizes[exit_path] > 8:
+            raise ValueError("Missing or oversized dependency evidence")
+        raw = archive.read(path)
+        status = archive.read(exit_path).strip()
+        if not re.fullmatch(rb"[0-9]{1,3}", status):
+            raise ValueError("Invalid dependency process receipt")
+        payloads[kind] = (raw, int(status))
+    if project(payloads) != inventory:
+        raise ValueError("Dependency projection differs from raw artifacts")
+
+
 def verify(archive, report):
     if "coverage" not in report:
-        if any(i.filename.startswith("evidence/") for i in archive.infolist()):
+        if "dependency_inventory" in report or any(i.filename.startswith("evidence/") for i in archive.infolist()):
             raise ValueError("Coverage removed from evidence bundle")
         return "legacy: no SARIF receipts"
     files = archive.infolist()
@@ -28,6 +50,10 @@ def verify(archive, report):
     sizes = {i.filename:i.file_size for i in files}
     if sum(sizes.values()) > MAX_TOTAL:
         raise ValueError("Artifact exceeds size budget")
+    if "dependency_inventory" in report:
+        verify_inventory(archive, sizes, report["dependency_inventory"])
+    elif "evidence/head-trivy.native.json" in sizes or "evidence/dependencies.cdx.exitcode" in sizes:
+        raise ValueError("Dependency projection removed from artifact")
     coverage = report["coverage"]
     tools = report["tools"]
     if not 0 < len(tools) <= 16 or set(coverage) != set(tools):

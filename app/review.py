@@ -9,9 +9,11 @@ from pathlib import Path
 if __package__:
     from .sarif_levels import resolve, descriptor
     from .vulnerability_metadata import extract
+    from .dependency_inventory import project, read_local, validate_inventory
 else:
     from sarif_levels import resolve, descriptor
     from vulnerability_metadata import extract
+    from dependency_inventory import project, read_local, validate_inventory
 
 
 MAX_SARIF_BYTES = 32 * 1024 * 1024
@@ -150,7 +152,11 @@ if __name__ == "__main__":
     for name in ("input", "output", "repo", "commit", "title"):
         p.add_argument("--" + name, required=True)
     p.add_argument("--tools", nargs="+", default=["semgrep"])
+    p.add_argument("--dependency-inventory", action="store_true")
     a = p.parse_args()
     coverage = {}
     status, rows = compare(Path(a.input), a.tools, coverage)
-    write_report(dict(repo=a.repo, commit=a.commit, title=a.title, tools=status, findings=rows, coverage=coverage), Path(a.output))
+    report = dict(repo=a.repo, commit=a.commit, title=a.title, tools=status, findings=rows, coverage=coverage)
+    if a.dependency_inventory:
+        report["dependency_inventory"] = validate_inventory(project(read_local(Path(a.input))))
+    write_report(report, Path(a.output))

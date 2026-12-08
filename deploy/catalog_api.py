@@ -87,3 +87,32 @@ def intelligence(key:str,fid:str):
         result["status"]="catalog_lookup_not_applicability"
         return result
     return access(retrieve)
+
+@router.get("/api/runs/{key}/dependencies")
+def dependencies(key:str,kind:str="components",q:str=Query("",max_length=128),
+                 limit:int=Query(50,ge=1,le=100),offset:int=Query(0,ge=0,le=10000)):
+    named()
+    if kind not in ("components","vulnerabilities","candidate_links"):
+        raise HTTPException(400,"Unknown dependency view")
+    try:
+        report=read(key)
+    except KeyError:
+        raise HTTPException(404,"Unknown scan") from None
+    data=report.get("dependency_inventory")
+    if data is None:
+        return {"repo":report["repo"],"commit":report["commit"],"status":"not_published",
+                "kind":kind,"total":0,"items":[],"applicability":"not_assessed"}
+    rows=data[kind]
+    if q:
+        term=q.casefold()
+        def searchable(row):
+            if kind=="components":
+                return " ".join(row[k] for k in ("name","version","purl"))
+            if kind=="vulnerabilities":
+                return " ".join((row["vulnerability_id"],row["package"]["name"],row["package"]["purl"],row["target"]))
+            return row["vulnerability_ref"]+" "+row["component_ref"]
+        rows=[r for r in rows if term in searchable(r).casefold()]
+    return {"repo":report["repo"],"commit":report["commit"],"status":"published",
+            "artifacts":data["artifacts"],"sbom_spec_version":data["sbom_spec_version"],
+            "kind":kind,"total":len(rows),"items":rows[offset:offset+limit],
+            "limit":limit,"offset":offset,"applicability":"not_assessed","review_required":True}

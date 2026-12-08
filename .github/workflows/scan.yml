@@ -36,7 +36,7 @@ jobs:
             local dest="$1" code=0
             shift
             "$@" > "$dest" || code=$?
-            printf '%s\n' "$code" > "${dest%.sarif}.exitcode"
+            printf '%s\n' "$code" > "${dest%.*}.exitcode"
           }
           for side in base head; do
             runner=(docker run --rm --network none --cpus=2 --memory=2g --cap-drop ALL
@@ -44,11 +44,15 @@ jobs:
               --disable-telemetry --offline-scan --skip-db-update --skip-java-db-update
               --skip-check-update --ignorefile /dev/null --skip-dirs /src/.git)
             if "$has_db"; then
-              capture "input/$side-trivy.sarif" "${runner[@]}" --scanners vuln --format sarif /src
+              capture "input/$side-trivy.native.json" "${runner[@]}" --scanners vuln --format json /src
+              if [[ "$(cat "input/$side-trivy.native.exitcode")" == 0 ]]; then
+                capture "input/$side-trivy.sarif" docker run --rm --network none --cpus=1 --memory=1g --cap-drop ALL \
+                  -v "$PWD/input:/input:ro" "$IMAGE" convert --format sarif "/input/$side-trivy.native.json"
+              fi
             fi
             capture "input/$side-trivy-iac.sarif" "${runner[@]}" --scanners misconfig --format sarif /src
             if [[ "$side" == head ]]; then
-              "${runner[@]}" --format cyclonedx /src > input/dependencies.cdx.json
+              capture input/dependencies.cdx.json "${runner[@]}" --format cyclonedx /src
             fi
           done
       - name: Build portable report
@@ -57,12 +61,12 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           PR_NUMBER: ${{ github.event.number }}
         run: |
-          python3 base/app/review.py --input input --output report --repo "$GITHUB_REPOSITORY" --commit "$HEAD_SHA" --title "Pull request #$PR_NUMBER" --tools semgrep bandit trivy trivy-iac
-          cp input/dependencies.cdx.json report/
+          python3 base/app/review.py --input input --output report --repo "$GITHUB_REPOSITORY" --commit "$HEAD_SHA" --title "Pull request #$PR_NUMBER" --tools semgrep bandit trivy trivy-iac --dependency-inventory
+          if [[ "$(cat input/dependencies.cdx.exitcode)" == 0 ]]; then cp input/dependencies.cdx.json report/; fi
           mkdir -p report/evidence
-          find input -type f \( -name '*.sarif' -o -name '*.exitcode' \) -exec cp {} report/evidence/ \;
+          find input -type f \( -name '*.sarif' -o -name '*.exitcode' -o -name 'head-trivy.native.json' -o -name 'dependencies.cdx.json' \) -exec cp {} report/evidence/ \;
           echo "new=$(jq '[.findings[] | select(.state=="New")] | length' report/report.json)" >> "$GITHUB_OUTPUT"
-          echo "status=$(jq -r  'if all(.tools[]; .=="complete") then "complete" else "incomplete" end'  report/report.json)" >> "$GITHUB_OUTPUT"
+          echo "status=$(jq -r  'if all(.tools[]; .=="complete") and all(.dependency_inventory.artifacts[]; .status=="captured") then "complete" else "incomplete" end'  report/report.json)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
         with:
           name: penguin-${{ steps.report.outputs.status }}-${{ steps.report.outputs.new }}
