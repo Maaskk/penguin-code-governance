@@ -171,3 +171,7 @@ Mac at f0920e7: hosted receipt 5/5 (0.064s), hosted ingestion 4/4 (2.190s), work
 ## Evidence-first policy and open-source roadmap
 
 Operator screenshot confirms real hosted receipt in Studio; current frontend is functional prototype and premium redesign remains pending. Added opt-in evidence-first-v2 A3 policy: improved prompt, one hosted decision, remaining verifier local, contradiction early stop, abstention preserved. Three offline tests authored but not executed. Completed mixed trace receipt extension pending. User requested DefectDojo and other open-source integrations; recorded optional DefectDojo API, Dependency-Track, complementary scanners, policy/attestation and scoped DAST roadmap in docs/architecture/open-source-integrations.md. No external software installed, no live inference, all four providers retained, no deployment/main merge.
+
+## Paired A3 development experiment
+
+Operator at c28ac7c: 29/29 focused tests passed. New Groq evidence-first-v2 request accepted, stop, 158 tokens, no verification tools. Exported receipt SHA-256 897dab74e6c6caf205445c1d238b4eb0c43ee953b56e2a0bbb2d04718b697145. Local deterministic control on the same public row completed resource and flow with supported statuses, zero model attempts. Added read-only paired comparison, six authored regression tests and a baseline-first A3/A4 design note. Tests not executed in assistant environment; actual comparison CLI pending Mac. No further inference, deployment or main merge. No accuracy, exploitability or compliance claim.
