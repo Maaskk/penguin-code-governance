@@ -8,9 +8,11 @@ import json
 import os
 from pathlib import Path
 import tempfile
+import zipfile
 from .gitleaks_scan import run_scan
 from .secret_restrictions import validate_secret_sarif
 from .review import compare,write_report
+from .verify_bundle import verify
 
 IMAGE="ghcr.io/gitleaks/gitleaks@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f"
 
@@ -41,8 +43,13 @@ def selected_pair(checkout,base,head,paths,output,repository,*,synthetic=False):
     report={"repo":repository,"commit":head,"title":"Restricted selected-file secret review",
             "tools":tools,"findings":findings,"coverage":coverage}
     write_report(report,output)
+    with zipfile.ZipFile(output/"bundle.zip","w",zipfile.ZIP_DEFLATED) as archive:
+        archive.write(output/"report.json","report.json")
+        for path in sorted(evidence.iterdir()):
+            archive.write(path,"evidence/"+path.name)
+        verification=verify(archive,report)
     summary={"schema":"appsec.secret-pair.v1","base":base,"head":head,"selected_files":len(paths),
-             "sides":summaries,"observations":len(findings),"coverage":coverage,"review_required":True,
+             "sides":summaries,"bundle_verification":verification,"observations":len(findings),"coverage":coverage,"review_required":True,
              "status":"selected_scope_scanned" if all(s["status"]=="selected_scope_scanned" for s in summaries.values()) else "incomplete",
              "limitations":["same_explicit_paths_both_revisions","no_history","not_repository_wide",
                  "no_secret_value_or_validity_claim","no_automatic_closure","no_automatic_pr_publication"]}

@@ -58,6 +58,10 @@ def verify(archive, report):
         raise ValueError("Dependency projection removed from artifact")
     coverage = report["coverage"]
     tools = report["tools"]
+    if "gitleaks" in tools:
+        allowed={"report.json",*(f"evidence/{side}-gitleaks.{ext}" for side in ("base","head") for ext in ("sarif","exitcode"))}
+        if tools!={"gitleaks":"incomplete"} or not set(sizes)<=allowed or "dependency_inventory" in report:
+            raise ValueError("Restricted secret bundle must remain separate")
     if not 0 < len(tools) <= 16 or set(coverage) != set(tools):
         raise ValueError("Missing scanner coverage")
     by_tool = collections.defaultdict(list)

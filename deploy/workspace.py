@@ -11,9 +11,8 @@ from fastapi import APIRouter, Header, HTTPException, Request
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
-from store import database, scope_clause
+from store import database, scope_clause, secret_paths
 from source_evidence import EvidenceError, GitEvidence
-from secret_restrictions import restricted_files
 
 router = APIRouter()
 Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=3, max_length=2000)]
@@ -208,7 +207,7 @@ def source(key: str, fid: str, index: int):
     if review is None or not 0 <= index < len(review["evidence"]):
         raise HTTPException(404, "Unknown observation")
     row = review["evidence"][index]
-    if row["tool"]=="gitleaks" or row["file"] in restricted_files(report):
+    if row["tool"]=="gitleaks" or row["file"] in secret_paths(report):
         raise HTTPException(403, "Source restricted because a secret candidate was reported in this file")
     # The operator supplies the checkout map. The browser can select only a
     # published observation, never a checkout, file, commit or line range.

@@ -84,6 +84,10 @@ def scan(checkout,commit,folder,side):
                     data.decode("utf-8")
                     dest=src/name
                     dest.parent.mkdir(parents=True,exist_ok=True)
+                    for parent in dest.parents:
+                        if parent==src:
+                            break
+                        parent.chmod(0o755)
                     dest.write_bytes(data)
                     dest.chmod(0o444)
                 policy=root/"policy.xml"

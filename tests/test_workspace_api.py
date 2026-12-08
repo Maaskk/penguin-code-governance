@@ -153,3 +153,32 @@ class WorkspaceAPI(unittest.TestCase):
         self.assertEqual(self.api.get(f"/api/runs/{self.run_id}/history",
                                       auth=("reader",self.password)).json(),[])
 
+
+    def test_secret_candidate_restricts_same_revision_other_report(self):
+        from app.review import compare
+        from test_product_scanners import limited_sarif
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            for side,rows in (("base",[]),("head",[{"File":"Example.java","StartLine":2,"EndLine":2}])):
+                path=root/f"{side}-gitleaks.sarif"
+                path.write_text(json.dumps(limited_sarif(rows)))
+                path.with_suffix(".exitcode").write_text("0")
+            coverage={}
+            tools,findings=compare(root,["gitleaks"],coverage)
+            secret=store.publish(dict(repo="team/repo",commit="a"*40,title="Restricted fixture",
+                                      tools=tools,findings=findings,coverage=coverage))
+            fid=store.read(secret)["reviews"][0]["id"]
+            auth=("reader",self.password)
+            self.assertEqual(self.api.get(f"/api/workspace/{secret}/{fid}/source/0",auth=auth).status_code,403)
+            self.assertEqual(self.api.get(f"/api/workspace/{self.run_id}/{self.case}/source/0",auth=auth).status_code,403)
+            self.assertEqual(self.api.get(f"/api/workspace/{secret}/{fid}/source/0",
+                                          auth=("other",self.password)).status_code,404)
+            with patch("server.urllib.request.urlopen") as call:
+                self.assertEqual(self.api.post(f"/api/runs/{self.run_id}/findings/{self.case}/assist",
+                                               auth=("writer",self.password)).status_code,403)
+                call.assert_not_called()
+            report=store.read(self.run_id)
+            report["commit"]="b"*40
+            other=store.publish(report)
+            case=store.read(other)["reviews"][0]["id"]
+            self.assertEqual(self.api.get(f"/api/workspace/{other}/{case}/source/0",auth=auth).status_code,503)

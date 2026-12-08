@@ -45,6 +45,8 @@ def publish(data, sequence=0, pipeline=None):
     tools=data["tools"]
     if not isinstance(tools,dict) or len(tools)>16 or any(v not in ("complete","incomplete") for v in tools.values()):
         raise ValueError("Invalid scanner status")
+    if "gitleaks" in tools and (tools != {"gitleaks":"incomplete"} or "coverage" not in data or "dependency_inventory" in data):
+        raise ValueError("Restricted secret report must remain separate and incomplete")
     rows=data["findings"]
     if not isinstance(rows,list) or len(rows)>10000:
         raise ValueError("Invalid findings")
@@ -117,6 +119,17 @@ def publish(data, sequence=0, pipeline=None):
         db.execute("INSERT INTO reports VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET published=max(published,excluded.published)",
                    (key,json.dumps(report),sequence))
     return key
+
+
+def secret_paths(report):
+    """Restrict known candidate files across all authorized reports of this exact revision."""
+    with database() as db:
+        clause, params = scope_clause()
+        rows=db.execute("SELECT body FROM reports WHERE "+clause+
+            " AND json_extract(body,'$.repo')=? AND json_extract(body,'$.commit')=?"
+            " AND json_extract(body,'$.tools.gitleaks') IS NOT NULL",
+            (*params,report["repo"],report["commit"]))
+        return {row["file"] for raw, in rows for row in json.loads(raw)["findings"] if row["tool"]=="gitleaks"}
 
 
 def read(key=None):

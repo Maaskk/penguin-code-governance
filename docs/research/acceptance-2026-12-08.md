@@ -87,3 +87,7 @@ Mac eda769ed3d3ef5d3aff0ec08a47e126abd3031a5: four provider metadata HTTP 200, O
 ## CVE mirror and first B2 policy acceptance
 
 bb3986ce916dccca0ad7a0e9e39e4108e9db935a: operator gate six suites 25/25 tests. Official 2026-12-08 midnight archive SHA-256 16ea7d4824a018194ae94c86c4fa562a30382adc31c0e7a183e56c15e4bc972d, imported 440277 records (420798 PUBLISHED, 19479 REJECTED); catalog snapshot 87b46218b80a615cb10ad78d33315dd80af7d269dc5fb97a3724c3c030af7002, 600121344 bytes. Prior B1 retained; Log4Shell has CVE List and NVD sources. Expanded policy SHA f3502ede7ea36753704e498c8e91c695026c72ed4d76d7ec40b98b549cec8144, two actual isolated Semgrep scans: 13/13 expected positive rules, zero corrected fixture alerts, 13 mapped rules covering nine CWE classes, SARIF no issues. This is structural synthetic acceptance, not real-world recall or precision. No inference, no deployment. Full NVD, CPE, CAPEC, OSV and dated EPSS enrichment remain open; no re-download of this accepted baseline needed.
+
+## B2 dependency live acceptance
+
+911b0ec7e3d465f0615544d96ab146c6ddee3d06: eight suites 33/33 tests; real Trivy and Trivy IaC complete on authored urllib3 1.26.5 same-base/head manifests; 2 SBOM components, 1 matching urllib3 component, 10 native CVE observations and 10 candidate exact-PURL links, verified artifact bundle. SBOM SHA f30437c1ba02575d98feb1da897a3be40119da17c4832d83c087eca6f38f3172; native JSON SHA 134842b9807e164ef3eed8eee8ba1305e5de10211a3593fcd788126d3a6f7ec2. No remediation test, no general accuracy claim, no model calls or production rollout.
