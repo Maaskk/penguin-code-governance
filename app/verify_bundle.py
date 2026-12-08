@@ -10,9 +10,11 @@ import zipfile
 
 if __package__:
     from .review import read_scan
+    from .secret_restrictions import validate_secret_sarif,validate_secret_row
     from .dependency_inventory import FILES, project, validate_inventory
 else:
     from review import read_scan
+    from secret_restrictions import validate_secret_sarif,validate_secret_row
     from dependency_inventory import FILES, project, validate_inventory
 
 MAX_RAW = 32 * 1024 * 1024
@@ -62,6 +64,8 @@ def verify(archive, report):
     for row in report["findings"]:
         if row["tool"] not in tools:
             raise ValueError("Unknown scanner")
+        if row["tool"]=="gitleaks":
+            validate_secret_row(row)
         by_tool[row["tool"]].append(row)
     for tool in tools:
         if not re.fullmatch(r"[a-z0-9_-]{1,48}", tool) or set(coverage[tool]) != {"head", "base"}:
@@ -79,6 +83,8 @@ def verify(archive, report):
             if sizes[path] > MAX_RAW:
                 raise ValueError("SARIF exceeds verification budget")
             data = archive.read(path)
+            if tool=="gitleaks":
+                validate_secret_sarif(json.loads(data))
             digest = hashlib.sha256(data).hexdigest()
             if receipt["sha256"] != digest:
                 raise ValueError("Raw evidence digest mismatch")
@@ -155,6 +161,8 @@ def verify(archive, report):
             expected_states[(row["source_ref"], row["location_index"], state)] += 1
         if expected_states != Counter((row["source_ref"], row["location_index"], row["state"]) for row in by_tool[tool]):
             raise ValueError("Comparison state differs from raw baseline")
+        if tool=="gitleaks" and tools[tool]!="incomplete":
+            raise ValueError("Restricted secret coverage cannot be complete")
         if tools[tool] != ("incomplete" if partial else "complete"):
             raise ValueError("Coverage status conflicts with receipts")
     return "verified: artifact identity and observation references"

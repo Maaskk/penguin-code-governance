@@ -10,6 +10,7 @@ from pathlib import Path
 from agents import audit
 from vulnerability_metadata import validate
 from dependency_inventory import validate_inventory
+from secret_restrictions import validate_secret_row
 
 DB = Path(os.environ.get("AUDIT_DB", "/state/audit.db"))
 repo_scope = ContextVar("repo_scope", default=None)
@@ -48,6 +49,10 @@ def publish(data, sequence=0, pipeline=None):
     if not isinstance(rows,list) or len(rows)>10000:
         raise ValueError("Invalid findings")
     for row in rows:
+        if row.get("tool")=="gitleaks":
+            if "coverage" not in data or tools["gitleaks"]!="incomplete":
+                raise ValueError("Restricted secret scan requires limited coverage")
+            validate_secret_row(row)
         if "vulnerability_metadata" in row:
             validate(row["vulnerability_metadata"])
         if not isinstance(row["line"],int) or row["line"] < 0 or row["tool"] not in tools:

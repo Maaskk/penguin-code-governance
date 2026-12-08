@@ -1,0 +1,10 @@
+<?xml version="1.0"?>
+<ruleset name="Penguin review policies" xmlns="http://pmd.sourceforge.net/ruleset/2.0.0">
+  <description>Review weak digest literals. The call context requires human verification.</description>
+  <rule name="WeakDigestLiteral" language="java" message="Review weak digest literal and its use."
+    class="net.sourceforge.pmd.lang.rule.xpath.XPathRule">
+    <description>Conservative literal search in Java source.</description>
+    <priority>3</priority>
+    <properties><property name="xpath"><value><![CDATA[//StringLiteral[matches(@Image, '^"(MD5|SHA-?1)"$', 'i')]]]></value></property></properties>
+  </rule>
+</ruleset>

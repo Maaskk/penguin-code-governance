@@ -13,6 +13,7 @@ from agents import markdown, sarif
 from accounts import authorize
 from starlette.concurrency import run_in_threadpool
 from store import database, read, repo_scope, scope_clause
+from secret_restrictions import restricted_finding
 from workspace import router, Decision, save_event
 from integration import router as integration_router
 from catalog_api import router as catalog_router
@@ -126,10 +127,12 @@ def history(key:str):
 @app.post("/api/runs/{key}/findings/{fid}/assist")
 def assist(key:str,fid:str):
     finding=finding_for(key,fid)
+    report = report_for(key)
+    if restricted_finding(report,finding):
+        raise HTTPException(403,"Model assistance restricted for secret candidate files")
     if finding.get("advice") and finding["advice"].get("policy")==2 and finding["advice"].get("model")==os.getenv("PENGUIN_MODEL","qwen2.5:0.5b") and finding["advice"].get("decision_seen")==finding.get("decision"):
         return finding["advice"]
     # The model may request only these local read tools. A reviewer owns the verdict.
-    report = report_for(key)
     tools = {
         "check_scanners": report["tools"],
         "read_rules": [(r["tool"], r["rule"]) for r in finding["evidence"]],

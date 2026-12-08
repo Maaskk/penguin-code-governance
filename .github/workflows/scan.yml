@@ -23,16 +23,23 @@ jobs:
         run: bash base/app/scan.sh
       - name: Inspect dependency manifests with Trivy
         run: bash base/app/trivy_pipeline.sh
+      - name: Inspect tracked Java source with PMD
+        run: |
+          image=pmdcode/pmd@sha256:bafb2fb0fd8754e4fd197aea46265ad623fd4fb2341aa788144f64edfbe3d30e
+          docker image inspect "$image" >/dev/null 2>&1 || docker pull "$image" || true
+          for side in base head; do
+            PYTHONPATH="$PWD/base" python3 -m app.java_pipeline --checkout "$side" --commit "$(git -C "$side" rev-parse HEAD)" --output input --side "$side" || true
+          done
       - name: Build portable report
         id: report
         env:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           PR_NUMBER: ${{ github.event.number }}
         run: |
-          python3 base/app/review.py --input input --output report --repo "$GITHUB_REPOSITORY" --commit "$HEAD_SHA" --title "Pull request #$PR_NUMBER" --tools semgrep bandit trivy trivy-iac --dependency-inventory
+          python3 base/app/review.py --input input --output report --repo "$GITHUB_REPOSITORY" --commit "$HEAD_SHA" --title "Pull request #$PR_NUMBER" --tools semgrep bandit trivy trivy-iac pmd --dependency-inventory
           if [[ "$(cat input/dependencies.cdx.exitcode)" == 0 ]]; then cp input/dependencies.cdx.json report/; fi
           mkdir -p report/evidence
-          find input -type f \( -name '*.sarif' -o -name '*.exitcode' -o -name 'head-trivy.native.json' -o -name 'dependencies.cdx.json' \) -exec cp {} report/evidence/ \;
+          find input -type f \( -name '*.sarif' -o -name '*.exitcode' -o -name 'head-trivy.native.json' -o -name 'dependencies.cdx.json' -o -name '*-pmd.scope.json' \) -exec cp {} report/evidence/ \;
           echo "new=$(jq '[.findings[] | select(.state=="New")] | length' report/report.json)" >> "$GITHUB_OUTPUT"
           echo "status=$(jq -r  'if all(.tools[]; .=="complete") and all(.dependency_inventory.artifacts[]; .status=="captured") then "complete" else "incomplete" end'  report/report.json)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
