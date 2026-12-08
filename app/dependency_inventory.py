@@ -74,7 +74,7 @@ def scores(value):
     for origin,metrics in sorted(value.items()):
         origin=string(origin,128)
         require(isinstance(metrics,dict))
-        for key,version in (("V2","2.0"),("V3","3.x"),("V4","4.0")):
+        for key,version in (("V2","2.0"),("V3","3.x"),("V40","4.0")):
             score=metrics.get(key+"Score")
             vector=metrics.get(key+"Vector")
             if score is None and vector is None:
@@ -94,11 +94,13 @@ def parse_trivy(doc,digest):
     rows=[]
     # A successful Trivy scan can omit Results entirely for an empty target.
     # Preserve the scan receipt; zero records does not mean comprehensive coverage.
-    for i,target in enumerate(bounded(doc.get("Results") or [])):
+    results=doc.get("Results")
+    for i,target in enumerate(bounded([] if results is None else results)):
         require(isinstance(target,dict))
         target_name=string(target["Target"],2048)
         ecosystem=string(target.get("Type",""),128)
-        for j,v in enumerate(bounded(target.get("Vulnerabilities") or [])):
+        values=target.get("Vulnerabilities")
+        for j,v in enumerate(bounded([] if values is None else values)):
             ident=string(v["VulnerabilityID"],160)
             require(bool(ident))
             ids=extract(ident,{"properties":{"cwe":v.get("CweIDs",[])}},{})

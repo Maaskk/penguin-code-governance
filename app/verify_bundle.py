@@ -67,6 +67,7 @@ def verify(archive, report):
         if not re.fullmatch(r"[a-z0-9_-]{1,48}", tool) or set(coverage[tool]) != {"head", "base"}:
             raise ValueError("Invalid scanner identity")
         partial = False
+        scanned = {}
         for side in ("head", "base"):
             receipt = coverage[tool][side]
             path = f"evidence/{side}-{tool}.sarif"
@@ -93,6 +94,7 @@ def verify(archive, report):
                 observations, observed_receipt = read_scan(local)
                 if observed_receipt != receipt:
                     raise ValueError("Scanner receipt differs from raw evidence")
+            scanned[side] = observations
             if side == "head":
                 originals = [{k:v for k,v in row.items() if k not in ("tool","state")} for row in by_tool[tool]]
                 if collections.Counter(json.dumps(x, sort_keys=True) for x in originals) != collections.Counter(json.dumps(x, sort_keys=True) for x in observations):
@@ -134,6 +136,25 @@ def verify(archive, report):
                 seen.add((ri,ix,pos))
             if not receipt["issues"] and seen != expected:
                 raise ValueError("Complete head omitted observations")
+        # Recompute the comparison as well as raw observation identity.
+        from collections import Counter
+        if __package__:
+            from .review import identity
+        else:
+            from review import identity
+        prior = Counter(map(identity, scanned.get("base", [])))
+        expected_states = Counter()
+        for row in scanned.get("head", []):
+            key = identity(row)
+            if coverage[tool]["base"]["issues"]:
+                state = "Baseline unavailable"
+            else:
+                state = "Existing" if prior[key] else "New"
+                if prior[key]:
+                    prior[key] -= 1
+            expected_states[(row["source_ref"], row["location_index"], state)] += 1
+        if expected_states != Counter((row["source_ref"], row["location_index"], row["state"]) for row in by_tool[tool]):
+            raise ValueError("Comparison state differs from raw baseline")
         if tools[tool] != ("incomplete" if partial else "complete"):
             raise ValueError("Coverage status conflicts with receipts")
     return "verified: artifact identity and observation references"

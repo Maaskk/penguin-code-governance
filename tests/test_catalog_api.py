@@ -57,3 +57,19 @@ class CatalogApiTest(unittest.TestCase):
         result=self.get("/api/agents/tools").json()
         self.assertEqual({x["role"] for x in result["tools"]},{"A1","A2","A3","A4"})
         self.assertEqual(result["dispatch"],"not_unified_yet")
+
+    def test_dependency_projection_scoped_pagination(self):
+        from app.dependency_inventory import project
+        from test_dependency_inventory import fixture_payloads
+        receipt={"sha256":None,"issues":["missing_artifact"],"results_read":0}
+        key=store.publish({"title":"Dependencies fixture","repo":"team/repo","commit":"b"*40,
+            "tools":{"semgrep":"incomplete"},"findings":[],
+            "coverage":{"semgrep":{"base":receipt,"head":receipt}},
+            "dependency_inventory":project(fixture_payloads())})
+        path=f"/api/runs/{key}/dependencies"
+        self.assertEqual(self.get(path,"other").status_code,404)
+        self.assertEqual(self.get(path+"?q=urllib3").json()["total"],1)
+        self.assertEqual(self.get(path+"?q=unmatched").json()["total"],0)
+        self.assertEqual(self.get(path+"?kind=vulnerabilities").json()["items"][0]["vulnerability_id"],"CVE-2020-1234")
+        self.assertEqual(self.get(path+"?kind=candidate_links").json()["total"],1)
+        self.assertEqual(self.get(f"/api/runs/{self.key}/dependencies").json()["status"],"not_published")

@@ -22,39 +22,7 @@ jobs:
       - name: Scan snapshots with the base branch policy
         run: bash base/app/scan.sh
       - name: Inspect dependency manifests with Trivy
-        env:
-          IMAGE: aquasec/trivy@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
-        run: |
-          cache="$RUNNER_TEMP/trivy-db"
-          mkdir -p "$cache"
-          docker pull "$IMAGE"
-          has_db=false
-          if docker run --rm -v "$cache:/cache" "$IMAGE" --cache-dir /cache fs --download-db-only; then
-            has_db=true
-          fi
-          capture() {
-            local dest="$1" code=0
-            shift
-            "$@" > "$dest" || code=$?
-            printf '%s\n' "$code" > "${dest%.*}.exitcode"
-          }
-          for side in base head; do
-            runner=(docker run --rm --network none --cpus=2 --memory=2g --cap-drop ALL
-              -v "$cache:/cache" -v "$PWD/$side:/src:ro" "$IMAGE" --cache-dir /cache fs
-              --disable-telemetry --offline-scan --skip-db-update --skip-java-db-update
-              --skip-check-update --ignorefile /dev/null --skip-dirs /src/.git)
-            if "$has_db"; then
-              capture "input/$side-trivy.native.json" "${runner[@]}" --scanners vuln --format json /src
-              if [[ "$(cat "input/$side-trivy.native.exitcode")" == 0 ]]; then
-                capture "input/$side-trivy.sarif" docker run --rm --network none --cpus=1 --memory=1g --cap-drop ALL \
-                  -v "$PWD/input:/input:ro" "$IMAGE" convert --format sarif "/input/$side-trivy.native.json"
-              fi
-            fi
-            capture "input/$side-trivy-iac.sarif" "${runner[@]}" --scanners misconfig --format sarif /src
-            if [[ "$side" == head ]]; then
-              capture input/dependencies.cdx.json "${runner[@]}" --format cyclonedx /src
-            fi
-          done
+        run: bash base/app/trivy_pipeline.sh
       - name: Build portable report
         id: report
         env:
