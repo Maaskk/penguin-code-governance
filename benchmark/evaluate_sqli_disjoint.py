@@ -32,7 +32,8 @@ def main():
     out=a.output.resolve()
     out.mkdir(mode=0o700,exist_ok=False)
     staged=out/"source"
-    staged.mkdir(mode=0o700)
+    staged.mkdir(mode=0o755)
+    staged.chmod(0o755)
     manifest=[]
     for name in labels:
         c=source.lookup(SOURCE+name,1,1)
@@ -40,9 +41,11 @@ def main():
         if hashlib.sha256(raw).hexdigest()!=c["sha256"]:
             raise ValueError("Source changed")
         (staged/name).write_bytes(raw)
+        (staged/name).chmod(0o444)
         manifest.append({"file":name,"sha256":c["sha256"]})
     policy=read_bound(POLICY,1024*1024,POLICY_SHA256)
     (out/"policy.yml").write_bytes(policy)
+    (out/"policy.yml").chmod(0o444)
     contract={"commit":PIN,"seed":SEED,"label_blob":LABEL_BLOB,"policy_sha256":POLICY_SHA256,
               "excluded_development_files":100,"files":manifest}
     (out/"manifest.json").write_text(json.dumps(contract,indent=2))

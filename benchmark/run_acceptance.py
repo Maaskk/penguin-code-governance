@@ -186,6 +186,9 @@ def main():
             assert_that(o["A4"]["status"]=="insufficient_evidence","unexpected review promotion")
         if run(name,cmd+["--output",path],requires=[checkout,base],check=verify_delegate):
             run(name+"_resume",cmd,check=lambda name=name:replay_check(name+"_resume"))
+            run(name+"_receipt",[py,"-m","app.delegation_receipt",checkout,base,
+                out/(name+".sqlite"),"--output",out/(name+"-receipt.json")],
+                check=lambda name=name:assert_that(load(out/(name+"-receipt.json"))["payload"]["review_required"] is True,"invalid receipt"))
     disjoint=[py,"benchmark/evaluate_sqli_disjoint.py",checkout,out/"disjoint-sql"]
     run("disjoint_sql",disjoint+(["--scan"] if a.scan else []),requires=[checkout])
     if not a.scan:
@@ -218,9 +221,11 @@ def main():
                 assert_that(type(prompt) is int and type(completion) is int and 0<=completion<=50 and 0<=prompt and prompt+completion<=4096,"usage not verified")
                 (hd/"usage.json").write_text(json.dumps({"requests":1,"prompt_tokens":prompt,
                    "completion_tokens":completion,"total_tokens":prompt+completion},indent=2))
-            run("hosted_delegation",[py,"benchmark/replay_task_delegation.py",checkout,base,hd/"agent.sqlite",
+            if run("hosted_delegation",[py,"benchmark/replay_task_delegation.py",checkout,base,hd/"agent.sqlite",
                 "--goal","evidence_gap","--mode","hosted","--output",hd/"result.json"],requires=[checkout,base],
-                extra_env=he,check=verify_hosted)
+                extra_env=he,check=verify_hosted):
+                run("hosted_delegation_receipt",[py,"-m","app.delegation_receipt",checkout,base,hd/"agent.sqlite",
+                    "--ledger",hd/"ledger.sqlite","--output",hd/"receipt.json"])
     else:
         skip("hosted_delegation","not requested; existing Groq receipt preserved",status="not_requested")
     skip("production_deployment","not authorized; separate team acceptance",status="not_requested")

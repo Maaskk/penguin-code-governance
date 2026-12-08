@@ -227,3 +227,5 @@ Mac a5a8f80: eight memory dispatch tests passed, both real paths and historical 
 ## Consolidated acceptance batch
 
 User requested one run instead of manual per-step validation. Added multi-tool hosted adapter, guarded DefectDojo v2 public scan plan/outbox, disjoint 40-file SQL experiment and offline-first acceptance runner for all Python suites and actual replay paths. All new implementation since 27b6332 remains unexecuted on Mac. Optional hosted and scanner flags are explicit, live external publication not included. No main/deploy/frontend changes. See consolidated-acceptance.md.
+
+Added standalone read-only compact delegation receipt and included it in consolidated acceptance. Revalidates immutable source evidence, reconstructs request/usage for hosted mode, no application admission or provider call. No live tests executed in assistant session.
