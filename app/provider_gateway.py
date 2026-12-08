@@ -100,7 +100,8 @@ def request_for(cfg,menu):
     if provider=="Gemini":
         path="/v1beta/models/"+model+":generateContent"
         body={"systemInstruction":{"parts":[{"text":PROMPT}]},"contents":[{"role":"user","parts":[{"text":content}]}],
-              "generationConfig":{"temperature":0,"maxOutputTokens":50,"responseMimeType":"application/json"}}
+              "generationConfig":{"temperature":0,"maxOutputTokens":50,"responseMimeType":"application/json",
+                                  "thinkingConfig":{"thinkingBudget":0}}}
     else:
         path={"Groq":"/openai/v1/chat/completions","OpenRouter":"/api/v1/chat/completions",
               "Alibaba":"/compatible-mode/v1/chat/completions"}[provider]
@@ -198,6 +199,7 @@ def followup(cfg,events,catalog,snapshot):
     tasks=tasks_for(events)
     receipt=choose(cfg,tasks)
     result={"schema":"appsec.catalog-followup.v1","decision":receipt,"lookup":None,
+            "lookup_status":"not_requested",
             "review_required":True,"applicability":"not_assessed"}
     action=receipt["action"]
     if receipt["status"]=="accepted" and action!="stop":
@@ -208,6 +210,9 @@ def followup(cfg,events,catalog,snapshot):
         lookup={"kind":task["kind"],"id":task["id"],"parent_receipt":task["parent_receipt"],
                 "status":q["status"],"total":q["total"],
                 "records":[{"id":r["id"],"source":r["source"],"record_sha256":digest(encode(r))} for r in q["items"]]}
+        existing={(r["id"],r["source"],r["record_sha256"]) for e in events for r in e["records"]}
+        lookup["additional_record_count"]=sum((r["id"],r["source"],r["record_sha256"]) not in existing for r in lookup["records"])
         lookup["receipt_id"]=digest(encode(lookup))
         result["lookup"]=lookup
+        result["lookup_status"]="completed"
     return result

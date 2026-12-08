@@ -61,8 +61,8 @@ class CatalogApiTest(unittest.TestCase):
         by_id={t["id"]:t for t in result["tools"]}
         self.assertEqual(by_id["verify.bundle"]["role"],"A1")
         self.assertEqual(by_id["review.prepare"]["role"],"A4")
-        self.assertEqual(by_id["verify.bundle"]["status"],"implemented_pending_runtime_acceptance")
-        self.assertEqual(by_id["review.prepare"]["status"],"implemented_pending_runtime_acceptance")
+        self.assertEqual(by_id["verify.bundle"]["status"],"runtime_validated")
+        self.assertEqual(by_id["review.prepare"]["status"],"runtime_validated")
 
     def test_dependency_projection_scoped_pagination(self):
         from app.dependency_inventory import project

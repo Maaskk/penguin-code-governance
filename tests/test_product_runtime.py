@@ -115,3 +115,43 @@ class ProductRuntimeTest(unittest.TestCase):
         results=r["outputs"]["A3_investigate"]["lookups"]
         self.assertTrue(any(x["tool"]=="catalog.certfr" and x["total"]==1 for x in results))
         self.assertEqual(r["outputs"]["A4_review"]["automatic_decisions"],0)
+
+    def test_hosted_followup_real_runtime_and_no_repeat(self):
+        from test_provider_gateway import ENV,response
+        from app.durable_workflow import encode
+        bundle=self.make_bundle("trivy",native=True)
+        public=self.root/"public.zip"
+        with zipfile.ZipFile(bundle) as src,zipfile.ZipFile(public,"w") as dst:
+            for name in src.namelist():
+                raw=src.read(name)
+                if name=="report.json":
+                    report=json.loads(raw)
+                    report.update(repo="synthetic/dependency-fixture",commit="a"*40)
+                    raw=encode(report)
+                dst.writestr(name,raw)
+        for provider in ("Groq","OpenRouter","Gemini","Alibaba"):
+            with self.subTest(provider=provider),patch.dict(os.environ,ENV,clear=True),patch("app.provider_gateway.http.client.HTTPSConnection") as conn:
+                conn.return_value.getresponse.return_value.status=200
+                conn.return_value.getresponse.return_value.read.return_value=encode(response(provider))
+                db=self.root/(provider+".sqlite")
+                args=(public,self.catalog,db,"synthetic/dependency-fixture","a"*40)
+                r=run(*args,provider=provider)
+                self.assertEqual(r["status"],"review_ready")
+                self.assertEqual(r["model_requests"],1)
+                a3=r["outputs"]["A3_investigate"]["hosted_followup"]
+                self.assertEqual(a3["decision"]["status"],"accepted")
+                self.assertEqual(a3["lookup"]["kind"],"certfr")
+                self.assertEqual(a3["lookup"]["id"],"CERTFR-2020-AVI-001")
+                self.assertEqual(a3["lookup"]["additional_record_count"],0)
+                self.assertEqual(r["outputs"]["A4_review"]["hosted_followup_receipt"],a3)
+                self.assertEqual(r["outputs"]["A4_review"]["automatic_decisions"],0)
+                again=run(*args,provider=provider)
+                self.assertEqual(again["executed_stages_this_invocation"],[])
+                self.assertEqual(again["outputs"],r["outputs"])
+                conn.return_value.request.assert_called_once()
+
+    def test_hosted_rejected_for_private_scope(self):
+        with patch("app.provider_gateway.http.client.HTTPSConnection") as conn:
+            with self.assertRaises(ValueError):
+                self.invoke(provider="Groq")
+            conn.assert_not_called()

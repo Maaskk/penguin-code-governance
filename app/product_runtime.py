@@ -1,7 +1,8 @@
 """B3 shared review runtime: verified scanner artifacts -> human review.
 
-Trusted local worker; no target execution, publication, hosted inference or
-automatic decisions. Raw source and advisory descriptions are not persisted.
+Trusted local worker; no target execution, publication or automatic decisions.
+Optional hosted A3 followup is limited to an authorized public fixture and a
+fixed vocabulary. Raw source and advisory descriptions are not persisted.
 """
 import argparse
 from contextlib import closing

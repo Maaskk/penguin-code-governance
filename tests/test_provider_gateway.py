@@ -6,7 +6,7 @@ from app.provider_gateway import config,choose,request_for,parse,tasks_for,follo
 from app.durable_workflow import encode
 
 EVENTS=[{"tool":"catalog."+k,"relation":True,"receipt_id":"a"*64,
-         "records":[{"id":i,"source":"fixture"}]} for k,i in (
+         "records":[{"id":i,"source":"fixture","record_sha256":"b"*64}]} for k,i in (
              ("osv","GHSA-abcd-efgh-ijkl"),("certfr","CERTFR-2026-AVI-001"),("attack_patterns","CAPEC-66"))]
 ENV={"APPSEC_HOSTED_OPT_IN":"yes","APPSEC_PUBLIC_BENCHMARK_CONSENT":"yes","APPSEC_GROQ_FREE_CONFIRMED":"yes",
      "APPSEC_GEMINI_FREE_CONFIRMED":"yes","APPSEC_ALIBABA_FREE_ONLY_CONFIRMED":"yes",
