@@ -189,6 +189,14 @@ def main():
             run(name+"_receipt",[py,"-m","app.delegation_receipt",checkout,base,
                 out/(name+".sqlite"),"--output",out/(name+"-receipt.json")],
                 check=lambda name=name:assert_that(load(out/(name+"-receipt.json"))["payload"]["review_required"] is True,"invalid receipt"))
+    ap=out/"adaptive.json"
+    acmd=[py,"benchmark/replay_adaptive_delegation.py",checkout,base,out/"adaptive.sqlite","--goal","coverage_gap"]
+    def verify_adaptive():
+        _,o=completed(ap,["A2_plan","A3_first","A4_feedback","A3_followup","A4_final"])
+        assert_that(o["A4_final"]["tool_executions"]==2,"expected both distinct tools for recorded dependency witness")
+        assert_that(o["A4_final"]["review_required"] is True,"review lost")
+    if run("adaptive_feedback",acmd+["--output",ap],requires=[checkout,base],check=verify_adaptive):
+        run("adaptive_feedback_resume",acmd,check=lambda:replay_check("adaptive_feedback_resume"))
     disjoint=[py,"benchmark/evaluate_sqli_disjoint.py",checkout,out/"disjoint-sql"]
     run("disjoint_sql",disjoint+(["--scan"] if a.scan else []),requires=[checkout])
     if not a.scan:
