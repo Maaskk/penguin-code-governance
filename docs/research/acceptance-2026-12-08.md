@@ -55,3 +55,7 @@ Review budget 25: scanner 13 positive/12 negative, evidence 15/10, +2 positive, 
 ## Full R1 release-candidate regression
 
 Mac b038c4799f34349062dcb5b2f2eeb7ce07c2b09e: 347 Python tests run, zero skipped, 86 acceptance steps passed, zero failed/blocked, four not requested. Offline checks passed. Docker and JDK available; Ollama CLI present but loopback metadata unavailable; Gitleaks image not configured; DefectDojo URL/token absent. No generation, new scan or external publication. This is the single-revision offline release checkpoint, not production approval.
+
+## Focused R1 finishing checkpoint
+
+Mac edfcb5601bff4a1b663c0fff9f48ec6060e1fca5: 29/29 focused tests (6 adapter, 7 scope, 5 reconcile, 6 Gitleaks normalization, 5 finish runner), preflight passed. Verified saved b038c47 full acceptance summary SHA-256 242855aa6e97f40141600d2c7d1801a8434b80e4aaeeb9a166fd4b959df222af (347 tests, 86 passed steps). Twelve new test cases, not a single full 359-test run. No Gitleaks image, Ollama loopback unavailable, no DefectDojo URL/token. No live acceptance or production approval. No need to repeat the focused suite just to provision optional public artifacts.
