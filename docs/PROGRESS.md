@@ -175,3 +175,7 @@ Operator screenshot confirms real hosted receipt in Studio; current frontend is 
 ## Paired A3 development experiment
 
 Operator at c28ac7c: 29/29 focused tests passed. New Groq evidence-first-v2 request accepted, stop, 158 tokens, no verification tools. Exported receipt SHA-256 897dab74e6c6caf205445c1d238b4eb0c43ee953b56e2a0bbb2d04718b697145. Local deterministic control on the same public row completed resource and flow with supported statuses, zero model attempts. Added read-only paired comparison, six authored regression tests and a baseline-first A3/A4 design note. Tests not executed in assistant environment; actual comparison CLI pending Mac. No further inference, deployment or main merge. No accuracy, exploitability or compliance claim.
+
+## Baseline-first digest use context
+
+Mac at 40bc359: six comparison tests passed in 0.073s, actual paired export validated equal input and runtime hashes. Added parse-only Java digest-use observer, immutable citation bridge, mandatory local baseline and public replay CLI. Seven real Git/JDK test methods authored, not executed here. Public row inspected directly at pinned commit but new parser not executed. A write-named call is not proof of storage or cryptographic purpose; no model inference, new scanner accuracy, deployment, main merge or frontend changes.
