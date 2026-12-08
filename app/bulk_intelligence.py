@@ -294,7 +294,7 @@ def import_sources(previous,output,jobs,*,expected_snapshot=None):
                             body=canonical(row)
                             require(len(body.encode())<=2*1024*1024,"Projected record too large")
                             db.execute("INSERT INTO entries VALUES(?,?,?,?,?)",(kind,row["id"],name,row["title"],body))
-                            for target in row.get("aliases",[]) if kind=="osv" else row.get("related_cwe_ids",[]) if kind=="attack_patterns" else []:
+                            for target in row.get("aliases",[]) if kind=="osv" else row.get("related_cwe_ids",[]) if kind=="attack_patterns" else row.get("cve_ids",[]) if kind=="certfr" else []:
                                 db.execute("INSERT OR IGNORE INTO catalog_links VALUES(?,?,?,?)",(kind,target,row["id"],name))
                             count+=1
                             state=row.get("status") or ("withdrawn" if row.get("withdrawn") else "active")

@@ -73,3 +73,15 @@ class CatalogApiTest(unittest.TestCase):
         self.assertEqual(self.get(path+"?kind=vulnerabilities").json()["items"][0]["vulnerability_id"],"CVE-2020-1234")
         self.assertEqual(self.get(path+"?kind=candidate_links").json()["total"],1)
         self.assertEqual(self.get(f"/api/runs/{self.key}/dependencies").json()["status"],"not_published")
+
+    def test_certfr_index_and_related(self):
+        import sqlite3
+        from app.vulnerability_catalog import canonical
+        with sqlite3.connect(os.environ["PENGUIN_CATALOG_DB"]) as db:
+            db.execute("CREATE TABLE catalog_links(kind TEXT,target TEXT,id TEXT,source TEXT,PRIMARY KEY(kind,target,id,source))")
+            row={"id":"CERTFR-2026-AVI-0200","title":"Fixture","description":"French advisory","cve_ids":["CVE-2026-2749"]}
+            db.execute("INSERT INTO entries VALUES(?,?,?,?,?)",("certfr",row["id"],"certfr:avis",row["title"],canonical(row)))
+            db.execute("INSERT INTO catalog_links VALUES(?,?,?,?)",("certfr","CVE-2026-2749",row["id"],"certfr:avis"))
+        self.assertEqual(self.get("/api/catalog/certfr?q=French").json()["total"],1)
+        self.assertEqual(self.get("/api/catalog/certfr/CVE-2026-2749/related").json()["total"],1)
+        self.assertEqual(self.client.get("/api/catalog/certfr").status_code,401)
