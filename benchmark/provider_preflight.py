@@ -7,6 +7,7 @@ import re
 import socket
 import ssl
 import subprocess
+from decimal import Decimal, InvalidOperation
 
 PROVIDERS = {
     'OpenRouter': ('OPENROUTER_API_KEY', 'openrouter.ai', '/api/v1/key', 'Authorization', 'Bearer '),
@@ -114,6 +115,67 @@ def inspect(provider):
     return {'status': reason, **curl_status(host, path, header, value)}
 
 
+def free_text_models(doc):
+    """Discover explicit free text variants; catalog is not inference eligibility proof."""
+    if not isinstance(doc, dict) or not isinstance(doc.get('data'), list):
+        raise ValueError('Invalid model catalog')
+    rows = doc['data']
+    if len(rows) > 10000:
+        raise ValueError('Catalog exceeds limit')
+    found = {}
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        name = row.get('id')
+        if not isinstance(name, str) or not re.fullmatch(r'[A-Za-z0-9._-]+/[A-Za-z0-9._-]+:free', name):
+            continue
+        architecture, pricing = row.get('architecture'), row.get('pricing')
+        if not isinstance(architecture, dict) or not isinstance(pricing, dict):
+            continue
+        inputs, outputs = architecture.get('input_modalities'), architecture.get('output_modalities')
+        if not isinstance(inputs, list) or not isinstance(outputs, list) or 'text' not in inputs or 'text' not in outputs:
+            continue
+        # Fail closed for missing token prices, and any reported nonzero charge.
+        if not {'prompt', 'completion'} <= pricing.keys():
+            continue
+        try:
+            if not all(type(value) in (str, int, float) and Decimal(str(value)).is_finite()
+                       and Decimal(str(value)) == 0 for value in pricing.values()):
+                continue
+        except (InvalidOperation, ValueError):
+            continue
+        params = row.get('supported_parameters', [])
+        params = params if isinstance(params, list) else []
+        found[name] = {'id': name, 'tools': 'tools' in params,
+                       'structured_outputs': 'structured_outputs' in params,
+                       'response_format': 'response_format' in params}
+    return [found[name] for name in sorted(found)]
+
+
+def discover_openrouter():
+    # Public catalog only: no credential, no inference, no redirects.
+    conn = None
+    try:
+        conn = http.client.HTTPSConnection('openrouter.ai', timeout=20)
+        conn.request('GET', '/api/v1/models', headers={'Accept': 'application/json'})
+        response = conn.getresponse()
+        if response.status != 200:
+            return {'status': 'http_error', 'http_status': response.status}
+        raw = response.read(8*1024*1024+1)
+        if len(raw) > 8*1024*1024:
+            return {'status': 'response_too_large'}
+        models = free_text_models(json.loads(raw))
+        return {'status': 'catalog_ok', 'free_text_model_count': len(models),
+                'listed_models': [m['id'] for m in models], 'capabilities': models,
+                'inference_verified': False}
+    except (OSError, http.client.HTTPException, ValueError, TypeError, RecursionError):
+        return {'status': 'catalog_unavailable_or_invalid'}
+    finally:
+        if conn is not None:
+            conn.close()
+
+
 if __name__ == '__main__':
-    print(json.dumps({'inference_requests': 0,
-                      'providers': {name: inspect(name) for name in (*PROVIDERS, 'Alibaba')}}, indent=2))
+    providers = {name: inspect(name) for name in (*PROVIDERS, 'Alibaba')}
+    providers['OpenRouter']['free_catalog'] = discover_openrouter()
+    print(json.dumps({'inference_requests': 0, 'providers': providers}, indent=2))

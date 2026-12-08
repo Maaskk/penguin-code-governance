@@ -3,7 +3,7 @@ import os
 import ssl
 import unittest
 from unittest.mock import patch
-from benchmark.provider_preflight import inspect, curl_status
+from benchmark.provider_preflight import inspect, curl_status, free_text_models, discover_openrouter
 
 
 class PreflightTest(unittest.TestCase):
@@ -82,3 +82,22 @@ class PreflightTest(unittest.TestCase):
             self.assertEqual(self.conn.return_value.request.call_args.args,
                              ('GET', '/api/v1/models?providers=qwen&page_no=1&page_size=20'))
             self.assertNotIn('fixture-alibaba', json.dumps(result))
+
+    def test_free_catalog_filters_paid_unknown_and_non_text(self):
+        base = {'id': 'org/model:free', 'pricing': {'prompt': '0', 'completion': '0', 'request': '0'},
+                'architecture': {'input_modalities': ['text'], 'output_modalities': ['text']},
+                'supported_parameters': ['tools', 'response_format']}
+        rows = [base, dict(base, id='org/paid'), dict(base, id='org/unknown:free', pricing={'prompt': '0'}),
+                dict(base, id='org/charge:free', pricing={'prompt': '0', 'completion': '0', 'request': '0.01'}),
+                dict(base, id='org/image:free', architecture={'input_modalities': ['text'], 'output_modalities': ['image']}),
+                dict(base, id='org/invalid:free', pricing={'prompt': 'NaN', 'completion': '0'})]
+        self.assertEqual(free_text_models({'data': rows}), [
+            {'id': 'org/model:free', 'tools': True, 'structured_outputs': False, 'response_format': True}])
+
+    def test_public_catalog_never_sends_key(self):
+        self.reply.read.return_value = b'{"data":[]}'
+        result = discover_openrouter()
+        self.assertEqual(result['free_text_model_count'], 0)
+        self.assertFalse(result['inference_verified'])
+        self.assertEqual(self.conn.return_value.request.call_args.args, ('GET', '/api/v1/models'))
+        self.assertEqual(self.conn.return_value.request.call_args.kwargs['headers'], {'Accept': 'application/json'})
