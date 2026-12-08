@@ -393,6 +393,7 @@ async function start() {
   }
   $('studio').ontoggle=renderStudio;
   $('execution-history').onchange=renderStudio;
+  if(url.hash==='#studio')$('studio').open=true;
   $('identity').textContent=data.user;
   for(const repo of new Set(runs.map(r=>r.repo))){
     option($('repo'),repo,repo);
