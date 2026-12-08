@@ -20,6 +20,7 @@ from .source_evidence import GitEvidence,EvidenceError,OID
 from .vulnerability_metadata import summarize,validate
 from .vulnerability_catalog import Catalog
 from .secret_restrictions import restricted_files
+from .provider_gateway import config,followup,PROVIDERS
 
 STAGES=("A1_intake","A2_correlate","A3_investigate","A4_review")
 MAX_CASES=32
@@ -71,7 +72,7 @@ def runtime_hash():
     root=Path(__file__).parent
     files=("product_runtime.py","agents.py","durable_workflow.py","verify_bundle.py","review.py",
            "source_evidence.py","vulnerability_catalog.py","vulnerability_metadata.py",
-           "dependency_inventory.py","secret_restrictions.py","sarif_levels.py")
+           "dependency_inventory.py","secret_restrictions.py","sarif_levels.py","provider_gateway.py")
     return digest(encode({p:hashfile(root/p) for p in files}))
 
 
@@ -155,7 +156,7 @@ def lookup_specs(taxonomy):
 
 
 def run(bundle,catalog_path,database,repository,commit,*,checkout=None,max_cases=MAX_CASES,
-        secret_bundle=None):
+        secret_bundle=None,provider=None,model=None):
     require(type(max_cases) is int and 1<=max_cases<=MAX_CASES)
     bundle=Path(bundle);catalog_path=Path(catalog_path)
     require(bundle.is_file() and not bundle.is_symlink() and catalog_path.is_file() and not catalog_path.is_symlink())
@@ -172,11 +173,17 @@ def run(bundle,catalog_path,database,repository,commit,*,checkout=None,max_cases
         require(secret_report["tools"]=={"gitleaks":"incomplete"},"Expected restricted companion report")
         restricted|=restricted_files(secret_report)
         secret_hash=hashfile(secret_bundle)
+    gateway=config(provider,model) if provider else None
+    if gateway:
+        require(repository=="synthetic/dependency-fixture" and commit=="a"*40 and checkout is None and secret_bundle is None,
+                "Hosted pilot limited to operator-authorized public dependency fixture")
     contract={"schema":"appsec.product-runtime.v1","repository":repository,"commit":commit,
               "bundle_sha256":bundle_hash,"catalog_sha256":catalog_hash,"snapshot":snapshot,
               "runtime_sha256":runtime_hash(),"checkout":str(Path(checkout).resolve()) if checkout else None,
               "secret_bundle_sha256":secret_hash,"max_cases":max_cases,"max_lookups":MAX_LOOKUPS,
-              "mode":"deterministic_local"}
+              "mode":"public_catalog_hosted_followup" if gateway else "deterministic_local"}
+    if gateway:
+        contract["gateway"]=gateway
     db=private_db(database)
     executed=[]
     def execute(stage,previous):
@@ -226,9 +233,12 @@ def run(bundle,catalog_path,database,repository,commit,*,checkout=None,max_cases
                      "taxonomy":case["taxonomy"],"lookup_receipts":refs,"deferred_lookups":missing,
                      "taxonomy_limit_reached":any(len(tax.get(k,[]))>8 for k in ("cve_ids","cwe_ids","advisory_ids")),
                      "applicability":"not_assessed","review_required":True})
-            return {"tool":"catalog.lookup","snapshot":snapshot,"lookups":events,
+            result={"tool":"catalog.lookup","snapshot":snapshot,"lookups":events,
                     "actual_queries":len(events),"investigations":investigations,
                     "semantic_verifiers":"not_dispatched_generic_scope"}
+            if gateway:
+                result["hosted_followup"]=followup(gateway,events,catalog,snapshot)
+            return result
         if stage=="A4_review":
             requirements={}
             queue=[]
@@ -247,7 +257,8 @@ def run(bundle,catalog_path,database,repository,commit,*,checkout=None,max_cases
             return {"tool":"review.prepare","queue":queue,"requirements":requirements,
                     "actual_requirement_queries":len(requirements),
                     "deferred_cases":previous["A2_correlate"]["deferred_cases"],
-                    "automatic_decisions":0,"review_required":True}
+                    "automatic_decisions":0,"review_required":True,
+                    **({"hosted_followup_receipt":previous["A3_investigate"]["hosted_followup"]} if gateway else {})}
         raise ValueError("Unknown role")
     for _ in STAGES:
         result=advance(db,contract,execute,stages=STAGES)
@@ -257,14 +268,18 @@ def run(bundle,catalog_path,database,repository,commit,*,checkout=None,max_cases
     require(hashfile(bundle)==bundle_hash and hashfile(catalog_path)==catalog_hash,"Input changed during run")
     if secret_bundle is not None:
         require(hashfile(secret_bundle)==secret_hash,"Companion changed during run")
+    hosted=result["outputs"].get("A3_investigate",{}).get("hosted_followup",{})
+    attempted=hosted.get("decision",{}).get("attempted",False)
+    # A failed/in-flight A3 stage may have attempted a call; never report a certain zero.
+    uncertain=bool(gateway and result["pending_stage"]=="A3_investigate" and result["status"] in ("failed","in_flight"))
     return {"schema":"appsec.product-runtime-result.v1","contract":contract,
             "status":result["status"],"completed":result["completed"],"outputs":result["outputs"],
-            "executed_stages_this_invocation":executed,"model_requests":0,"fresh_scanner_runs":0,
+            "executed_stages_this_invocation":executed,"model_requests":None if uncertain else int(attempted),"fresh_scanner_runs":0,
             "review_required":True,"production_approved":False,
             "limitations":["trusted_operator_bundle_to_repository_binding","local_read_only_catalog",
                            "source_location_not_semantic_proof","bounded_selection_not_full_triage",
                            "no_native_to_sarif_identity_link","no_private_source_transmission",
-                           "no_unified_hosted_provider_or_workspace_admission_yet"]}
+                           "hosted_pilot_public_fixture_only","no_workspace_admission_yet"]}
 
 
 def main():
@@ -277,12 +292,14 @@ def main():
     p.add_argument("--checkout",type=Path)
     p.add_argument("--secret-bundle",type=Path)
     p.add_argument("--max-cases",type=int,default=MAX_CASES)
+    p.add_argument("--provider",choices=PROVIDERS)
+    p.add_argument("--model")
     p.add_argument("--output",type=Path,required=True)
     a=p.parse_args()
     os.umask(0o077)
     require(not a.output.exists() and not a.output.is_symlink(),"New output required")
     result=run(a.bundle,a.catalog,a.database,a.repo,a.commit,checkout=a.checkout,
-               max_cases=a.max_cases,secret_bundle=a.secret_bundle)
+               max_cases=a.max_cases,secret_bundle=a.secret_bundle,provider=a.provider,model=a.model)
     a.output.write_bytes(encode(result)+b"\n")
     print(json.dumps({"status":result["status"],"completed":result["completed"],
                       "executed_stages":result["executed_stages_this_invocation"],
