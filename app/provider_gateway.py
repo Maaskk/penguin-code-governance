@@ -24,6 +24,7 @@ ID_PATTERNS={"osv":r"[A-Za-z0-9][A-Za-z0-9_.-]{0,159}",
 PROMPT=("Choose one follow-up evidence lookup from this public security catalog menu. "
         "osv retrieves package advisory details; certfr retrieves French security publications; "
         "attack_patterns retrieves weakness context. Prefer a relevant lookup over stop when available. "
+        "next_page means unread related records; prefer it to repeat_exact when available. "
         "This is not a vulnerability verdict. Return only JSON {\"action\":\"t1\"} with an available task id, or stop.")
 
 
@@ -44,7 +45,7 @@ def config(provider,model=None):
         workspace=os.getenv("APPSEC_ALIBABA_WORKSPACE_ID","")
         require(re.fullmatch(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?",workspace),"Alibaba workspace required")
         host=workspace+".ap-southeast-1.maas.aliyuncs.com"
-    return {"provider":provider,"model":model,"host":host,"policy":"one_public_catalog_choice_v1"}
+    return {"provider":provider,"model":model,"host":host,"policy":"one_public_catalog_choice_v2"}
 
 
 def readiness(cfg):
@@ -64,18 +65,36 @@ def tasks_for(events):
     # Only explicit related-record identities. No model-supplied search text.
     # Round-robin across source kinds so a large OSV result cannot crowd out CERT-FR.
     groups={k:[] for k in KINDS}
+    pages=[]
     seen=set()
     for event in events:
         kind=event["tool"].removeprefix("catalog.")
         if kind not in groups or not event["relation"]:
             continue
+        # A3 reads the first three rows. If more exist, offer the next page
+        # before repeating exact lookups. The model never controls the offset.
+        target=event.get("id")
+        offset=len(event["records"])
+        total=event.get("total",0)
+        pattern=r"CWE-[1-9][0-9]{0,7}" if kind=="attack_patterns" else r"CVE-[0-9]{4}-[0-9]{4,}"
+        if (event.get("truncated") is True and type(total) is int and 0<offset<total and
+                isinstance(target,str) and re.fullmatch(pattern,target) and (kind,target,"page") not in seen):
+            seen.add((kind,target,"page"))
+            pages.append({"kind":kind,"id":target,"offset":offset,
+                          "operation":"next_page","parent_receipt":event["receipt_id"]})
         for row in event["records"]:
             ident=row["id"]
             if not re.fullmatch(ID_PATTERNS[kind],ident) or (kind,ident) in seen:
                 continue
             seen.add((kind,ident))
-            groups[kind].append({"kind":kind,"id":ident,"parent_receipt":event["receipt_id"]})
+            groups[kind].append({"kind":kind,"id":ident,"operation":"repeat_exact","parent_receipt":event["receipt_id"]})
     tasks=[]
+    # Only offer new-page tasks when they exist. Otherwise retain exact
+    # confirmation as an explicit fallback, not a claim of new evidence.
+    if pages:
+        for t in pages[:8]:
+            tasks.append(dict(t,action="t"+str(len(tasks)+1)))
+        return tasks
     while len(tasks)<8 and any(groups.values()):
         for kind in KINDS:
             if groups[kind] and len(tasks)<8:
@@ -88,13 +107,15 @@ def menu_for(tasks):
     menu=[]
     for i,t in enumerate(tasks,1):
         require(t["action"]=="t"+str(i) and t["kind"] in KINDS,"Invalid task")
-        menu.append({"action":t["action"],"kind":t["kind"]})
+        operation=t.get("operation","repeat_exact")
+        require(operation in ("next_page","repeat_exact"),"Invalid operation")
+        menu.append({"action":t["action"],"kind":t["kind"],"operation":operation})
     return menu
 
 
 def request_for(cfg,menu):
-    require(1<=len(menu)<=8 and all(set(r)=={"action","kind"} and r["action"]=="t"+str(i)
-            and r["kind"] in KINDS for i,r in enumerate(menu,1)),"Invalid public menu")
+    require(1<=len(menu)<=8 and all(set(r)=={"action","kind","operation"} and r["action"]=="t"+str(i)
+            and r["kind"] in KINDS and r["operation"] in ("next_page","repeat_exact") for i,r in enumerate(menu,1)),"Invalid public menu")
     provider,model=cfg["provider"],cfg["model"]
     content=encode({"tasks":menu}).decode()
     if provider=="Gemini":
@@ -205,9 +226,13 @@ def followup(cfg,events,catalog,snapshot):
     if receipt["status"]=="accepted" and action!="stop":
         task=next(t for t in tasks if t["action"]==action)
         # Local execution, not a provider tool call; exact public identifier.
-        q=catalog.query(task["kind"],exact=task["id"],limit=3)
+        if task["operation"]=="next_page":
+            q=catalog.related(task["kind"],task["id"],limit=3,offset=task["offset"])
+        else:
+            q=catalog.query(task["kind"],exact=task["id"],limit=3)
         require(q["snapshot"]==snapshot,"Catalog snapshot changed")
-        lookup={"kind":task["kind"],"id":task["id"],"parent_receipt":task["parent_receipt"],
+        lookup={"kind":task["kind"],"id":task["id"],"operation":task["operation"],
+                "offset":task.get("offset",0),"parent_receipt":task["parent_receipt"],
                 "status":q["status"],"total":q["total"],
                 "records":[{"id":r["id"],"source":r["source"],"record_sha256":digest(encode(r))} for r in q["items"]]}
         existing={(r["id"],r["source"],r["record_sha256"]) for e in events for r in e["records"]}

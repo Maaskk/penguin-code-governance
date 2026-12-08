@@ -89,3 +89,24 @@ class GatewayTest(unittest.TestCase):
         with patch.dict(os.environ,ENV,clear=True),patch("app.provider_gateway.choose",return_value={"status":"accepted","action":"stop"}):
             self.assertIsNone(followup(config("Groq"),EVENTS,c,"snap")["lookup"])
             c.query.assert_not_called()
+
+    def test_unread_pages_preferred_and_executed(self):
+        event=dict(EVENTS[2],id="CWE-89",total=6,truncated=True,records=[
+            {"id":"CAPEC-"+str(i),"source":"capec","record_sha256":"b"*64} for i in (1,2,3)])
+        tasks=tasks_for([EVENTS[0],event])
+        self.assertEqual(len(tasks),1)
+        self.assertEqual(tasks[0]["operation"],"next_page")
+        self.assertEqual(tasks[0]["offset"],3)
+        c=Mock()
+        c.related.return_value={"snapshot":"snap","status":"found","total":6,
+                                "items":[{"id":"CAPEC-4","source":"capec"}]}
+        with patch.dict(os.environ,ENV,clear=True),patch("app.provider_gateway.choose",return_value={"status":"accepted","action":"t1"}):
+            r=followup(config("Groq"),[EVENTS[0],event],c,"snap")
+        c.related.assert_called_once_with("attack_patterns","CWE-89",limit=3,offset=3)
+        c.query.assert_not_called()
+        self.assertEqual(r["lookup"]["additional_record_count"],1)
+        self.assertEqual(r["lookup"]["operation"],"next_page")
+
+    def test_no_page_without_explicit_truncation(self):
+        task=tasks_for([dict(EVENTS[0],id="CVE-2021-44228",total=100,truncated=False)])[0]
+        self.assertEqual(task["operation"],"repeat_exact")

@@ -30,10 +30,14 @@ SUITES=("test_provider_gateway","test_product_runtime","test_durable_workflow","
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--live-providers",action="store_true")
+    p.add_argument("--providers",nargs="+",choices=PROVIDERS,default=list(PROVIDERS),
+                   help="Explicit subset; do not repeat previously accepted providers")
     p.add_argument("--catalog",type=Path,default=CATALOG)
     p.add_argument("--bundle",type=Path,default=BUNDLE)
     p.add_argument("--openrouter-model",default="google/gemma-4-26b-a4b-it:free")
     a=p.parse_args()
+    if len(set(a.providers))!=len(a.providers):
+        p.error("Duplicate provider selection")
     def git(*args):
         return subprocess.check_output(["git","-C",str(ROOT),*args],text=True,timeout=20).strip()
     if git("branch","--show-current")!="integration/r1-platform" or git("status","--porcelain","--untracked-files=no"):
@@ -42,7 +46,7 @@ def main():
     out=Path(tempfile.mkdtemp(prefix="product-b3-providers-",dir=STATE))
     print("Results:",out,flush=True)
     summary={"schema":"appsec.product-b3-providers.v1","engine_commit":git("rev-parse","HEAD"),
-             "tests":[],"providers":[],"max_generation_attempts":4 if a.live_providers else 0,
+             "tests":[],"providers":[],"selected_providers":a.providers,"max_generation_attempts":len(a.providers) if a.live_providers else 0,
              "fresh_scanner_runs":0,"production_approved":False}
     def save():
         tmp=out/"summary.tmp";tmp.write_text(json.dumps(summary,indent=2)+"\n");tmp.replace(out/"summary.json")
@@ -70,7 +74,7 @@ def main():
         raise ValueError("Expected accepted CERT-FR catalog")
     # Explicit live switch authorizes this public fixture, not paid inference.
     os.environ.update(APPSEC_HOSTED_OPT_IN="yes",APPSEC_PUBLIC_BENCHMARK_CONSENT="yes")
-    for provider in PROVIDERS:
+    for provider in a.providers:
         row={"provider":provider,"status":"not_attempted","generation_attempts":0}
         summary["providers"].append(row)
         try:
@@ -91,6 +95,7 @@ def main():
                     catalog=discover_openrouter()
                     row["free_catalog_status"]=catalog["status"]
                     row["free_model_count"]=catalog.get("free_text_model_count")
+                    row["eligible_free_models"]=catalog.get("listed_models",[])
                     if cfg["model"] not in catalog.get("listed_models",[]):
                         row["reason"]="model_not_in_current_zero_price_text_catalog"
                 elif cfg["model"] not in metadata.get("listed_models",[]) and "models/"+cfg["model"] not in metadata.get("listed_models",[]):
@@ -122,13 +127,15 @@ def main():
     summary["generation_attempts"]=sum(attempts) if all(type(n) is int for n in attempts) else None
     summary["accepted_responses"]=sum(r["status"]=="accepted" for r in summary["providers"])
     summary["executed_followups"]=sum(r.get("lookup") is not None for r in summary["providers"])
-    summary["status"]="all_four_provider_checks_passed" if summary["accepted_responses"]==4 else "partial_or_blocked"
+    summary["additional_records"]=sum((r.get("lookup") or {}).get("additional_record_count",0) for r in summary["providers"])
+    good=summary["accepted_responses"]==len(a.providers)
+    summary["status"]=("all_four_provider_checks_passed" if len(a.providers)==4 else "selected_provider_checks_passed") if good else "partial_or_blocked"
     summary["limitations"]=["public_fixture_only","one_attempt_per_provider","no_paid_fallback",
         "external_free_account_controls_operator_asserted_not_billing_attestation",
         "followup_may_reconfirm_existing_record","no_model_accuracy_or_security_verdict_claim",
         "no_workspace_admission_or_deployment"]
     save();print(json.dumps(summary,indent=2));print("Summary:",out/"summary.json")
-    return 0 if summary["status"]=="all_four_provider_checks_passed" else 1
+    return 0 if good else 1
 
 if __name__=="__main__":
     raise SystemExit(main())
