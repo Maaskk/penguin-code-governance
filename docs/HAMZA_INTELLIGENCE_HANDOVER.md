@@ -49,3 +49,7 @@ All inputs and screenshots from earlier frontend work remain in their branches. 
 2. Independently review CPE subset matching and NVD environmental assumptions before HTTP admission. Add broader NIST test vectors and Maven/GIT comparators only with accepted semantics.
 3. Validate freshness thresholds and source shrinkage policy with source owners. The 20 percent shrink guard is a pilot default chosen in this implementation.
 4. Extend CERT-FR details, OSV refresh and ANSSI references after blocking live source acceptance. Preserve source licenses and original scientific artifacts.
+
+## Review delivery
+
+Draft PR https://github.com/Maaskk/penguin-code-governance/pull/7 targets integration/r1-platform and was opened by HamzaElhaddaji. Implementation acceptance is pinned to d92d547. Documentation delivery was dce4ef6. A subsequent git merge-tree check against integration a2c8528 completed without conflicts. Team review and integration testing remain pending.
