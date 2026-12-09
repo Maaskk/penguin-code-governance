@@ -1,4 +1,5 @@
 """Bounded CPE JSON 2.0 ingestion into an immutable catalog-linked sidecar."""
+
 from contextlib import closing
 from datetime import datetime
 import gzip
@@ -38,11 +39,16 @@ def strict_pairs(pairs):
 
 
 def encoded(value):
-    return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=True, allow_nan=False)
+    return json.dumps(
+        value, sort_keys=True, separators=(",", ":"), ensure_ascii=True, allow_nan=False
+    )
 
 
 def stable_id(value):
-    require(isinstance(value, str) and str(uuid.UUID(value)) == value.lower(), "Invalid CPE UUID")
+    require(
+        isinstance(value, str) and str(uuid.UUID(value)) == value.lower(),
+        "Invalid CPE UUID",
+    )
     return value.lower()
 
 
@@ -68,7 +74,10 @@ def cpe_fields(name):
             fields.append(current)
             current = ""
         else:
-            require(char.isascii() and (char.isalnum() or char in "._-*?"), "Invalid CPE literal")
+            require(
+                char.isascii() and (char.isalnum() or char in "._-*?"),
+                "Invalid CPE literal",
+            )
             current += char
     require(not escaped, "Trailing CPE escape")
     fields.append(current)
@@ -81,7 +90,9 @@ def record(kind, item):
     require(isinstance(item, dict), "Invalid CPE wrapper")
     body = item["cpe"] if kind == "dictionary" else item["matchString"]
     require(isinstance(body, dict), "Invalid CPE record")
-    ident = stable_id(body["cpeNameId"] if kind == "dictionary" else body["matchCriteriaId"])
+    ident = stable_id(
+        body["cpeNameId"] if kind == "dictionary" else body["matchCriteriaId"]
+    )
     name = body["cpeName"] if kind == "dictionary" else body["criteria"]
     fields = cpe_fields(name)
     for key in ("created", "lastModified"):
@@ -90,9 +101,9 @@ def record(kind, item):
     if kind == "dictionary":
         require(type(body["deprecated"]) is bool, "Invalid deprecated flag")
         for replacement in body.get("deprecatedBy", []):
-            replacement_name=bounded(replacement["cpeName"],2048)
+            replacement_name = bounded(replacement["cpeName"], 2048)
             cpe_fields(replacement_name)
-            links.append((stable_id(replacement["cpeNameId"]),replacement_name))
+            links.append((stable_id(replacement["cpeNameId"]), replacement_name))
         for title in body.get("titles", []):
             bounded(title["title"])
     else:
@@ -102,10 +113,13 @@ def record(kind, item):
             cpe_fields(linked_name)
             links.append((stable_id(match["cpeNameId"]), linked_name))
         for side in ("versionStart", "versionEnd"):
-            require(not (side+"Including" in body and side+"Excluding" in body), "Conflicting version bounds")
+            require(
+                not (side + "Including" in body and side + "Excluding" in body),
+                "Conflicting version bounds",
+            )
             for suffix in ("Including", "Excluding"):
-                if side+suffix in body:
-                    bounded(body[side+suffix], 256)
+                if side + suffix in body:
+                    bounded(body[side + suffix], 256)
     raw = encoded(body)
     require(len(raw.encode()) <= 1024**2 and len(links) <= 10000, "CPE record budget")
     return ident, name, fields, raw, links
@@ -113,7 +127,10 @@ def record(kind, item):
 
 def verify_input(path, meta, deadline):
     require(path.is_file() and not path.is_symlink(), "Feed must be a regular file")
-    require(path.stat().st_size == meta["compressed_size"] <= MAX_COMPRESSED, "Compressed feed budget or size")
+    require(
+        path.stat().st_size == meta["compressed_size"] <= MAX_COMPRESSED,
+        "Compressed feed budget or size",
+    )
     require(meta["size"] <= MAX_EXPANDED, "Expanded feed budget")
     total, h = 0, hashlib.sha256()
     with gzip.open(path, "rb") as stream:
@@ -122,7 +139,10 @@ def verify_input(path, meta, deadline):
             total += len(chunk)
             require(total <= meta["size"], "Expanded size exceeds META")
             h.update(chunk)
-    require(total == meta["size"] and h.hexdigest() == meta["sha256"], "Content META mismatch")
+    require(
+        total == meta["size"] and h.hexdigest() == meta["sha256"],
+        "Content META mismatch",
+    )
     return sha_file(path)
 
 
@@ -138,34 +158,66 @@ def ingest(destination, feeds, catalog_snapshot, **options):
         lock.unlink()
 
 
-def _ingest(destination, feeds, catalog_snapshot, *, batch_size=100, timeout=120, interrupt_after=None):
+def _ingest(
+    destination,
+    feeds,
+    catalog_snapshot,
+    *,
+    batch_size=100,
+    timeout=120,
+    interrupt_after=None,
+):
     """Replay from start, skip committed identical rows; publication uses exclusive link."""
     destination = Path(destination)
-    require(not destination.exists() and not destination.is_symlink(), "Snapshot destination exists")
+    require(
+        not destination.exists() and not destination.is_symlink(),
+        "Snapshot destination exists",
+    )
     require(0 < batch_size <= 1000 and 0 < timeout <= 600, "Invalid import budget")
-    require(len(catalog_snapshot) == 64 and all(c in "0123456789abcdef" for c in catalog_snapshot), "Catalog identity")
+    require(
+        len(catalog_snapshot) == 64
+        and all(c in "0123456789abcdef" for c in catalog_snapshot),
+        "Catalog identity",
+    )
     require(set(feeds) == {"dictionary", "match"}, "Both CPE sources required")
     destination.parent.mkdir(parents=True, exist_ok=True)
-    require(shutil.disk_usage(destination.parent).free >= RESERVE + 3*MAX_EXPANDED, "Disk reserve")
+    require(
+        shutil.disk_usage(destination.parent).free >= RESERVE + 3 * MAX_EXPANDED,
+        "Disk reserve",
+    )
     deadline = time.monotonic() + timeout
     manifests = {}
     for kind, (path, raw_meta) in sorted(feeds.items()):
         meta = nvd_meta(raw_meta)
         compressed_sha = verify_input(Path(path), meta, deadline)
-        manifests[kind] = dict(meta, compressed_sha256=compressed_sha, meta_sha256=hashlib.sha256(raw_meta).hexdigest())
+        manifests[kind] = dict(
+            meta,
+            compressed_sha256=compressed_sha,
+            meta_sha256=hashlib.sha256(raw_meta).hexdigest(),
+        )
     identity = dict(parser=PARSER, catalog_snapshot=catalog_snapshot, sources=manifests)
     binding = hashlib.sha256(encoded(identity).encode()).hexdigest()
     staging = destination.with_name(destination.name + ".partial")
     require(not staging.is_symlink(), "Unsafe staging path")
     with closing(sqlite3.connect(staging)) as db:
-        db.execute("CREATE TABLE IF NOT EXISTS manifest (binding TEXT PRIMARY KEY, body TEXT)")
+        db.execute(
+            "CREATE TABLE IF NOT EXISTS manifest (binding TEXT PRIMARY KEY, body TEXT)"
+        )
         prior = db.execute("SELECT binding FROM manifest").fetchall()
         require(not prior or prior == [(binding,)], "Changed resume input")
-        db.execute("INSERT OR IGNORE INTO manifest VALUES(?,?)", (binding, encoded(identity)))
-        db.execute("CREATE TABLE IF NOT EXISTS records(kind TEXT,id TEXT,name TEXT,vendor TEXT,product TEXT,body TEXT,PRIMARY KEY(kind,id))")
+        db.execute(
+            "INSERT OR IGNORE INTO manifest VALUES(?,?)", (binding, encoded(identity))
+        )
+        db.execute(
+            "CREATE TABLE IF NOT EXISTS records(kind TEXT,id TEXT,name TEXT,vendor TEXT,product TEXT,body TEXT,PRIMARY KEY(kind,id))"
+        )
         db.execute("CREATE INDEX IF NOT EXISTS cpe_name ON records(kind,name)")
-        db.execute("CREATE INDEX IF NOT EXISTS cpe_product ON records(kind,vendor,product)")
-        db.execute("CREATE TABLE IF NOT EXISTS links(kind TEXT,owner TEXT,target TEXT,name TEXT,PRIMARY KEY(kind,owner,target))")
+        db.execute(
+            "CREATE INDEX IF NOT EXISTS cpe_product ON records(kind,vendor,product)"
+        )
+        db.execute(
+            "CREATE TABLE IF NOT EXISTS links(kind TEXT,owner TEXT,target TEXT,name TEXT,PRIMARY KEY(kind,owner,target))"
+        )
         db.execute("CREATE INDEX IF NOT EXISTS cpe_target ON links(target)")
         db.commit()
         counts = {}
@@ -174,27 +226,54 @@ def _ingest(destination, feeds, catalog_snapshot, *, batch_size=100, timeout=120
             key = "products" if kind == "dictionary" else "matchStrings"
             with feed_documents(path) as documents:
                 for item in document_records(documents, key, header):
-                    require(time.monotonic() <= deadline and count < 1000000, "CPE import budget")
+                    require(
+                        time.monotonic() <= deadline and count < 1000000,
+                        "CPE import budget",
+                    )
                     ident, name, fields, raw, links = record(kind, item)
-                    old = db.execute("SELECT body FROM records WHERE kind=? AND id=?", (kind, ident)).fetchone()
+                    old = db.execute(
+                        "SELECT body FROM records WHERE kind=? AND id=?", (kind, ident)
+                    ).fetchone()
                     if old:
                         require(old[0] == raw, "Conflicting stable CPE ID")
                     else:
-                        db.execute("INSERT INTO records VALUES(?,?,?,?,?,?)", (kind, ident, name, fields[1], fields[2], raw))
-                        db.executemany("INSERT INTO links VALUES(?,?,?,?)", [(kind,ident,target,n) for target,n in links])
+                        db.execute(
+                            "INSERT INTO records VALUES(?,?,?,?,?,?)",
+                            (kind, ident, name, fields[1], fields[2], raw),
+                        )
+                        db.executemany(
+                            "INSERT INTO links VALUES(?,?,?,?)",
+                            [(kind, ident, target, n) for target, n in links],
+                        )
                     count += 1
                     if count % batch_size == 0:
                         db.commit()
                         if interrupt_after is not None and count >= interrupt_after:
-                            raise InterruptedError("Authored interruption after committed batch")
+                            raise InterruptedError(
+                                "Authored interruption after committed batch"
+                            )
             require(header.get("total") == count and count > 0, "Incomplete CPE feed")
-            unique=db.execute("SELECT count(*) FROM records WHERE kind=?", (kind,)).fetchone()[0]
-            counts[kind] = dict(parsed=count,unique=unique,duplicates=count-unique)
-        unresolved = db.execute("SELECT count(*) FROM links l LEFT JOIN records r ON r.kind='dictionary' AND r.id=l.target AND r.name=l.name WHERE r.id IS NULL").fetchone()[0]
-        identity.update(counts=counts, unresolved_links=unresolved, snapshot=binding, complete=True)
+            unique = db.execute(
+                "SELECT count(*) FROM records WHERE kind=?", (kind,)
+            ).fetchone()[0]
+            counts[kind] = dict(parsed=count, unique=unique, duplicates=count - unique)
+        unresolved = db.execute(
+            "SELECT count(*) FROM links l LEFT JOIN records r ON r.kind='dictionary' AND r.id=l.target AND r.name=l.name WHERE r.id IS NULL"
+        ).fetchone()[0]
+        for kind, (path, _) in feeds.items():
+            require(
+                sha_file(path) == manifests[kind]["compressed_sha256"],
+                "Source changed during import",
+            )
+        identity.update(
+            counts=counts, unresolved_links=unresolved, snapshot=binding, complete=True
+        )
         db.execute("UPDATE manifest SET body=?", (encoded(identity),))
         db.commit()
-        require(db.execute("PRAGMA integrity_check").fetchone() == ("ok",), "CPE integrity check")
+        require(
+            db.execute("PRAGMA integrity_check").fetchone() == ("ok",),
+            "CPE integrity check",
+        )
     os.link(staging, destination)
     staging.unlink()
     return identity
@@ -203,9 +282,12 @@ def _ingest(destination, feeds, catalog_snapshot, *, batch_size=100, timeout=120
 def strict_members(stream, key, metadata):
     """Use the shared streaming parser with strict nested JSON decoding."""
     from .bulk_intelligence import Stream
+
     reader = Stream(stream)
-    reader.decoder = json.JSONDecoder(object_pairs_hook=strict_pairs,
-                                     parse_constant=lambda _: (_ for _ in ()).throw(ValueError("Non-finite JSON")))
+    reader.decoder = json.JSONDecoder(
+        object_pairs_hook=strict_pairs,
+        parse_constant=lambda _: (_ for _ in ()).throw(ValueError("Non-finite JSON")),
+    )
     reader.eat("{")
     seen = set()
     while reader.peek() != "}":

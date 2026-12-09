@@ -1,4 +1,5 @@
 """Offline intelligence acceptance, source manifest and indexed-query measurement."""
+
 import argparse
 from contextlib import closing
 from datetime import datetime, timezone
@@ -16,61 +17,107 @@ import tempfile
 import time
 import unittest
 
-ROOT=Path(__file__).resolve().parents[1]
-sys.path[:0]=[str(ROOT),str(ROOT/"tests")]
-from app.cpe_snapshot import ingest,sha_file
-from test_cpe_snapshot import feeds,ID
+ROOT = Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(ROOT), str(ROOT / "tests")]
+from app.cpe_snapshot import ingest, sha_file
+from test_cpe_snapshot import feeds, ID
 
 
 def main():
-    parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--output",required=True)
-    args=parser.parse_args()
-    output=Path(args.output)
-    output.mkdir(mode=0o700,parents=True,exist_ok=False)
-    suites=unittest.TestSuite()
-    for pattern in ("test_cpe_snapshot.py","test_cpe_documents.py","test_dependency_assessment.py","test_intelligence_cli.py",
-                    "test_cpe_acquisition.py","test_bulk_intelligence.py","test_vulnerability_catalog.py",
-                    "test_dependency_inventory.py","test_dependency_correlation.py"):
-        suites.addTests(unittest.defaultTestLoader.discover(str(ROOT/"tests"),pattern=pattern))
-    with (output/"tests.log").open("w",encoding="utf-8") as log:
-        result=unittest.TextTestRunner(stream=log,verbosity=2).run(suites)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--output", required=True)
+    args = parser.parse_args()
+    output = Path(args.output)
+    output.mkdir(mode=0o700, parents=True, exist_ok=False)
+    suites = unittest.TestSuite()
+    for pattern in (
+        "test_cpe_snapshot.py",
+        "test_cpe_documents.py",
+        "test_dependency_assessment.py",
+        "test_intelligence_cli.py",
+        "test_cpe_acquisition.py",
+        "test_bulk_intelligence.py",
+        "test_vulnerability_catalog.py",
+        "test_dependency_inventory.py",
+        "test_dependency_correlation.py",
+    ):
+        suites.addTests(
+            unittest.defaultTestLoader.discover(str(ROOT / "tests"), pattern=pattern)
+        )
+    with (output / "tests.log").open("w", encoding="utf-8") as log:
+        result = unittest.TextTestRunner(stream=log, verbosity=2).run(suites)
     with tempfile.TemporaryDirectory() as tmp:
-        folder=Path(tmp)
-        source=feeds(folder)
-        dictionary_path,_=source["dictionary"]
-        dictionary=json.loads(gzip.decompress(dictionary_path.read_bytes()))
-        prototype=dictionary["products"][0]["cpe"]
-        dictionary["products"]=[dict(cpe=dict(prototype,cpeNameId=f"00000000-0000-4000-8000-{i:012x}",
-                                               cpeName=prototype["cpeName"] if i==1 else prototype["cpeName"].replace(":service:",f":service_{i}:")))
-                                for i in range(1,1001)]
-        dictionary["totalResults"]=1000
-        raw=json.dumps(dictionary).encode()
-        dictionary_path.write_bytes(gzip.compress(raw,mtime=0))
-        source["dictionary"]=(dictionary_path,
-            f"lastModifiedDate:2026-01-01T00:00:00Z\nsize:{len(raw)}\ngzSize:{dictionary_path.stat().st_size}\nsha256:{hashlib.sha256(raw).hexdigest()}".encode())
-        manifest=ingest(folder/"snapshot.sqlite",source,"a"*64)
-        samples=[]
-        with closing(sqlite3.connect(folder/"snapshot.sqlite")) as db:
-            sql="SELECT body FROM records WHERE kind=? AND id=?"
-            plan=db.execute("EXPLAIN QUERY PLAN "+sql,("dictionary",ID)).fetchall()
+        folder = Path(tmp)
+        source = feeds(folder)
+        dictionary_path, _ = source["dictionary"]
+        dictionary = json.loads(gzip.decompress(dictionary_path.read_bytes()))
+        prototype = dictionary["products"][0]["cpe"]
+        dictionary["products"] = [
+            dict(
+                cpe=dict(
+                    prototype,
+                    cpeNameId=f"00000000-0000-4000-8000-{i:012x}",
+                    cpeName=(
+                        prototype["cpeName"]
+                        if i == 1
+                        else prototype["cpeName"].replace(":service:", f":service_{i}:")
+                    ),
+                )
+            )
+            for i in range(1, 1001)
+        ]
+        dictionary["totalResults"] = 1000
+        raw = json.dumps(dictionary).encode()
+        dictionary_path.write_bytes(gzip.compress(raw, mtime=0))
+        source["dictionary"] = (
+            dictionary_path,
+            f"lastModifiedDate:2026-01-01T00:00:00Z\nsize:{len(raw)}\ngzSize:{dictionary_path.stat().st_size}\nsha256:{hashlib.sha256(raw).hexdigest()}".encode(),
+        )
+        manifest = ingest(folder / "snapshot.sqlite", source, "a" * 64)
+        samples = []
+        with closing(sqlite3.connect(folder / "snapshot.sqlite")) as db:
+            sql = "SELECT body FROM records WHERE kind=? AND id=?"
+            plan = db.execute(
+                "EXPLAIN QUERY PLAN " + sql, ("dictionary", ID)
+            ).fetchall()
             for index in range(1000):
-                start=time.perf_counter_ns()
-                assert db.execute(sql,("dictionary",f"00000000-0000-4000-8000-{index+1:012x}")).fetchone()
-                samples.append((time.perf_counter_ns()-start)/1000000)
-        summary=dict(schema="appsec.intelligence-acceptance.v1",mode="authored_offline_fixture",
-                     commit=subprocess.check_output(["git","rev-parse","HEAD"],cwd=ROOT,text=True).strip(),
-                     python=platform.python_version(),sqlite=sqlite3.sqlite_version,machine=platform.machine(),
-                     timestamp=datetime.now(timezone.utc).isoformat(),tests=result.testsRun,
-                     failures=len(result.failures),errors=len(result.errors),skipped=len(result.skipped),
-                     manifest=manifest,benchmark=dict(method="warm SQLite exact indexed ID, 1000 dictionary rows, 1000 reads",
-                     query_plan=plan,p50_ms=statistics.median(samples),p95_ms=sorted(samples)[949],max_ms=max(samples),
-                     database_bytes=(folder/"snapshot.sqlite").stat().st_size),
-                     limitations=["tiny_fixture_benchmark","no_live_feed_or_large_catalog_acceptance"])
-    (output/"summary.json").write_text(json.dumps(summary,indent=2)+"\n")
-    print(output/"summary.json")
+                start = time.perf_counter_ns()
+                assert db.execute(
+                    sql, ("dictionary", f"00000000-0000-4000-8000-{index+1:012x}")
+                ).fetchone()
+                samples.append((time.perf_counter_ns() - start) / 1000000)
+        summary = dict(
+            schema="appsec.intelligence-acceptance.v1",
+            mode="authored_offline_fixture",
+            commit=subprocess.check_output(
+                ["git", "rev-parse", "HEAD"], cwd=ROOT, text=True
+            ).strip(),
+            python=platform.python_version(),
+            sqlite=sqlite3.sqlite_version,
+            machine=platform.machine(),
+            timestamp=datetime.now(timezone.utc).isoformat(),
+            tests=result.testsRun,
+            failures=len(result.failures),
+            errors=len(result.errors),
+            skipped=len(result.skipped),
+            manifest=manifest,
+            benchmark=dict(
+                method="warm SQLite exact indexed ID, 1000 dictionary rows, 1000 reads",
+                query_plan=plan,
+                p50_ms=statistics.median(samples),
+                p95_ms=sorted(samples)[949],
+                max_ms=max(samples),
+                database_bytes=(folder / "snapshot.sqlite").stat().st_size,
+            ),
+            limitations=[
+                "tiny_fixture_benchmark",
+                "no_live_feed_or_large_catalog_acceptance",
+            ],
+        )
+    (output / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
+    print(output / "summary.json")
     return 0 if result.wasSuccessful() else 1
 
 
-if __name__=="__main__":
+if __name__ == "__main__":
     raise SystemExit(main())
