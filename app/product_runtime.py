@@ -23,6 +23,8 @@ from .vulnerability_catalog import Catalog
 from .secret_restrictions import restricted_files
 from .provider_gateway import config,followup,PROVIDERS
 from .dependency_correlation import pairs
+from .product_investigation import inspect_case,route_for,MAX_SEMANTIC_CASES
+from .product_governance import context,guidance
 
 STAGES=("A1_intake","A2_correlate","A3_investigate","A4_review")
 MAX_CASES=32
@@ -74,7 +76,9 @@ def runtime_hash():
     root=Path(__file__).parent
     files=("product_runtime.py","agents.py","durable_workflow.py","verify_bundle.py","review.py",
            "source_evidence.py","vulnerability_catalog.py","vulnerability_metadata.py",
-           "dependency_inventory.py","secret_restrictions.py","sarif_levels.py","provider_gateway.py","dependency_correlation.py")
+           "dependency_inventory.py","secret_restrictions.py","sarif_levels.py","provider_gateway.py","dependency_correlation.py","product_investigation.py","product_governance.py",
+           "sql_evidence.py","sql_read_flow.py","collection_evidence.py","java/ProductSyntax.java",
+           "java/SqlEvidence.java","java/SqlReadFlow.java","java/CollectionEvidence.java")
     return digest(encode({p:hashfile(root/p) for p in files}))
 
 
@@ -90,6 +94,12 @@ def compact_record(row):
         val=row.get(key)
         if type(val) in (int,float) and 0<=val<=1:
             result[key]=val
+    scores=[]
+    for m in row.get("cvss",[])[:16]:
+        if isinstance(m,dict) and type(m.get("base_score")) in (float,int) and 0<=m["base_score"]<=10 and all(isinstance(m.get(k),str) and len(m[k])<=128 for k in ("version","source","type")):
+            scores.append({k:m[k] for k in ("version","source","type","base_score")})
+    if scores:
+        result["cvss"]=scores
     return result
 
 
@@ -127,6 +137,7 @@ def correlate(report):
                          "evidence":evidence,
                          **({"linked_sarif_case":r["id"]} if r else {}),
                          "package":v["package"],"component_ref":links.get(v["source_ref"]),
+                         "scanner_cvss":v["cvss"],
                          "taxonomy":summarize([v]+(r["evidence"] if r else [])),"requirement":None})
     require(len({r["id"] for r in rows})==len(rows),"Ambiguous case identity")
     return rows
@@ -191,7 +202,7 @@ def run(bundle,catalog_path,database,repository,commit,*,checkout=None,max_cases
     contract={"schema":"appsec.product-runtime.v1","repository":repository,"commit":commit,
               "bundle_sha256":bundle_hash,"catalog_sha256":catalog_hash,"snapshot":snapshot,
               "runtime_sha256":runtime_hash(),"checkout":str(Path(checkout).resolve()) if checkout else None,
-              "secret_bundle_sha256":secret_hash,"max_cases":max_cases,"max_lookups":MAX_LOOKUPS,
+              "secret_bundle_sha256":secret_hash,"max_cases":max_cases,"max_lookups":MAX_LOOKUPS,"max_semantic_cases":MAX_SEMANTIC_CASES,
               "mode":"public_catalog_hosted_followup" if gateway else "deterministic_local"}
     if gateway:
         contract["gateway"]=gateway
@@ -220,6 +231,7 @@ def run(bundle,catalog_path,database,repository,commit,*,checkout=None,max_cases
             cache={}
             events=[]
             investigations=[]
+            semantic_attempts=0
             for case in previous["A2_correlate"]["selected_cases"]:
                 refs=[]
                 missing=0
@@ -240,19 +252,27 @@ def run(bundle,catalog_path,database,repository,commit,*,checkout=None,max_cases
                         events.append(result)
                     refs.append(cache[key]["receipt_id"])
                 tax=case["taxonomy"] or {}
+                anchor=previous["A2_correlate"]["anchors"][case["id"]]
+                permitted=semantic_attempts<MAX_SEMANTIC_CASES
+                if permitted and route_for(case) and anchor["status"]=="verified_location_not_semantics":
+                    semantic_attempts+=1
+                semantic=inspect_case(source,case,anchor,allowed=permitted)
+                attention=context(case,[e for e in events if e["receipt_id"] in refs])
                 investigations.append({"case":case["id"],"status":"insufficient_evidence",
                      "taxonomy":case["taxonomy"],"lookup_receipts":refs,"deferred_lookups":missing,
+                     "semantic":semantic,"attention":attention,
                      "taxonomy_limit_reached":any(len(tax.get(k,[]))>8 for k in ("cve_ids","cwe_ids","advisory_ids")),
                      "applicability":"not_assessed","review_required":True})
             result={"tool":"catalog.lookup","snapshot":snapshot,"lookups":events,
                     "actual_queries":len(events),"investigations":investigations,
-                    "semantic_verifiers":"not_dispatched_generic_scope"}
+                    "semantic_verifiers":"bounded_rule_dispatch","semantic_attempts":semantic_attempts}
             if gateway:
                 result["hosted_followup"]=followup(gateway,events,catalog,snapshot)
             return result
         if stage=="A4_review":
             requirements={}
             queue=[]
+            investigations={x["case"]:x for x in previous["A3_investigate"]["investigations"]}
             for case in previous["A2_correlate"]["selected_cases"]:
                 ident=case["requirement"]
                 if ident and ident not in requirements:
@@ -260,11 +280,16 @@ def run(bundle,catalog_path,database,repository,commit,*,checkout=None,max_cases
                     require(r["snapshot"]==snapshot)
                     requirements[ident]={"status":r["status"],"records":[compact_record(x) for x in r["items"]]}
                 anchor=previous["A2_correlate"]["anchors"][case["id"]]
+                investigation=investigations[case["id"]]
                 queue.append({"case":case["id"],"kind":case["kind"],"status":"insufficient_evidence",
                      "priority_source":"scanner_reported","priority":case["priority"],
                      "source_status":anchor["status"],"requirement":ident,
                      "requirement_status":"insufficient_evidence" if ident else "not_mapped",
+                     "attention":investigation["attention"]["attention"],"semantic_status":investigation["semantic"]["status"],
+                     "guidance":guidance(case,investigation["semantic"]),
                      "review_required":True,"decision":None})
+            queue.sort(key=lambda x:(x["attention"]!="known_exploitation_reference",
+                                      {"error":0,"CRITICAL":0,"HIGH":1,"warning":1,"MEDIUM":2,"note":3,"LOW":3}.get(x["priority"],4),x["case"]))
             return {"tool":"review.prepare","queue":queue,"requirements":requirements,
                     "actual_requirement_queries":len(requirements),
                     "deferred_cases":previous["A2_correlate"]["deferred_cases"],
@@ -290,7 +315,7 @@ def run(bundle,catalog_path,database,repository,commit,*,checkout=None,max_cases
             "limitations":["trusted_operator_bundle_to_repository_binding","local_read_only_catalog",
                            "source_location_not_semantic_proof","bounded_selection_not_full_triage",
                            "unique_reported_representation_links_not_applicability","no_private_source_transmission",
-                           "hosted_pilot_public_fixture_only","no_workspace_admission_yet"]}
+                           "hosted_pilot_public_fixture_only","syntax_not_runtime_flow_or_exploitability","no_workspace_admission_yet"]}
 
 
 def main():
