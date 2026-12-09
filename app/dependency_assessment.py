@@ -216,6 +216,22 @@ def logic(operator, values):
 def cpe_match(criteria, target):
     left, right = cpe_fields(criteria), cpe_fields(target)
     results = []
+
+    def literal(value):
+        chars = []
+        offset = 0
+        while offset < len(value):
+            char = value[offset]
+            if char == "\\":
+                chars.append(value[offset + 1])
+                offset += 2
+                continue
+            if char in "*?":
+                return None
+            chars.append(char)
+            offset += 1
+        return "".join(chars).casefold()
+
     for a, b in zip(left, right):
         if a == "*":
             results.append(True)
@@ -223,10 +239,11 @@ def cpe_match(criteria, target):
             results.append(None)
         elif a == "-" or b == "-":
             results.append(a == b)
-        elif re.search(r"(?<!\\)[*?]", a + b):
-            results.append(None)
         else:
-            results.append(a.casefold() == b.casefold())
+            actual_a, actual_b = literal(a), literal(b)
+            results.append(
+                None if actual_a is None or actual_b is None else actual_a == actual_b
+            )
     return logic("AND", results)
 
 
@@ -296,7 +313,7 @@ def nvd_status(
     *,
     mapping=None,
     component_identity=None,
-    scope=None
+    scope=None,
 ):
     from .dependency_mapping import reviewed_target, scoped_environment
 
@@ -401,7 +418,8 @@ def assess(
     environment=None,
     comparator=None,
     mapping=None,
-    catalog_database_sha256=None
+    catalog_database_sha256=None,
+    admitted_report_sha256=None,
 ):
     from .advisory_identity import group_results
     from .dependency_mapping import reviewed_target, scoped_environment
@@ -442,6 +460,14 @@ def assess(
         catalog_database_sha256 is None
         or re.fullmatch(r"[a-f0-9]{64}", catalog_database_sha256),
         "Invalid physical digest",
+    )
+    require(
+        admitted_report_sha256 is None
+        or (
+            isinstance(admitted_report_sha256, str)
+            and re.fullmatch(r"[a-f0-9]{64}", admitted_report_sha256)
+        ),
+        "Invalid admitted report digest",
     )
     try:
         ident = identity(component)
@@ -530,6 +556,8 @@ def assess(
         scope=scope,
         catalog_snapshot=snapshot,
         catalog_database_sha256=catalog_database_sha256,
+        admitted_report_sha256=admitted_report_sha256,
+        source_assertions_not_independently_verified=True,
         policy=POLICY,
         comparators={
             name: library_version(name)

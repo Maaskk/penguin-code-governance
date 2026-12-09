@@ -16,10 +16,18 @@ from app.cpe_snapshot import encoded, sha_file
 from app.dependency_assessment import assess, verify, osv_status, identity
 from app.intelligence_cli import prepare_inputs, main, CatalogBatch
 from app.snapshot_session import VerifiedDatabase
+from app.dependency_assessment import cpe_match
+from test_dependency_assessment import CPE
 from test_intelligence_r2 import osv, nvd, mapping, result, SCOPE, COMPONENT, SNAPSHOT
 
 
 class IntelligenceQualityTest(unittest.TestCase):
+    def test_cpe_escaped_literal_equivalence(self):
+        left = CPE.replace("service", r"ser\.vice")
+        right = CPE.replace("service", "ser.vice")
+        self.assertTrue(cpe_match(left, right))
+        self.assertIsNone(cpe_match(CPE.replace("service", "serv*"), CPE))
+
     def test_explicit_versions_use_ecosystem_equivalence(self):
         component = dict(
             purl="pkg:pypi/example@1.0.0",
@@ -159,9 +167,10 @@ class IntelligenceQualityTest(unittest.TestCase):
             ),
         )
         request = dict(
-            inventory=inventory,
-            inventory_context=dict(
-                repository=scope["repository"], revision=scope["revision"]
+            admitted_report=dict(
+                repo=scope["repository"],
+                commit=scope["revision"],
+                dependency_inventory=inventory,
             ),
             scope=scope,
             snapshot=SNAPSHOT,

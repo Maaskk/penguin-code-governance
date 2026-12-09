@@ -193,6 +193,7 @@ def main(argv=None):
                 "selectors",
                 "mapping",
                 "inventory_context",
+                "admitted_report",
             },
             "Unexpected input field",
         )
@@ -278,6 +279,7 @@ class CatalogBatch:
                 if row
                 else dict(id=selector["id"], missing_from_snapshot=True)
             )
+            require(isinstance(body, dict), "Malformed catalog projection")
             format_name = "unsupported"
             if selector["kind"] == "osv" and body.get("affected_retained") is True:
                 body["affected"] = body.get("affected_packages")
@@ -304,6 +306,27 @@ class CatalogBatch:
 def prepare_inputs(request):
     require(isinstance(request, dict), "Invalid request")
     inputs = dict(request)
+    if "admitted_report" in inputs:
+        report = inputs.pop("admitted_report")
+        require(
+            "inventory" not in inputs
+            and "component" not in inputs
+            and "inventory_context" not in inputs,
+            "Choose admitted report or standalone fixture",
+        )
+        require(
+            isinstance(report, dict)
+            and {"repo", "commit", "dependency_inventory"} <= set(report),
+            "Invalid admitted report",
+        )
+        inputs["inventory"] = report["dependency_inventory"]
+        inputs["inventory_context"] = {
+            "repository": report["repo"],
+            "revision": report["commit"],
+        }
+        inputs["admitted_report_sha256"] = hashlib.sha256(
+            encoded(report).encode()
+        ).hexdigest()
     if "inventory" in inputs:
         require("component" not in inputs, "Choose component or inventory")
         inventory = inputs.pop("inventory")
