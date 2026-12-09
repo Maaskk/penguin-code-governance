@@ -10,3 +10,7 @@ Resume on `hamza/r1-workspace` after implementation checkpoint `6ac8a6a`. Start 
 
 No paid service, hosted model or production environment was used in this checkpoint.
 
+
+## Active engineering assignment · 2026-12-09
+
+Resume hamza/r1-intelligence. Frontend remains preserved in its R2 branch. Use docs/HAMZA_INTELLIGENCE_HANDOVER.md and docs/architecture/dependency-assessment.md for supported semantics, exact acceptance and remaining steps. Prioritize official full-feed and large-catalog acceptance on a host with sufficient disk, then broader NIST vectors, agreed freshness policy and H5 source expansion. Review the draft PR into integration/r1-platform before shared API admission.

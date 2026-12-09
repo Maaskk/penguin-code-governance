@@ -81,3 +81,8 @@ The browser journey exercises keyboard search/navigation, filter and empty resul
 
 Changed files: `.gitignore`, `.github/workflows/dashboard.yml`, `.github/workflows/publish.yml`, `app/review.html`, `deploy/{Dockerfile,accounts.py,server.py,store.py,workspace.py,workspace.html}`, `tests/{browser_severity.cjs,browser_workspace.cjs,test_workspace_api.py,workspace_browser.py}`, `docs/{workspace-fixture.png,HAMZA_PROGRESS.md,HAMZA_NEXT.md}`.
 
+
+## Intelligence checkpoint · 2026-12-09
+
+Active engineering branch hamza/r1-intelligence, based on accepted cfe7e5d. Implementation d92d547 adds immutable catalog-linked CPE snapshots, exact read-only lookup, supported dependency assessments and deterministic verification. Final consolidated Linux acceptance passed 53 tests with zero skips. The benchmark used 1,000 authored CPE records. Full-suite inherited delegation failures and a checkout line-ending error are recorded in docs/HAMZA_INTELLIGENCE_HANDOVER.md. Live feed and accepted large-catalog validation remain blocked by local storage and an official metadata timeout. Architecture, limitations, commands and source manifests are committed with the handover.
+Draft PR #7 is open into integration/r1-platform under HamzaElhaddaji. The current branch is clean after delivery. The latest integration merge-tree check completed without conflicts.
