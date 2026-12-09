@@ -76,6 +76,17 @@ class WorkspaceAPI(unittest.TestCase):
         item = store.read(self.run_id)["reviews"][0]
         self.assertEqual((item["version"],item["priority"],item["adjudicated_severity"]), (2,"warning","note"))
 
+    def test_malformed_and_empty_scopes_fail_closed(self):
+        for value in ("null","{}","not-json","[123]"):
+            with store.database() as db:
+                db.execute("UPDATE scopes SET repos=? WHERE name='writer'",(value,))
+            self.assertEqual(self.api.get(self.base,auth=("writer",self.password)).status_code,403)
+            self.assertEqual(self.post(self.decision,self.payload).status_code,403)
+        with store.database() as db:
+            db.execute("UPDATE scopes SET repos='[]' WHERE name='writer'")
+        self.assertEqual(self.api.get(self.base,auth=("writer",self.password)).status_code,404)
+        self.assertEqual(self.post(self.decision,self.payload).status_code,404)
+
     def test_scoped_operations(self):
         events = [
             (self.base+"/reports",dict(title="Manual finding",description="Observed issue",proposed_severity="note")),

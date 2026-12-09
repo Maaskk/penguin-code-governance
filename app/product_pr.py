@@ -20,6 +20,7 @@ from .product_runtime import private_db,hashfile
 from .vulnerability_catalog import Catalog
 from .source_evidence import GitEvidence
 from .pr_intake import normalize,read_metadata,bind
+from .pr_secret_scope import verify_side,summarize
 
 STAGES=("scan_base","scan_head","review_pr","seal")
 SCHEMA="appsec.pr-private-job.v1"
@@ -28,7 +29,7 @@ ROOT=Path(__file__).resolve().parent
 
 def worker_identity():
     return digest(encode({"operational":code_binding(),
-        **{n:hashfile(ROOT/n) for n in ("pr_intake.py","product_pr.py")}}))
+        **{n:hashfile(ROOT/n) for n in ("pr_intake.py","product_pr.py","pr_secret_scope.py")}}))
 
 
 def private_root(path):
@@ -51,6 +52,8 @@ def scan_check(root,side,contract,output):
     require(type(record["secret_present_count"]) is int and 0<=record["secret_present_count"]<=len(contract["secret_paths"])
             and (record["secret_present_count"]==0)==(record["secret_status"]=="selected_scope_absent"),
             "Restricted scan scope receipt mismatch")
+    if contract.get("selected_scope_receipt")==1:
+        verify_side(root/side,record)
     return record
 
 
@@ -75,7 +78,7 @@ def dossier(contract,scans,entries,reviews):
     excluded=set(contract["secret_paths"])
     require(not any(r["file"] in excluded for r in reviews["ordinary"][0]["findings"]),
             "Excluded source path in ordinary report")
-    return {"schema":"appsec.pr-review-dossier.v1","pr":pr,"contract_sha256":digest(encode(contract)),
+    result_dossier={"schema":"appsec.pr-review-dossier.v1","pr":pr,"contract_sha256":digest(encode(contract)),
             "snapshot":contract["snapshot"],"policy_sha256":digest(encode(contract["policy"])),
             "worker_sha256":contract["worker_sha256"],"reports":result,
             "scope":{s:{"selected_ordinary":len(r["selected"]),"omitted_ordinary":len(r["omitted"]),
@@ -86,6 +89,10 @@ def dossier(contract,scans,entries,reviews):
             "limitations":["private_artifacts_not_external_export","selected_secret_scope_only",
                 "operator_identity_binding_not_remote_attestation","staged_files_not_scanner_coverage",
                 "no_automatic_closure_or_merge"]}
+    if contract.get("selected_scope_receipt")==1:
+        result_dossier["selected_secret_execution"]=summarize(scans,result["restricted"]["observations"])
+        result_dossier["synthetic_secret_policy"]=contract["policy"].get("synthetic_secret_rule",False)
+    return result_dossier
 
 
 def bind_review_artifacts(root,scans,reviews):
@@ -137,7 +144,9 @@ def verify_outputs(root,contract,outputs):
     return scans,reviews
 
 
-def run(root,checkout,doc,repo,number,secret_paths,catalog,bandit,cache):
+def run(root,checkout,doc,repo,number,secret_paths,catalog,bandit,cache,*,synthetic=False):
+    require(type(synthetic) is bool and (not synthetic or repo=="synthetic/operational-fixture"),
+            "Synthetic secret policy is fixture-only")
     root=private_root(root)
     checkout=Path(checkout).resolve()
     pr=normalize(doc,repo,number)
@@ -148,7 +157,8 @@ def run(root,checkout,doc,repo,number,secret_paths,catalog,bandit,cache):
     require(catalog.is_file() and not catalog.is_symlink(),"Catalog required")
     contract={"schema":SCHEMA,"pr":pr,"checkout":str(checkout),"secret_paths":sorted(secret_paths),
               "catalog":str(catalog),"catalog_sha256":hashfile(catalog),"snapshot":Catalog(catalog).sources()["snapshot"],
-              "policy":policy_binding(bandit,cache),"cache":str(cache),"worker_sha256":worker_identity()}
+              "policy":policy_binding(bandit,cache,synthetic),"cache":str(cache),"worker_sha256":worker_identity(),
+              "selected_scope_receipt":1}
     db=private_db(root/"pr.sqlite")
     executed=[]
     def execute(stage,previous):
@@ -158,7 +168,7 @@ def run(root,checkout,doc,repo,number,secret_paths,catalog,bandit,cache):
             if stage in ("scan_base","scan_head"):
                 side=stage.removeprefix("scan_")
                 return scan_revision(checkout,pr["merge_base" if side=="base" else "head"],contract["secret_paths"],
-                                     root/side,contract["policy"],cache,allow_absent=True)
+                                     root/side,contract["policy"],cache,allow_absent=True,synthetic=synthetic)
             if stage=="review_pr":
                 return review_pair(root,stage,"base","head",repo,catalog,checkout,scans)
             if stage=="seal":
@@ -175,7 +185,7 @@ def run(root,checkout,doc,repo,number,secret_paths,catalog,bandit,cache):
             break
     verify_outputs(root,contract,result["outputs"])
     require(hashfile(catalog)==contract["catalog_sha256"] and worker_identity()==contract["worker_sha256"]
-            and policy_binding(bandit,cache)==contract["policy"],"PR inputs changed")
+            and policy_binding(bandit,cache,synthetic)==contract["policy"],"PR inputs changed")
     uncertain=result["status"] in ("failed","in_flight") and str(result["pending_stage"]).startswith("scan_")
     return {"schema":"appsec.pr-job-result.v1","status":result["status"],"completed":result["completed"],
             "pending_stage":result["pending_stage"],"executed_stages":executed,"outputs":result["outputs"],

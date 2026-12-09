@@ -34,7 +34,7 @@ class PullRequestTest(unittest.TestCase):
         return metadata(REPO,self.revisions["baseline"],self.revisions["introduced"])
 
     def invoke(self,doc=None):
-        def capture(checkout,rev,paths,out,policy,cache,*,allow_absent):
+        def capture(checkout,rev,paths,out,policy,cache,*,allow_absent,synthetic=False):
             self.assertTrue(allow_absent)
             r=self.fake_scan(checkout,rev,paths,out,policy,cache,synthetic=True)
             r["secret_present_count"]=1
@@ -97,6 +97,9 @@ class PullRequestTest(unittest.TestCase):
         d,reports=load_completed(self.job,REPO,7,self.revisions["introduced"])
         self.assertEqual(d["reports"]["ordinary"]["cases"],1)
         self.assertEqual(d["reports"]["restricted"]["cases"],1)
+        self.assertEqual(d["selected_secret_execution"]["common_selected_paths"],1)
+        self.assertEqual(d["selected_secret_execution"]["head"]["reported_observations"],1)
+        self.assertFalse(d["selected_secret_execution"]["automatic_closure"])
         self.assertNotIn("PRIVATE",str(d))
         self.assertFalse(d["production_approved"])
         scans={s:copy.deepcopy(first["outputs"]["scan_"+s]) for s in ("base","head")}
@@ -123,6 +126,57 @@ class PullRequestTest(unittest.TestCase):
         scan.assert_called_once()
         with self.assertRaises(ValueError):
             load_completed(self.job,REPO,7,self.revisions["introduced"])
+
+    def test_currentness_receipt_atomic_historical_and_scoped(self):
+        from datetime import datetime,timezone,timedelta
+        from app.pr_remote import currentness_receipt,scope
+        from app.trusted_pr import minimal_metadata
+        self.assertEqual(self.invoke()["status"],"review_ready")
+        dossier,reports=load_completed(self.job,REPO,7,self.revisions["introduced"])
+        expected=scope(dossier["pr"])
+        receipt=currentness_receipt(expected,minimal_metadata(expected))
+        sys.path[:0]=[str(ROOT/"app"),str(ROOT/"deploy")]
+        import store
+        import pr_store
+        from accounts import provision
+        from server import app
+        from fastapi.testclient import TestClient
+        password="disposable-pr-fixture-password"
+        with patch.object(store,"DB",self.root/"currentness.sqlite"),patch.dict(os.environ,PENGUIN_AUTH="accounts"):
+            provision("reader","viewer",password,[REPO])
+            provision("other","reviewer",password,["unrelated/repo"])
+            expired=dict(receipt,checked_at=(datetime.now(timezone.utc)-timedelta(minutes=5)).isoformat())
+            mismatched=dict(receipt,pr=dict(expected,head="f"*40))
+            for invalid in (expired,mismatched,dict(receipt,remote_attestation=True),dict(receipt,private="not allowed")):
+                with self.assertRaises(ValueError):
+                    pr_store.admit(dossier,reports,currentness=invalid)
+            with store.database() as db:
+                self.assertEqual(db.execute("SELECT count(*) FROM reports").fetchone()[0],0)
+            first=pr_store.admit(dossier,reports,currentness=receipt)
+            self.assertTrue(first["currentness_digest"])
+            self.assertEqual(pr_store.admit(dossier,reports,currentness=receipt)["currentness_digest"],first["currentness_digest"])
+            self.assertIsNone(pr_store.admit(dossier,reports)["currentness_digest"])
+            # New currentness observations do not rewrite historical dossier identity.
+            later=dict(receipt,checked_at=datetime.now(timezone.utc).isoformat())
+            second=pr_store.admit(dossier,reports,currentness=later)
+            self.assertEqual(first["id"],second["id"])
+            self.assertNotEqual(first["currentness_digest"],second["currentness_digest"])
+            with TestClient(app,base_url="http://localhost") as client:
+                path="/api/workspace/pr-reviews/"+first["id"]
+                reader=("reader",password)
+                response=client.get(path+"/currentness",auth=reader)
+                self.assertEqual(response.status_code,200)
+                body=response.json()
+                self.assertEqual(body["total"],2)
+                self.assertFalse(body["remote_attestation"])
+                self.assertEqual(client.get(path,auth=reader).json()["remote_currentness"],"not_checked")
+                self.assertEqual(client.get(path+"/currentness",auth=("other",password)).status_code,404)
+                self.assertEqual(client.get(path+"/currentness").status_code,401)
+            with patch.object(pr_store,"currentness_table",side_effect=RuntimeError("fixture failure")):
+                with self.assertRaises(RuntimeError):
+                    pr_store.admit(dossier,reports,currentness=receipt)
+            with store.database() as db:
+                self.assertEqual(db.execute("SELECT count(*) FROM pr_currentness").fetchone()[0],2)
 
     def test_atomic_admission_scoped_api_and_no_partial_rows(self):
         self.assertEqual(self.invoke()["status"],"review_ready")
