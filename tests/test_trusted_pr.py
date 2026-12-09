@@ -53,15 +53,20 @@ class TrustedPRTest(unittest.TestCase):
         def load(*a):
             events.append("load")
             return self.load.return_value
-        def admit(*a):
+        def admit(*a, **kw):
             events.append("admit")
-            return self.admit.return_value
+            receipt = kw["currentness"]
+            self.assertEqual(receipt["pr"], PR)
+            self.assertFalse(receipt["remote_attestation"])
+            self.assertNotIn("PRIVATE", str(receipt))
+            return dict(self.admit.return_value, currentness_digest="a"*64)
         with patch.dict(os.environ, APPSEC_GITHUB_TOKEN="PRIVATE_TOKEN", GROQ_API_KEY="PRIVATE_KEY"):
             r = self.invoke(read=read, scan=scan, load=load, admit=admit)
             self.assertEqual(os.getenv("APPSEC_GITHUB_TOKEN"), "PRIVATE_TOKEN")
         self.assertEqual(events, ["read", "scan", "load", "read", "admit"])
         self.assertEqual(r["status"], "admitted_current_at_check")
         self.assertEqual(r["remote_reads_attempted"], 2)
+        self.assertTrue(r["currentness_recorded"])
         self.assertNotIn("PRIVATE", str(r))
 
     def test_stale_before_scan_no_job_or_database(self):

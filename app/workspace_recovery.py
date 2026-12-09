@@ -20,7 +20,7 @@ SCHEMA = "appsec.workspace-backup.v1"
 MAX_DB = 512 * 1024 * 1024
 MAX_MANIFEST = 64 * 1024
 CORE = {"reports", "events", "users", "scopes"}
-OPTIONAL = {"product_reviews", "pr_reviews", "pipelines"}
+OPTIONAL = {"product_reviews", "pr_reviews", "pr_currentness", "pipelines"}
 HASH = re.compile(r"[0-9a-f]{64}")
 
 
@@ -74,6 +74,10 @@ def inspect(path):
                 LEFT JOIN reports b ON p.restricted_run=b.id
                 WHERE a.id IS NULL OR b.id IS NULL LIMIT 1""").fetchone(),
                     "Orphan PR review")
+        if "pr_currentness" in tables:
+            require("pr_reviews" in tables and not db.execute(
+                "SELECT 1 FROM pr_currentness c LEFT JOIN pr_reviews p ON c.pr_review=p.id "
+                "WHERE p.id IS NULL LIMIT 1").fetchone(), "Orphan PR currentness receipt")
         return {"table_counts": counts, "table_count": len(tables), "integrity": "ok"}
 
 

@@ -34,7 +34,7 @@ def main():
     dossier,reports=load_completed(a.job,a.repo,a.number,a.head)
     remote=check_current(dossier,os.environ.get("APPSEC_GITHUB_TOKEN") or None) if a.require_current_github else None
     store.DB=private_db(a.database.absolute())
-    result=admit(dossier,reports)
+    result=admit(dossier,reports,currentness=remote)
     if remote is not None:
         result["github_currentness"]=remote
     print(json.dumps(result,indent=2))

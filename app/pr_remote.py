@@ -127,7 +127,11 @@ def check_current(dossier, token=None):
     require(isinstance(dossier, dict) and dossier.get("schema") == "appsec.pr-review-dossier.v1",
             "Sealed PR dossier required")
     expected = scope(dossier.get("pr"))
-    matched = match_current(expected, fetch_current(expected, token))
+    return currentness_receipt(expected, fetch_current(expected, token))
+
+
+def currentness_receipt(expected, doc):
+    matched = match_current(expected, doc)
     return {"schema": "appsec.github-pr-currentness.v1", "status": "matched_at_check",
             "checked_at": datetime.now(timezone.utc).isoformat(), "pr": matched,
             "source": HOST, "api_version": API_VERSION, "remote_attestation": False,

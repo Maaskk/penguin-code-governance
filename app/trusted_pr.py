@@ -12,7 +12,7 @@ import os
 from pathlib import Path
 import sys
 
-from .pr_remote import scope, fetch_current, match_current
+from .pr_remote import scope, fetch_current, currentness_receipt
 from .product_pr import run, load_completed, STAGES
 from .product_runtime import private_db
 from .operational_scan import environment
@@ -49,7 +49,7 @@ def minimal_metadata(expected):
             "head": {"repo": dict(r), "sha": expected["head"]}}
 
 
-def local_admit(database, dossier, reports):
+def local_admit(database, dossier, reports, *, currentness):
     root = Path(__file__).resolve().parents[1]
     sys.path[:0] = [str(root / "app"), str(root / "deploy")]
     import store
@@ -57,7 +57,7 @@ def local_admit(database, dossier, reports):
     old = store.DB
     try:
         store.DB = private_db(database)
-        return admit(dossier, reports)
+        return admit(dossier, reports, currentness=currentness)
     finally:
         store.DB = old
 
@@ -105,7 +105,7 @@ def orchestrate(expected, job, checkout, paths, catalog, bandit, cache, *,
               "remote_attestation": False, "review_required": True}
     def current():
         result["remote_reads_attempted"] += 1
-        match_current(expected, read(expected, token))
+        return currentness_receipt(expected, read(expected, token))
     try:
         current()
         result["pre_scan_identity_matched"] = True
@@ -126,16 +126,17 @@ def orchestrate(expected, job, checkout, paths, catalog, bandit, cache, *,
                 and dossier["production_approved"] is False and dossier["review_required"] is True,
                 "Sealed job identity or policy differs")
         result["phase"] = "post_scan_currentness"
-        current()
+        currentness = current()
         result["post_scan_identity_matched"] = True
         if database is not None:
             result["phase"] = "private_admission"
-            saved = admit(database, dossier, reports)
+            saved = admit(database, dossier, reports, currentness=currentness)
             require(saved["status"] == "admitted_private" and saved["production_approved"] is False,
                     "Local admission result invalid")
             result["admission"] = "admitted_private"
             result["workspace_review_id"] = saved["id"]
             result["admission_replayed"] = saved["replayed"]
+            result["currentness_recorded"] = saved.get("currentness_digest") is not None
         result["phase"] = "completed"
         result["status"] = "admitted_current_at_check" if database is not None else "review_ready_current_at_check"
     except Exception as exc:
