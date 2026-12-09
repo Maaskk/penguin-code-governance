@@ -147,26 +147,31 @@ finally:
 def command(prefix,image,name,payload):
     require(IMAGE.fullmatch(image),"Full existing image ID required")
     return prefix+["run","--name",name,"--rm","-i","--pull=never","--network","none",
-                   "--read-only","--tmpfs","/tmp:rw,noexec,nosuid,nodev,size=64m",
+                   "--read-only","--tmpfs","/tmp:rw,noexec,nosuid,nodev,size=64m,mode=1777",
                    "--user","65534:65534","--cap-drop","ALL","--security-opt","no-new-privileges",
                    "--pids-limit","128","--cpus","2","--memory","512m",
                    "--env","PYTHONDONTWRITEBYTECODE=1","--entrypoint","python",image,
                    "-I","-B","-c",PROBE,json.dumps(payload,sort_keys=True)]
 
 
-def smoke(image,source,commit,*,consent=False):
+def smoke(image,source,commit,*,consent=False,endpoint=None):
     require(consent is True and isinstance(image,str) and IMAGE.fullmatch(image),
             "Explicit disposable container consent and full image ID required")
     data=synthetic_database(source)
     original=hashlib.sha256(data).hexdigest()
     payload=expected_payload(commit)
-    context=run_command(["docker","context","show"])
-    require(re.fullmatch(r"[A-Za-z0-9_.-]{1,100}",context),"Invalid local Docker context")
-    endpoint=local_socket(run_command(["docker","context","inspect",context,"--format",
-                                       "{{.Endpoints.docker.Host}}"]))
-    prefix=["docker","--host",endpoint]
+    if endpoint is None:
+        context=run_command(["docker","context","show"])
+        require(re.fullmatch(r"[A-Za-z0-9_.-]{1,100}",context),"Invalid local Docker context")
+        endpoint=run_command(["docker","context","inspect",context,"--format","{{.Endpoints.docker.Host}}"])
+    prefix=["docker","--host",local_socket(endpoint)]
     require(run_command(prefix+["image","inspect","--format","{{.Id}}",image])==image,
             "Exact local image unavailable")
+    config=json.loads(run_command(prefix+["image","inspect","--format","{{json .Config}}",image]))
+    require(config.get("User")=="65534" and config.get("WorkingDir")=="/app"
+            and not config.get("Volumes") and not config.get("Entrypoint")
+            and config.get("Cmd")==["uvicorn","server:app","--host","0.0.0.0","--port","8080"],
+            "Image runtime configuration differs")
     name="penguin-runtime-smoke-"+uuid.uuid4().hex
     env={k:v for k,v in os.environ.items() if k in ("PATH","HOME","TMPDIR","LANG","LC_ALL")}
     try:

@@ -1,0 +1,10 @@
+# First actual Penguin container acceptance
+
+Operator accepted a2c8528: 212 tests, 39 suites, no skips; release evidence, recovery and packaged rollback verified. Use the existing private gate directory product-pr-_4dezk08. No need to rerun the entire offline gate just to build that revision.
+
+From the updated trusted integration checkout:
+
+    python -m unittest discover -s tests -p test_runtime_acceptance.py -v
+    python -m benchmark.runtime_acceptance --accepted-gate "$HOME/.penguin-experiments/product-pr-_4dezk08"
+
+Default verifies the exact prior manifest, suite order and synthetic checkpoint; no Docker contact. Explicit --build-and-smoke --allow-build-downloads stages only accepted Git blobs (the Dockerfile and its declared COPY inputs) in a new private directory and builds the unchanged Dockerfile, with no tag or deployment. The registry base image, apt and pip dependencies may be downloaded: the base tag and dependency resolution are not fully locked. No paid model calls. The build log and candidate image ID are private; do not paste full logs. Alternatively provide --existing-image-id sha256:EXACT_ID instead of the two build flags. The trusted image must have the declared nonroot user, workdir, command and no declared volumes or entrypoint. The smoke pins the local Unix Docker endpoint, verifies exact application file hashes, and tests actual internal HTTP with the synthetic database; never mounts host data, publishes ports or connects external networks. It removes only its disposable container. The new candidate image/build cache may remain locally. A successful receipt is not production deployment or a signed image attestation. Docker daemon free storage and build availability are unverified. Dojo installation is not included.

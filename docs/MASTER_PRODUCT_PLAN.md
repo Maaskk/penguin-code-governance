@@ -159,3 +159,5 @@ Accepted c083f89: 173 tests/33 suites, no skips, recovery and release evidence v
 ### Accepted packaged rollback and practical runtime readiness
 
 4c74188 accepted 200/36; nine human events preserved across packaged application revision rollback and forward checks. PR #6 identity reconfirmed; read-only local readiness CLI with explicit scope, asset hashes and optional one GET added, no scans. Opt-in existing-image runtime smoke checks exact payload and real internal HTTP on synthetic checkpoint; no build, pull or production state. Compact gate output added; 212/39 expected, actual new tests/runtime pending. Dojo RAM advisory remains unmet. No Hamza/frontend/VPS changes.
+
+Accepted a2c8528 212/39, zero skips. Added explicit first actual Penguin image build + smoke runner from the accepted exact revision, verified manifest and synthetic checkpoint, private minimal context, no service cutover. Build may download dependencies only on explicit operator consent; base and dependency versions not fully locked. Existing-image option avoids build. Actual container acceptance pending, Dojo and real PR still separate.
