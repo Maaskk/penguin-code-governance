@@ -263,6 +263,28 @@ class PullRequestTest(unittest.TestCase):
             self.assertEqual(audit["decision_events"],{})
             prepare(*args,"reviewer","new-local-password-456",resume=True)
             self.assertTrue(check_session(*args)["scoped_reviewer_verified"])
+            from benchmark.terminal_review import snapshot,record
+            initial=snapshot(*args)
+            self.assertEqual(initial["status"],"verified_read_only")
+            self.assertEqual(initial["session_human_events"],0)
+            fid=initial["reports"]["ordinary"]["cases"][0]["id"]
+            doc={"case":fid,"expected_version":0,"status":"deferred","priority":"warning",
+                 "reason":"SYNTHETIC FIXTURE: exercise terminal decision only"}
+            target_before=file_identity(target)
+            with self.assertRaises(ValueError):
+                record(*args,doc,"reviewer","new-local-password-456")
+            self.assertEqual(file_identity(target),target_before)
+            result=record(*args,doc,"reviewer","new-local-password-456",consent=True)
+            self.assertEqual(result["status"],"operator_decision_recorded")
+            reviewed=snapshot(*args)
+            self.assertEqual(reviewed["session_human_events"],1)
+            self.assertEqual(reviewed["decision_event_counts"],{"deferred":1})
+            self.assertNotIn(doc["reason"],str(reviewed))
+            self.assertEqual(reviewed["reports"]["ordinary"]["current_decision_counts"]["deferred"],1)
+            after=file_identity(target)
+            with self.assertRaises(ValueError):
+                record(*args,doc,"reviewer","new-local-password-456",consent=True)
+            self.assertEqual(file_identity(target),after)
         self.assertEqual(file_identity(path),before)
 
     def test_local_source_binding_requires_original_sealed_checkout(self):
