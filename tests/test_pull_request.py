@@ -208,6 +208,32 @@ class PullRequestTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 verify_admission(self.job,path,REPO,7,head,result["id"])
 
+    def test_real_report_review_rehearsal_preserves_original(self):
+        from app.pr_remote import scope,currentness_receipt
+        from app.trusted_pr import minimal_metadata
+        from benchmark.real_pr_review import drill
+        from app.workspace_recovery import file_identity
+        self.assertEqual(self.invoke()["status"],"review_ready")
+        head=self.revisions["introduced"]
+        dossier,reports=load_completed(self.job,REPO,7,head)
+        expected=scope(dossier["pr"])
+        receipt=currentness_receipt(expected,minimal_metadata(expected))
+        sys.path[:0]=[str(ROOT/"app"),str(ROOT/"deploy")]
+        import store
+        import pr_store
+        path=self.root/"review-rehearsal.sqlite"
+        with patch.object(store,"DB",path):
+            result=pr_store.admit(dossier,reports,currentness=receipt)
+            path.chmod(0o600)
+        before=file_identity(path)
+        with self.assertRaises(ValueError):
+            drill(self.job,path,REPO,7,head,result["id"])
+        r=drill(self.job,path,REPO,7,head,result["id"],consent=True)
+        self.assertEqual(r["status"],"verified")
+        self.assertEqual(r["events_after"],5)
+        self.assertEqual(r["actual_human_decisions_recorded"],0)
+        self.assertEqual(file_identity(path),before)
+
     def test_atomic_admission_scoped_api_and_no_partial_rows(self):
         self.assertEqual(self.invoke()["status"],"review_ready")
         dossier,reports=load_completed(self.job,REPO,7,self.revisions["introduced"])
