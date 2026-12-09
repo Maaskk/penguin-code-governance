@@ -26,6 +26,8 @@ from test_cpe_snapshot import feeds, ID
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", required=True)
+    parser.add_argument("--live-cpe", action="store_true")
+    parser.add_argument("--catalog")
     args = parser.parse_args()
     output = Path(args.output)
     output.mkdir(mode=0o700, parents=True, exist_ok=False)
@@ -115,9 +117,25 @@ def main():
                 "no_live_feed_or_large_catalog_acceptance",
             ],
         )
+    live_ok = True
+    if args.live_cpe and result.wasSuccessful():
+        try:
+            if not args.catalog:
+                raise ValueError("--catalog is required for live acquisition")
+            from app.vulnerability_catalog import Catalog
+            from app.cpe_acquisition import acquire
+
+            catalog_snapshot = Catalog(Path(args.catalog)).sources()["snapshot"]
+            acquired = acquire(output / "raw")
+            summary["live"] = ingest(output / "cpe.sqlite", acquired, catalog_snapshot)
+        except (OSError, ValueError, KeyError) as error:
+            live_ok = False
+            summary["live"] = dict(
+                status="incomplete", reason=type(error).__name__, message=str(error)
+            )
     (output / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
     print(output / "summary.json")
-    return 0 if result.wasSuccessful() else 1
+    return 0 if result.wasSuccessful() and live_ok else 1
 
 
 if __name__ == "__main__":
