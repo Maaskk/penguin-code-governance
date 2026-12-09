@@ -7,6 +7,7 @@ operator consent permits executing the candidate. No fetching, pip installs,
 scanners, provider calls, full feed acquisition, service or repository writes.
 """
 import argparse
+import hashlib
 import io
 from importlib.metadata import version,PackageNotFoundError
 import json
@@ -131,6 +132,20 @@ def materialize(raw,folder):
     return {"files":count,"bytes":size}
 
 
+def verify_materialized(stage,candidate,root=ROOT):
+    """Git archive can honor attributes: verify all added source bytes again."""
+    for path in sorted(set(EXPECTED_BLOBS)|ADDITIONAL):
+        data=(stage/path).read_bytes()
+        require(len(data)<=MAX_FILE,"Staged file exceeds budget")
+        raw=git(root,"ls-tree","-z",candidate,"--",path)
+        header,name=raw[:-1].split(b"\t",1)
+        _,_,oid=header.decode("ascii").split()
+        actual=hashlib.sha1(b"blob "+str(len(data)).encode()+b"\0"+data,
+                            usedforsecurity=False).hexdigest()
+        require(actual==oid and name.decode("utf-8")==path,"Staged source differs from Git blob")
+    return len(EXPECTED_BLOBS)+len(ADDITIONAL)
+
+
 def dependencies():
     result={}
     for name,expected in PINS.items():
@@ -160,6 +175,7 @@ def run(folder,candidate,engine,*,consent=False,root=ROOT):
         raw=git(root,"archive","--format=tar",candidate)
         stage=folder/"source"
         result["archive"]=materialize(raw,stage)
+        result["archive"]["candidate_blobs_verified"]=verify_materialized(stage,candidate,root)
         result["phase"]="offline_tests"
         result["suites"]=[]
         with worker_environment():

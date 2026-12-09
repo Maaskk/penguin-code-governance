@@ -61,3 +61,22 @@ class IntelligencePreviewTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 run(None,"b"*40,"a"*40)
             validate.assert_not_called()
+
+
+    def test_materialized_blobs_reject_transformation(self):
+        from benchmark.intelligence_preview import verify_materialized
+        import hashlib
+        with tempfile.TemporaryDirectory() as tmp:
+            stage=Path(tmp)
+            for path in set(EXPECTED_BLOBS)|ADDITIONAL:
+                file=stage/path
+                file.parent.mkdir(parents=True,exist_ok=True)
+                file.write_bytes(b"pass\n")
+            oid=hashlib.sha1(b"blob 5\0pass\n",usedforsecurity=False).hexdigest()
+            def git(root,*args):
+                return ("100644 blob "+oid+"\t"+args[-1]+"\0").encode()
+            with patch("benchmark.intelligence_preview.git",side_effect=git):
+                self.assertEqual(verify_materialized(stage,"b"*40),28)
+                (stage/"app/advisory_identity.py").write_bytes(b"changed\n")
+                with self.assertRaises(ValueError):
+                    verify_materialized(stage,"b"*40)
