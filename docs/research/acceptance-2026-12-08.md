@@ -131,3 +131,7 @@ ffc9a1057bba4d8da8020d00ff098ef6a4965917: 26/26 focused tests; 18066 avis, 403 a
 ## B3 governance acceptance
 
 c02b41284d0cf49e3497d9f4ed9cc862cdf01252: 71/71 tests in 14 suites; 3 complete four-stage runs, 10 paired dependency cases (74 catalog queries/48 hits), one Java syntactic observation and one restricted secret case. Three authenticated in-process workspace publications, all idempotent and cross-scope denied. No model or fresh scanner requests. Local summary product-b3-runtime-12l4h5ul. This validates the archived-artifact governance path, not production or fresh end-to-end scanning.
+
+## Operational lifecycle acceptance
+
+3fe38f33bfaf8fce1020678447f62a5c0ecdfc4f: 111/111 tests, 23 suites, zero skips, 24 fresh scanner invocations, seven completed stages, four local workspace publications. Introduced ordinary 12 cases/restricted 1; corrected ordinary 10/restricted 0. Three same-tool/rule/path observations not reobserved after source change; ten still reported. Persistent urllib3 candidate, 152 catalog queries/100 hits, three local synthetic SAST SARIF exports. Zero auto closures, model requests, external publications or replay scans. Synthetic deferred review, stale version denied, no cross-revision decision inheritance. Local summary product-operational-w3d16qzn. Bandit built image sha256:0c7bd774cb0a745cb8e8279867ae283ff6c210a23bac8e7f75acfd14f1b3283d. No live CI/DefectDojo or production approval.

@@ -16,6 +16,7 @@ import subprocess
 import tempfile
 import time
 import uuid
+import unicodedata
 import zipfile
 
 from .source_evidence import GitEvidence,OID
@@ -64,15 +65,16 @@ def tree(checkout,commit):
         header,name=entry.split(b"\t",1)
         mode,kind,oid,size=header.decode("ascii").split()
         path=name.decode("utf-8")
+        folded_path=unicodedata.normalize("NFC",path).casefold()
         require(len(path)<=1024 and path and not any(ord(c)<32 or ord(c)==127 for c in path)
                 and not any(c in path for c in ("\\",":","%","?","#"))
                 and not any(p in ("",".","..") for p in path.split("/"))
-                and path.casefold() not in folded,"Unsafe or ambiguous tree path")
-        folded.add(path.casefold())
+                and folded_path not in folded,"Unsafe or ambiguous tree path")
+        folded.add(folded_path)
         pieces=path.split("/")
         for i in range(1,len(pieces)+1):
             prefix="/".join(pieces[:i])
-            previous=prefixes.setdefault(prefix.casefold(),prefix)
+            previous=prefixes.setdefault(unicodedata.normalize("NFC",prefix).casefold(),prefix)
             require(previous==prefix,"Case-folded directory collision")
         require(OID.fullmatch(oid) is not None,"Invalid object identity")
         regular=mode in ("100644","100755") and kind=="blob" and size.isdecimal()
@@ -204,19 +206,25 @@ def capture(dest,image,args,mounts,*,entrypoint=None):
     return code
 
 
-def scan_revision(checkout,commit,secret_paths,out,policy,cache,*,synthetic=False):
+def scan_revision(checkout,commit,secret_paths,out,policy,cache,*,synthetic=False,allow_absent=False):
     out=Path(out)
     out.mkdir(mode=0o700)
     source,rows=tree(checkout,commit)
-    require(secret_paths and set(secret_paths)<=set(rows),"Explicit secret scope required on every revision")
-    secret=run_scan(checkout,commit,secret_paths,GITLEAKS,out/"secret",synthetic=synthetic)
-    require(secret["status"]=="selected_scope_scanned","Restricted scanner did not complete")
-    doc=json.loads((out/"secret/gitleaks.sarif").read_bytes())
-    doc["runs"][0]["invocations"][0]["toolExecutionNotifications"]=[
-        {"level":"warning","message":{"text":"Selected tracked files only; repository-wide coverage not established."}}]
-    validate_secret_sarif(doc)
-    (out/"secret.sarif").write_bytes(encode(doc))
-    (out/"secret.exitcode").write_text("0\n")
+    require(secret_paths and (allow_absent or set(secret_paths)<=set(rows)),"Explicit secret scope required on every revision")
+    present=sorted(set(secret_paths)&set(rows))
+    if present:
+        secret=run_scan(checkout,commit,present,GITLEAKS,out/"secret",synthetic=synthetic)
+        require(secret["status"]=="selected_scope_scanned","Restricted scanner did not complete")
+        doc=json.loads((out/"secret/gitleaks.sarif").read_bytes())
+        doc["runs"][0]["invocations"][0]["toolExecutionNotifications"]=[
+            {"level":"warning","message":{"text":"Selected tracked files only; repository-wide coverage not established."}}]
+        validate_secret_sarif(doc)
+        (out/"secret.sarif").write_bytes(encode(doc))
+        (out/"secret.exitcode").write_text("0\n")
+    else:
+        # New/deleted secret-scope files: no invocation and no fabricated SARIF.
+        # The paired report will explicitly retain a missing-artifact diagnostic.
+        secret={"status":"selected_scope_absent","observations":0,"scanner_runs":0}
     selected,omitted=selected_tree(rows,set(secret_paths))
     require(bool(selected),"Empty ordinary scan scope")
     calls=0
@@ -264,6 +272,7 @@ def scan_revision(checkout,commit,secret_paths,out,policy,cache,*,synthetic=Fals
     receipt={"schema":"appsec.operational-scan.v1","commit":commit,"policy":digest(encode(policy)),
              "selected":manifest,"omitted":omitted,"secret_scope":sorted(secret_paths),
              "secret_status":secret["status"],"secret_observations":secret["observations"],
+             "secret_present_count":len(present),
              "scanner_invocations":calls+secret["scanner_runs"],
              "coverage":{t:read_scan(out/(t+".sarif"))[1] for t in TOOLS},
              "artifacts":{f.name:hashfile(f) for f in out.iterdir() if f.is_file()}}

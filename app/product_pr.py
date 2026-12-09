@@ -1,0 +1,200 @@
+"""Private, resumable two-revision PR scanning and investigation.
+
+Same-repository open PR snapshots only. The operator is trusted; nothing
+claims remote freshness, universal secret coverage or merge authorization.
+"""
+import argparse
+from contextlib import closing
+import json
+import os
+from pathlib import Path
+import sqlite3
+
+from .durable_workflow import advance,digest,encode
+from .operational_scan import scan_revision,checked_scan,policy_binding,require,environment
+from .operational_pipeline import review_pair,checked_review,code_binding,new_json,verified_json
+from .product_runtime import private_db,hashfile
+from .vulnerability_catalog import Catalog
+from .source_evidence import GitEvidence
+from .pr_intake import normalize,read_metadata,bind
+
+STAGES=("scan_base","scan_head","review_pr","seal")
+SCHEMA="appsec.pr-private-job.v1"
+ROOT=Path(__file__).resolve().parent
+
+
+def worker_identity():
+    return digest(encode({"operational":code_binding(),
+        **{n:hashfile(ROOT/n) for n in ("pr_intake.py","product_pr.py")}}))
+
+
+def private_root(path):
+    path=Path(path).absolute()
+    require(path.is_dir() and not path.is_symlink() and not path.stat().st_mode&0o077,
+            "Private PR job directory required")
+    return path
+
+
+def scan_check(root,side,contract,output):
+    record=checked_scan(root/side,output)
+    pr=contract["pr"]
+    require(record["commit"]==pr["merge_base" if side=="base" else "head"]
+            and record["policy"]==digest(encode(contract["policy"]))
+            and record["secret_scope"]==contract["secret_paths"]
+            and record["secret_status"] in ("selected_scope_scanned","selected_scope_absent")
+            and not set(record["selected"])&set(contract["secret_paths"]),
+            "Scan contract mismatch")
+    require(type(record["secret_present_count"]) is int and 0<=record["secret_present_count"]<=len(contract["secret_paths"])
+            and (record["secret_present_count"]==0)==(record["secret_status"]=="selected_scope_absent"),
+            "Restricted scan scope receipt mismatch")
+    return record
+
+
+def dossier(contract,scans,entries,reviews):
+    pr=contract["pr"]
+    result={}
+    for label,(report,receipt) in reviews.items():
+        data=entries[label]
+        require(receipt["receipt"]["catalog_sha256"]==contract["catalog_sha256"]
+                and receipt["receipt"]["snapshot"]==contract["snapshot"]
+                and receipt["receipt"]["bundle_sha256"]==data["bundle_sha256"],
+                "Review contract mismatch")
+        require(receipt["receipt"]["total_cases"]==data["cases"] and
+                receipt["receipt"]["deferred_cases"]==data["deferred_cases"] and
+                report["tools"]==data["tools"] and len(report["findings"])==data["observations"],
+                "Review counts mismatch")
+        result[label]={"bundle_sha256":data["bundle_sha256"],"receipt_digest":receipt["sha256"],
+            "observations":data["observations"],"cases":data["cases"],"deferred_cases":data["deferred_cases"],
+            "tools":report["tools"]}
+    require(set(result)=={"ordinary","restricted"} and reviews["restricted"][0]["tools"]=={"gitleaks":"incomplete"}
+            and "gitleaks" not in reviews["ordinary"][0]["tools"],"Separated evidence required")
+    excluded=set(contract["secret_paths"])
+    require(not any(r["file"] in excluded for r in reviews["ordinary"][0]["findings"]),
+            "Excluded source path in ordinary report")
+    return {"schema":"appsec.pr-review-dossier.v1","pr":pr,"contract_sha256":digest(encode(contract)),
+            "snapshot":contract["snapshot"],"policy_sha256":digest(encode(contract["policy"])),
+            "worker_sha256":contract["worker_sha256"],"reports":result,
+            "scope":{s:{"selected_ordinary":len(r["selected"]),"omitted_ordinary":len(r["omitted"]),
+                        "secret_selected":len(r["secret_scope"]),"secret_present":r["secret_present_count"],
+                        "secret_status":r["secret_status"],"secret_observations":r["secret_observations"],
+                        "scanner_invocations":r["scanner_invocations"]} for s,r in scans.items()},
+            "review_required":True,"production_approved":False,"remote_currentness":"not_checked",
+            "limitations":["private_artifacts_not_external_export","selected_secret_scope_only",
+                "operator_identity_binding_not_remote_attestation","staged_files_not_scanner_coverage",
+                "no_automatic_closure_or_merge"]}
+
+
+def verify_outputs(root,contract,outputs):
+    scans={s:scan_check(root,s,contract,outputs["scan_"+s]) for s in ("base","head") if "scan_"+s in outputs}
+    reviews={}
+    if "review_pr" in outputs:
+        reviews=checked_review(root,"review_pr",outputs["review_pr"],contract["pr"]["repo"],contract["pr"]["head"])
+        require(set(scans)=={"base","head"},"Incomplete scan stages")
+    if "seal" in outputs:
+        expected=dossier(contract,scans,outputs["review_pr"],reviews)
+        require(verified_json(root/"dossier.json",outputs["seal"]["sha256"])==expected,"Dossier mismatch")
+        require(outputs["seal"]["dossier_digest"]==digest(encode(expected)),"Dossier digest mismatch")
+    return scans,reviews
+
+
+def run(root,checkout,doc,repo,number,secret_paths,catalog,bandit,cache):
+    root=private_root(root)
+    checkout=Path(checkout).resolve()
+    pr=normalize(doc,repo,number)
+    top=Path(GitEvidence(checkout,pr["head"])._git("rev-parse","--show-toplevel").decode().strip()).resolve()
+    require(root.resolve()!=top and top not in root.resolve().parents,"Job must be outside target worktree")
+    pr=bind(checkout,pr,secret_paths)
+    catalog=Path(catalog).absolute();cache=Path(cache).resolve()
+    require(catalog.is_file() and not catalog.is_symlink(),"Catalog required")
+    contract={"schema":SCHEMA,"pr":pr,"checkout":str(checkout),"secret_paths":sorted(secret_paths),
+              "catalog":str(catalog),"catalog_sha256":hashfile(catalog),"snapshot":Catalog(catalog).sources()["snapshot"],
+              "policy":policy_binding(bandit,cache),"cache":str(cache),"worker_sha256":worker_identity()}
+    db=private_db(root/"pr.sqlite")
+    executed=[]
+    def execute(stage,previous):
+        executed.append(stage)
+        try:
+            scans,reviews=verify_outputs(root,contract,previous)
+            if stage in ("scan_base","scan_head"):
+                side=stage.removeprefix("scan_")
+                return scan_revision(checkout,pr["merge_base" if side=="base" else "head"],contract["secret_paths"],
+                                     root/side,contract["policy"],cache,allow_absent=True)
+            if stage=="review_pr":
+                return review_pair(root,stage,"base","head",repo,catalog,checkout,scans)
+            if stage=="seal":
+                d=dossier(contract,scans,previous["review_pr"],reviews)
+                return {"sha256":new_json(root/"dossier.json",d),"dossier_digest":digest(encode(d))}
+            raise ValueError("Unknown PR stage")
+        except Exception as e:
+            with (root/"failure.json").open("x") as f:
+                json.dump({"stage":stage,"reason":type(e).__name__},f)
+            raise
+    for _ in STAGES:
+        result=advance(db,contract,execute,stages=STAGES)
+        if result["status"]!="paused":
+            break
+    verify_outputs(root,contract,result["outputs"])
+    require(hashfile(catalog)==contract["catalog_sha256"] and worker_identity()==contract["worker_sha256"]
+            and policy_binding(bandit,cache)==contract["policy"],"PR inputs changed")
+    uncertain=result["status"] in ("failed","in_flight") and str(result["pending_stage"]).startswith("scan_")
+    return {"schema":"appsec.pr-job-result.v1","status":result["status"],"completed":result["completed"],
+            "pending_stage":result["pending_stage"],"executed_stages":executed,"outputs":result["outputs"],
+            "new_scanner_invocations":None if uncertain else sum(result["outputs"][s]["scanner_invocations"]
+                for s in executed if s.startswith("scan_")),"model_requests":0,"external_writes":0,
+            "production_approved":False}
+
+
+def load_completed(root,expected_repo,expected_number,expected_head):
+    """Read only, no scanner or catalog access; independently verify stored bundles.
+
+    Local SQLite digest checks detect inconsistent bytes, not a malicious
+    operator who can rewrite the entire private job and all checksums.
+    """
+    root=private_root(root)
+    path=root/"pr.sqlite"
+    require(path.is_file() and not path.is_symlink() and not path.stat().st_mode&0o077,"Private PR database required")
+    with closing(sqlite3.connect(path.as_uri()+"?mode=ro",uri=True,timeout=10)) as db:
+        db.execute("PRAGMA query_only=ON");db.execute("BEGIN")
+        raw=db.execute("SELECT contract FROM job WHERE id=1").fetchone()[0]
+        require(isinstance(raw,bytes) and len(raw)<=1024*1024,"Invalid stored contract")
+        wrapped=json.loads(raw)
+        require(wrapped["stage_order"]==list(STAGES),"Invalid stage order")
+        contract=wrapped["execution_contract"]
+        pr=contract["pr"]
+        require(contract["schema"]==SCHEMA and pr["repo"]==expected_repo and pr["number"]==expected_number
+                and pr["head"]==expected_head,"Admission scope mismatch")
+        records=db.execute("SELECT position,status,body,sha256 FROM stages ORDER BY position").fetchall()
+        require(len(records)==len(STAGES),"Completed PR job required")
+        outputs={}
+        for i,(pos,status,body,checksum) in enumerate(records):
+            require(pos==i and status=="completed" and isinstance(body,bytes) and len(body)<=8*1024*1024
+                    and digest(body)==checksum,"Invalid stored stage")
+            outputs[STAGES[i]]=json.loads(body)
+    scans,reviews=verify_outputs(root,contract,outputs)
+    return dossier(contract,scans,outputs["review_pr"],reviews),reviews
+
+
+def main():
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--metadata",type=Path,required=True)
+    p.add_argument("--checkout",type=Path,required=True)
+    p.add_argument("--repo",required=True)
+    p.add_argument("--number",type=int,required=True)
+    p.add_argument("--secret-path",action="append",required=True)
+    p.add_argument("--catalog",type=Path,required=True)
+    p.add_argument("--bandit-image-id",required=True)
+    p.add_argument("--trivy-cache",type=Path,required=True)
+    p.add_argument("--job",type=Path,required=True)
+    p.add_argument("--local-scan",action="store_true",required=True)
+    a=p.parse_args()
+    os.umask(0o077)
+    safe=environment();os.environ.clear()
+    os.environ.update(safe,GIT_NO_LAZY_FETCH="1",GIT_TERMINAL_PROMPT="0",APPSEC_HOSTED_OPT_IN="no")
+    a.job.mkdir(mode=0o700,exist_ok=True)
+    r=run(a.job,a.checkout,read_metadata(a.metadata),a.repo,a.number,a.secret_path,a.catalog,a.bandit_image_id,a.trivy_cache)
+    print(json.dumps({k:v for k,v in r.items() if k!="outputs"},indent=2))
+    return 0 if r["status"]=="review_ready" else 2
+
+
+if __name__=="__main__":
+    raise SystemExit(main())
