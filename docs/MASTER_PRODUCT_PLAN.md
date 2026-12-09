@@ -155,3 +155,7 @@ Accepted c083f89: 173 tests/33 suites, no skips, recovery and release evidence v
 ### Accepted collaboration and packaged rollback
 
 17318fc accepted 183/34; recovered 7 authored review events, continued to 8, preserved scope/version/idempotency and immutable source/checkpoint. Dojo local RAM planning threshold not met, no install. New release rehearsal stages exact Dockerfile COPY blobs of previous accepted revision and candidate into isolated Python API subprocesses, tests candidate->previous->candidate compatibility and ninth event preservation on copies, not container or live rollback. Auth role/scope snapshot rechecked after password verification; invalid scopes fail closed, linked DB destinations rejected. Upstream Dojo 3.6.0 pinned source inspected; offline Compose shape audit added, not launch authorization. New 200-test/36-suite gate pending; no scanner reruns or production changes.
+
+### Accepted packaged rollback and practical runtime readiness
+
+4c74188 accepted 200/36; nine human events preserved across packaged application revision rollback and forward checks. PR #6 identity reconfirmed; read-only local readiness CLI with explicit scope, asset hashes and optional one GET added, no scans. Opt-in existing-image runtime smoke checks exact payload and real internal HTTP on synthetic checkpoint; no build, pull or production state. Compact gate output added; 212/39 expected, actual new tests/runtime pending. Dojo RAM advisory remains unmet. No Hamza/frontend/VPS changes.

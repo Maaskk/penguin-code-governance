@@ -1,0 +1,206 @@
+"""Opt-in actual container/runtime acceptance for the exact engine payload.
+
+Only an existing, explicitly selected local image ID; never build or pull.
+No mounts, host ports, external network, production state or real credentials.
+The source database must be the accepted synthetic collaboration checkpoint.
+"""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import uuid
+
+ROOT=Path(__file__).resolve().parents[1]
+sys.path.insert(0,str(ROOT))
+from benchmark.release_rehearsal import blob,copy_sources,git
+from app.dojo_preflight import local_socket,run_command
+from app.workspace_recovery import private_file,inspect,file_identity
+
+IMAGE=re.compile(r"sha256:[0-9a-f]{64}")
+MAX_DB=16*1024*1024
+REPO="synthetic/operational-fixture"
+
+
+def require(ok,message):
+    if not ok:
+        raise ValueError(message)
+
+
+def expected_payload(commit,root=ROOT):
+    require(re.fullmatch(r"[0-9a-f]{40}",commit),"Exact engine revision required")
+    return {Path(p).name:hashlib.sha256(blob(root,commit,p)).hexdigest()
+            for p in copy_sources(blob(root,commit,"deploy/Dockerfile").decode("utf-8"))}
+
+
+def synthetic_database(path):
+    import sqlite3
+    from contextlib import closing
+    p=private_file(path,MAX_DB)
+    details=inspect(p)
+    counts=details["table_counts"]
+    require(counts.get("reports")==2 and counts.get("pr_reviews")==1 and
+            counts.get("product_reviews")==2 and counts.get("events")==8 and
+            counts.get("users")==3 and counts.get("scopes")==3,
+            "Expected synthetic eight-event workspace required")
+    require(not any(Path(str(p)+s).exists() for s in ("-wal","-shm","-journal")),
+            "Standalone checkpoint required")
+    with closing(sqlite3.connect(p.as_uri()+"?mode=ro",uri=True,timeout=5)) as db:
+        require(db.execute("SELECT DISTINCT json_extract(body,'$.repo') FROM reports").fetchall()==[(REPO,)],
+                "Only accepted synthetic repository permitted")
+        require({r[0] for r in db.execute("SELECT name FROM users")}==
+                {"reader","other","recovery-reviewer"},"Unexpected synthetic account inventory")
+    identity=file_identity(p)
+    data=p.read_bytes()
+    require(len(data)==identity["bytes"] and hashlib.sha256(data).hexdigest()==identity["sha256"],
+            "Checkpoint changed while reading")
+    return data
+
+
+# The actual built image supplies Python, uvicorn and the packaged /app files.
+# Use a real loopback HTTP server within network=none, not FastAPI TestClient.
+PROBE=r"""
+import base64,hashlib,json,os,sys,time,threading,urllib.request,urllib.error
+from pathlib import Path
+import uvicorn
+assert os.getuid()==65534
+expected=json.loads(sys.argv[1])
+root=Path("/app")
+for name,digest in expected.items():
+    p=root/name
+    assert p.is_file() and not p.is_symlink()
+    assert hashlib.sha256(p.read_bytes()).hexdigest()==digest
+actual={p.name for p in root.iterdir() if p.is_file() and p.suffix in (".py",".html")}
+assert actual==set(expected)
+data=sys.stdin.buffer.read(16*1024*1024+1)
+assert 0<len(data)<=16*1024*1024
+db=Path("/tmp/synthetic.sqlite")
+db.write_bytes(data)
+db.chmod(0o600)
+os.environ.update(AUDIT_DB=str(db),PENGUIN_AUTH="accounts")
+sys.path.insert(0,"/app")
+import server
+config=uvicorn.Config(server.app,host="127.0.0.1",port=18791,log_level="critical",access_log=False)
+worker=uvicorn.Server(config)
+thread=threading.Thread(target=worker.run,daemon=True)
+thread.start()
+try:
+    deadline=time.monotonic()+20
+    while not worker.started and thread.is_alive() and time.monotonic()<deadline:
+        time.sleep(.05)
+    assert worker.started
+    opener=urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    def call(path,user=None,body=None):
+        headers={}
+        if user:
+            headers["Authorization"]="Basic "+base64.b64encode(
+                (user+":disposable-pr-acceptance-password").encode()).decode()
+        if body is not None:
+            headers["Content-Type"]="application/json"
+        request=urllib.request.Request("http://127.0.0.1:18791"+path,
+            headers=headers,data=None if body is None else json.dumps(body).encode())
+        try:
+            with opener.open(request,timeout=10) as response:
+                raw=response.read(8*1024*1024+1)
+                assert len(raw)<=8*1024*1024
+                return response.status,json.loads(raw)
+        except urllib.error.HTTPError as e:
+            return e.code,None
+    endpoint="/api/workspace/pr-reviews/"
+    assert call(endpoint+"list")[0]==401
+    status,rows=call(endpoint+"list","reader")
+    assert status==200 and rows["total"]==1
+    item=rows["items"][0]
+    assert call(endpoint+item["id"],"other")[0]==404
+    assert call(endpoint+"list","other")[1]["total"]==0
+    for label,key in item["run_ids"].items():
+        status,receipt=call("/api/workspace/"+key+"/product-reviews","reader")
+        assert status==200 and receipt["total"]==1
+        assert len(receipt["items"][0]["cases"])==item["reports"][label]["cases"]
+    key=item["run_ids"]["ordinary"]
+    status,inbox=call("/api/workspace/"+key,"reader")
+    assert status==200
+    case=next(c for c in inbox["investigations"] if c["origin"]=="manual")
+    assert case["version"]==8 and case["decision"]["status"]=="deferred"
+    path="/api/workspace/"+key+"/"+case["id"]+"/notes"
+    body={"expected_version":7,"kind":"comment","text":"Synthetic runtime smoke"}
+    assert call(path,"recovery-reviewer",body)[0]==409
+    body["expected_version"]=8
+    assert call(path,"reader",body)[0]==403
+    assert call(path,"other",body)[0]==404
+    status,event=call(path,"recovery-reviewer",body)
+    assert status==200 and event["version"]==9
+    status,history=call("/api/runs/"+key+"/history","reader")
+    assert status==200 and len(history)==9
+    print(json.dumps({"status":"verified","files_verified":len(expected),
+        "events_before":8,"events_after":9,"cross_scope_denied":True,
+        "viewer_write_denied":True,"stale_edit_rejected":True,"actual_http":True}))
+finally:
+    worker.should_exit=True
+    thread.join(timeout=10)
+"""
+
+
+def command(prefix,image,name,payload):
+    require(IMAGE.fullmatch(image),"Full existing image ID required")
+    return prefix+["run","--name",name,"--rm","-i","--pull=never","--network","none",
+                   "--read-only","--tmpfs","/tmp:rw,noexec,nosuid,nodev,size=64m",
+                   "--user","65534:65534","--cap-drop","ALL","--security-opt","no-new-privileges",
+                   "--pids-limit","128","--cpus","2","--memory","512m",
+                   "--env","PYTHONDONTWRITEBYTECODE=1","--entrypoint","python",image,
+                   "-I","-B","-c",PROBE,json.dumps(payload,sort_keys=True)]
+
+
+def smoke(image,source,commit,*,consent=False):
+    require(consent is True and isinstance(image,str) and IMAGE.fullmatch(image),
+            "Explicit disposable container consent and full image ID required")
+    data=synthetic_database(source)
+    original=hashlib.sha256(data).hexdigest()
+    payload=expected_payload(commit)
+    context=run_command(["docker","context","show"])
+    require(re.fullmatch(r"[A-Za-z0-9_.-]{1,100}",context),"Invalid local Docker context")
+    endpoint=local_socket(run_command(["docker","context","inspect",context,"--format",
+                                       "{{.Endpoints.docker.Host}}"]))
+    prefix=["docker","--host",endpoint]
+    require(run_command(prefix+["image","inspect","--format","{{.Id}}",image])==image,
+            "Exact local image unavailable")
+    name="penguin-runtime-smoke-"+uuid.uuid4().hex
+    env={k:v for k,v in os.environ.items() if k in ("PATH","HOME","TMPDIR","LANG","LC_ALL")}
+    try:
+        r=subprocess.run(command(prefix,image,name,payload),input=data,stdout=subprocess.PIPE,
+                         stderr=subprocess.DEVNULL,env=env,timeout=120,check=True)
+        require(len(r.stdout)<=4096,"Unexpected container output")
+        result=json.loads(r.stdout)
+        require(result["status"]=="verified" and result["files_verified"]==len(payload)
+                and result["events_after"]==9 and result["events_before"]==8
+                and all(result[k] is True for k in ("actual_http","cross_scope_denied",
+                    "viewer_write_denied","stale_edit_rejected")),"Runtime smoke incomplete")
+        require(file_identity(source)["sha256"]==original,"Source checkpoint changed")
+        return dict(result,schema="appsec.container-smoke.v1",image_id=image,engine_commit=commit,
+                    source_unchanged=True,downloads=0,external_writes=0,production_approved=False)
+    finally:
+        # Only our unique disposable container; never prune other resources.
+        subprocess.run(prefix+["rm","-f",name],env=env,stdout=subprocess.DEVNULL,
+                       stderr=subprocess.DEVNULL,timeout=15,check=False)
+
+
+def main():
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--image-id",required=True)
+    p.add_argument("--source",type=Path,required=True)
+    p.add_argument("--commit",required=True)
+    p.add_argument("--authorize-disposable-container",action="store_true",required=True)
+    a=p.parse_args()
+    try:
+        r=smoke(a.image_id,a.source,a.commit,consent=a.authorize_disposable_container)
+    except (OSError,ValueError,KeyError,TypeError,subprocess.SubprocessError) as exc:
+        r={"status":"incomplete","reason":type(exc).__name__,"production_approved":False}
+    print(json.dumps(r,indent=2))
+    return 0 if r["status"]=="verified" else 2
+
+
+if __name__=="__main__":
+    raise SystemExit(main())
