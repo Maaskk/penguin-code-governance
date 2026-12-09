@@ -78,6 +78,7 @@ def main():
         )
         manifest = ingest(folder / "snapshot.sqlite", source, "a" * 64)
         samples = []
+        query_measurements = {}
         with closing(sqlite3.connect(folder / "snapshot.sqlite")) as db:
             sql = "SELECT body FROM records WHERE kind=? AND id=?"
             plan = db.execute(
@@ -89,6 +90,32 @@ def main():
                     sql, ("dictionary", f"00000000-0000-4000-8000-{index+1:012x}")
                 ).fetchone()
                 samples.append((time.perf_counter_ns() - start) / 1000000)
+            queries = {
+                "exact_name": (
+                    "SELECT id FROM records WHERE kind=? AND name=?",
+                    ("dictionary", prototype["cpeName"]),
+                ),
+                "vendor_product": (
+                    "SELECT id FROM records WHERE kind=? AND vendor=? AND product=?",
+                    ("dictionary", "example", "service"),
+                ),
+                "criteria_links": ("SELECT target FROM links WHERE target=?", (ID,)),
+            }
+            for name, (statement, parameters) in queries.items():
+                durations = []
+                for _ in range(100):
+                    start = time.perf_counter_ns()
+                    db.execute(statement, parameters).fetchall()
+                    durations.append((time.perf_counter_ns() - start) / 1000000)
+                query_measurements[name] = dict(
+                    plan=db.execute(
+                        "EXPLAIN QUERY PLAN " + statement, parameters
+                    ).fetchall(),
+                    samples=100,
+                    p50_ms=statistics.median(durations),
+                    p95_ms=sorted(durations)[94],
+                    max_ms=max(durations),
+                )
         summary = dict(
             schema="appsec.intelligence-acceptance.v1",
             mode="authored_offline_fixture",
@@ -105,6 +132,7 @@ def main():
             skipped=len(result.skipped),
             manifest=manifest,
             benchmark=dict(
+                secondary_queries=query_measurements,
                 method="warm SQLite exact indexed ID, 1000 dictionary rows, 1000 reads",
                 query_plan=plan,
                 p50_ms=statistics.median(samples),

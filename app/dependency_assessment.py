@@ -57,6 +57,7 @@ def compare(left, right, comparator):
 
 
 def interval_match(events, installed, comparator):
+    compare(installed, installed, comparator)
     require(
         isinstance(events, list) and 0 < len(events) <= 1000,
         "Invalid OSV interval events",
