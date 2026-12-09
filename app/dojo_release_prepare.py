@@ -63,10 +63,10 @@ def local_prefix():
     return ["docker","--host",endpoint]
 
 
-def render(directory,project):
+def render(directory,project,*,prefix=None):
     path=private_file(directory/"compose.json",MAX_CONFIG)
     env={k:v for k,v in os.environ.items() if k in ("PATH","HOME","TMPDIR","LANG","LC_ALL")}
-    cmd=local_prefix()+["compose","--env-file",os.devnull,"--project-directory",str(directory),
+    cmd=(local_prefix() if prefix is None else prefix)+["compose","--env-file",os.devnull,"--project-directory",str(directory),
                        "--project-name",project,"--file",str(path),"config","--format","json"]
     p=subprocess.run(cmd,env=env,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=30,check=True)
     require(0<len(p.stdout)<=MAX_CONFIG,"Effective Compose exceeds budget")
