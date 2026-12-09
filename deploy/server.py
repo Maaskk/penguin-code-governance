@@ -10,7 +10,7 @@ from urllib.parse import urlsplit
 from fastapi.responses import HTMLResponse, PlainTextResponse
 from pydantic import BaseModel, Field
 from agents import markdown, sarif
-from accounts import authorize
+from accounts import authenticate
 from starlette.concurrency import run_in_threadpool
 from store import database, read, repo_scope, scope_clause, secret_paths
 from workspace import router, Decision, save_event
@@ -36,19 +36,16 @@ async def protect_review_writes(request: Request, call_next):
         origin = request.headers.get("origin")
         if request.headers.get("sec-fetch-site") == "cross-site" or (origin and urlsplit(origin).netloc != request.headers.get("host")):
             return PlainTextResponse("Cross-origin review requests are disabled", status_code=403)
-    status, username = await run_in_threadpool(authorize, request.headers.get("authorization", ""), request.method)
+    status, username, role, repos = await run_in_threadpool(authenticate, request.headers.get("authorization", ""), request.method)
     if status != 200:
         headers = {"WWW-Authenticate": 'Basic realm="Penguin Review"'} if status == 401 else {}
         return PlainTextResponse("Access denied", status_code=status, headers=headers)
     request.state.username = username
-    with database() as db:
-        scope = db.execute("SELECT repos FROM scopes WHERE name=?", (username,)).fetchone()
-        role = db.execute("SELECT role FROM users WHERE name=?", (username,)).fetchone()
-    named = os.getenv("PENGUIN_AUTH", "tunnel") == "accounts"
+    named = role in ("viewer","reviewer")
     if request.url.path.startswith("/api/workspace/") and not named:
         return PlainTextResponse("Named accounts are required for the investigation workspace", status_code=403)
-    request.state.can_review = named and role is not None and role[0] == "reviewer"
-    token = repo_scope.set(json.loads(scope[0]) if named and scope else None)
+    request.state.can_review = named and role == "reviewer"
+    token = repo_scope.set(repos if named else None)
     try:
         response = await call_next(request)
     finally:

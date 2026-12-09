@@ -121,6 +121,13 @@ class TrustedPRTest(unittest.TestCase):
             self.invoke(database=self.checkout / "db.sqlite")
         self.read.assert_not_called()
 
+    def test_hardlinked_database_alias_rejected_before_read(self):
+        self.catalog.chmod(0o600)
+        os.link(self.catalog,self.database)
+        with self.assertRaises(ValueError):
+            self.invoke()
+        self.read.assert_not_called()
+
     def test_environment_restored_on_failure(self):
         with patch.dict(os.environ, APPSEC_GITHUB_TOKEN="PRIVATE_TOKEN", GROQ_API_KEY="PRIVATE_KEY"):
             with self.assertRaises(RuntimeError):

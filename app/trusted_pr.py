@@ -68,9 +68,10 @@ def checked_locations(job, checkout, catalog, cache, database):
     job = parent / job.name
     checkout = Path(checkout).resolve(strict=True)
     catalog = Path(catalog).absolute()
+    require(not catalog.is_symlink(), "Catalog must not be a symlink")
+    catalog = catalog.resolve(strict=True)
     cache = Path(cache).resolve(strict=True)
-    require(checkout.is_dir() and cache.is_dir() and catalog.is_file()
-            and not catalog.is_symlink(), "Local inputs unavailable")
+    require(checkout.is_dir() and cache.is_dir() and catalog.is_file(), "Local inputs unavailable")
     require(not job.is_symlink() and (not job.exists() or job.is_dir()),
             "Invalid job path")
     require(job != checkout and checkout not in job.parents and job not in checkout.parents
@@ -81,11 +82,13 @@ def checked_locations(job, checkout, catalog, cache, database):
     if database is not None:
         database = Path(database).absolute()
         database = private_dir(database.parent) / database.name
-        require(database != catalog.resolve() and database != job and job not in database.parents
+        require(database != catalog and database != job and job not in database.parents
                 and checkout not in database.parents and cache not in database.parents
                 and not database.is_symlink() and (not database.exists() or
-                (database.is_file() and not database.stat().st_mode & 0o077)),
+                (database.is_file() and database.stat().st_nlink == 1 and
+                 not database.stat().st_mode & 0o077)),
                 "Independent private workspace required")
+        require(not database.exists() or not database.samefile(catalog), "Workspace aliases catalog")
     return job, checkout, catalog, cache, database
 
 
