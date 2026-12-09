@@ -124,7 +124,14 @@ def main():
                 plan,raw=dojo_plan(a.accepted_operational_job,tool,1,"Synthetic fixture product",2,"Synthetic fixture engagement")
                 plans.append({"tool":tool,"plan_sha256":plan["sha256"],"artifact_sha256":plan["payload"]["artifact_sha256"],
                               "expected_test_type":plan["payload"]["expected_test_type"],"observations":plan["payload"]["observations"]})
-            summary["defectdojo"]={"status":"accepted_artifact_dry_run_verified","plans":plans,"remote_reads":0,"remote_writes":0}
+            from app.dojo_pilot import pilot
+            dry=pilot(a.accepted_operational_job,1,"Synthetic fixture product",2,"Synthetic fixture engagement")
+            require(dry["status"]=="dry_run" and dry["plans"]==[
+                {"tool":p["tool"],"sha256":p["plan_sha256"],"observations":p["observations"]} for p in plans]
+                and dry["remote_reads_attempted"]==0 and dry["remote_writes_attempted"]==0,
+                "Consolidated pilot dry run differs from accepted plans")
+            summary["defectdojo"]={"status":"accepted_artifact_dry_run_verified","plans":plans,
+                "consolidated_pilot_dry_run_verified":True,"remote_reads":0,"remote_writes":0}
         except Exception as e:
             summary["defectdojo"]={"status":"incomplete","reason":type(e).__name__}
         save()
