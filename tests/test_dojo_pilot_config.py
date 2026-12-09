@@ -80,12 +80,19 @@ class PilotConfigTest(unittest.TestCase):
             parent.mkdir(mode=0o700)
             alias=Path(tmp)/"alias"
             alias.symlink_to(parent,target_is_directory=True)
-            root=alias/"pilot"
+            # An immediate symlink parent must remain rejected. macOS /var
+            # is instead an ancestor alias of an actual private directory.
+            with self.assertRaises(ValueError):
+                create(alias/"rejected",PROJECT,DJANGO_IMAGE,NGINX_IMAGE)
+            self.assertFalse((parent/"rejected").exists())
+            actual=parent/"private"
+            actual.mkdir(mode=0o700)
+            root=alias/"private/pilot"
             create(root,PROJECT,DJANGO_IMAGE,NGINX_IMAGE)
             doc=json.loads((root/"compose.json").read_text())
             self.assertEqual(validate_generated(doc,root,PROJECT)["status"],
                              "configuration_shape_verified")
             self.assertEqual(doc["services"]["initializer"]["volumes"][0]["source"],
-                             str(parent.resolve()/"pilot/docker/extra_settings"))
-            self.assertEqual(validate_generated(doc,parent/"pilot",PROJECT)["status"],
+                             str(actual.resolve()/"pilot/docker/extra_settings"))
+            self.assertEqual(validate_generated(doc,actual/"pilot",PROJECT)["status"],
                              "configuration_shape_verified")
