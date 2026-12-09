@@ -18,7 +18,7 @@ from app.benchmark_preflight import check_images
 from app.product_dojo import build_plan as dojo_plan
 from benchmark.product_operational import SUITES as OPERATIONAL,CACHE,STATE,CATALOG,SNAPSHOT,git
 
-SUITES=("test_workspace_recovery","test_dojo_pilot","test_pr_secret_scope","test_pr_remote","test_pull_request","test_ci_status","test_product_dojo")+OPERATIONAL
+SUITES=("test_workspace_recovery","test_trusted_pr","test_release_evidence","test_dojo_http","test_dojo_pilot","test_pr_secret_scope","test_pr_remote","test_pull_request","test_ci_status","test_product_dojo")+OPERATIONAL
 REPO="synthetic/operational-fixture"
 BANDIT="sha256:0c7bd774cb0a745cb8e8279867ae283ff6c210a23bac8e7f75acfd14f1b3283d"
 SECRET="credential.txt"
@@ -92,7 +92,9 @@ def main():
     p.add_argument("--bandit-image-id",default=BANDIT)
     p.add_argument("--accepted-operational-job",type=Path,default=STATE/"product-operational-w3d16qzn/job")
     p.add_argument("--recover-accepted-workspace",action="store_true")
+    p.add_argument("--release-evidence",action="store_true")
     a=p.parse_args()
+    require(not a.release_evidence or a.recover_accepted_workspace,"Release evidence requires recovery gate")
     require(git(ROOT,"branch","--show-current")=="integration/r1-platform" and
             not git(ROOT,"status","--porcelain","--untracked-files=no"),"Clean integration branch required")
     os.umask(0o077)
@@ -112,6 +114,7 @@ def main():
         body=log.read_text(errors="replace");m=re.findall(r"Ran (\d+) tests? in",body)
         ok=rc==0 and bool(m) and int(m[-1])>0 and re.search(r"(?m)^OK(?: \([^\n]*\))?$",body) is not None
         skipped=re.search(r"skipped=(\d+)",body)
+        ok=ok and not skipped and re.search(r"(?m)^OK$",body) is not None
         summary["tests"].append({"suite":suite,"status":"passed" if ok else "failed",
              "tests":int(m[-1]) if m else 0,"skipped":int(skipped[1]) if skipped else 0,"log":log.name})
         print("PASSED" if ok else "FAILED",suite,flush=True)
@@ -239,7 +242,21 @@ def main():
             if isinstance(e,ValueError):
                 summary["recovery"]["detail"]=str(e)[:200]
             summary["status"]="incomplete"
-    save();print(json.dumps(summary,indent=2));print("Summary:",out/"summary.json")
+    save()
+    if a.release_evidence and summary["status"] in ("offline_checks_passed","pr_checks_passed"):
+        try:
+            from app.release_evidence import seal,verify
+            evidence=seal(out,summary["engine_commit"],SUITES)
+            require(verify(out,summary["engine_commit"],SUITES)==evidence,"Release evidence verification failed")
+            print("Release evidence:",out/"release-evidence.json")
+            print("Verified release evidence:",evidence["tests_passed"],"tests /",evidence["suites_passed"],"suites")
+        except Exception as e:
+            summary["status"]="incomplete"
+            summary["release_evidence_failure"]={"reason":type(e).__name__}
+            if isinstance(e,ValueError):
+                summary["release_evidence_failure"]["detail"]=str(e)[:200]
+            save()
+    print(json.dumps(summary,indent=2));print("Summary:",out/"summary.json")
     return 0 if summary["status"] in ("offline_checks_passed","pr_checks_passed") else 1
 
 
