@@ -4,6 +4,8 @@ This checks a point in time, not scanner provenance, authorization, or a
 guarantee that GitHub cannot change before the local transaction commits.
 Raw remote metadata is never persisted or returned.
 """
+import argparse
+import os
 from datetime import datetime, timezone
 import http.client
 import json
@@ -131,3 +133,54 @@ def check_current(dossier, token=None):
             "source": HOST, "api_version": API_VERSION, "remote_attestation": False,
             "production_approved": False, "limitations": ["point_in_time_only",
                 "not_scanner_attestation", "not_merge_authorization"]}
+
+
+def probe(expected, token=None):
+    """Live transport acceptance against an independently supplied identity.
+
+    One GET. Verify exact match, then exercise stale-head rejection against
+    those same bytes. No scanner work, admission, PR mutation or raw storage.
+    """
+    expected = scope(expected)
+    doc = fetch_current(expected, token)
+    match_current(expected, doc)
+    stale = dict(expected, head=("0" if expected["head"][0] != "0" else "1") + expected["head"][1:])
+    if stale["head"] == expected["base_tip"]:
+        stale["head"] = ("2" if expected["head"][0] != "2" else "3") + expected["head"][1:]
+    try:
+        match_current(stale, doc)
+    except RemotePRCheckError:
+        pass
+    else:
+        raise RemotePRCheckError("Stale identity unexpectedly matched")
+    return {"schema": "appsec.github-pr-probe.v1", "status": "live_read_verified",
+            "checked_at": datetime.now(timezone.utc).isoformat(), "pr": expected,
+            "api_version": API_VERSION, "remote_reads": 1, "external_writes": 0,
+            "stale_head_rejected_against_live_response": True,
+            "scanner_invocations": 0, "remote_attestation": False,
+            "production_approved": False}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--repo", required=True)
+    parser.add_argument("--number", type=int, required=True)
+    parser.add_argument("--pr-id", type=int, required=True)
+    parser.add_argument("--repository-id", type=int, required=True)
+    parser.add_argument("--base-tip", required=True)
+    parser.add_argument("--head", required=True)
+    parser.add_argument("--draft", action="store_true")
+    args = parser.parse_args()
+    try:
+        result = probe(vars(args), os.environ.get("APPSEC_GITHUB_TOKEN") or None)
+    except RemotePRCheckError as exc:
+        print(json.dumps({"schema": "appsec.github-pr-probe.v1", "status": "incomplete",
+                          "reason": str(exc), "external_writes": 0,
+                          "production_approved": False}))
+        return 2
+    print(json.dumps(result, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

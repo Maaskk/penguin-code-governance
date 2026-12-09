@@ -5,7 +5,7 @@ import unittest
 from unittest.mock import patch
 
 from app.pr_remote import (HOST, API_VERSION, MAX_BODY, RemotePRCheckError,
-                           scope, match_current, fetch_current, check_current)
+                           scope, match_current, fetch_current, check_current, probe)
 
 PR = {"repo": "team/repo", "number": 7, "pr_id": 111, "repository_id": 21,
       "base_tip": "a" * 40, "head": "b" * 40, "draft": False,
@@ -42,6 +42,24 @@ class RemotePRTest(unittest.TestCase):
         self.assertFalse(result["production_approved"])
         self.assertNotIn("PRIVATE", str(result))
         self.assertNotIn("fixture-token", str(result))
+
+    def test_live_probe_uses_one_read_and_rejects_stale_head(self):
+        with patch("app.pr_remote.fetch_current", return_value=document()) as fetch:
+            result = probe(PR, "fixture-token")
+        fetch.assert_called_once_with(scope(PR), "fixture-token")
+        self.assertEqual(result["status"], "live_read_verified")
+        self.assertEqual(result["remote_reads"], 1)
+        self.assertEqual(result["external_writes"], 0)
+        self.assertTrue(result["stale_head_rejected_against_live_response"])
+        self.assertNotIn("PRIVATE", str(result))
+        self.assertNotIn("fixture-token", str(result))
+
+    def test_probe_refuses_moved_pr(self):
+        doc = document()
+        doc["head"]["sha"] = "d" * 40
+        with patch("app.pr_remote.fetch_current", return_value=doc):
+            with self.assertRaises(RemotePRCheckError):
+                probe(PR)
 
     def test_changed_identity_state_and_draft(self):
         for field, value in (("state", "closed"), ("draft", True), ("id", 112),
