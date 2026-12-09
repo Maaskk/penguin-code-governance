@@ -18,7 +18,7 @@ from app.benchmark_preflight import check_images
 from app.product_dojo import build_plan as dojo_plan
 from benchmark.product_operational import SUITES as OPERATIONAL,CACHE,STATE,CATALOG,SNAPSHOT,git
 
-SUITES=("test_workspace_recovery","test_trusted_pr","test_release_evidence","test_dojo_http","test_dojo_pilot","test_pr_secret_scope","test_pr_remote","test_pull_request","test_ci_status","test_product_dojo")+OPERATIONAL
+SUITES=("test_dojo_preflight","test_workspace_recovery","test_trusted_pr","test_release_evidence","test_dojo_http","test_dojo_pilot","test_pr_secret_scope","test_pr_remote","test_pull_request","test_ci_status","test_product_dojo")+OPERATIONAL
 REPO="synthetic/operational-fixture"
 BANDIT="sha256:0c7bd774cb0a745cb8e8279867ae283ff6c210a23bac8e7f75acfd14f1b3283d"
 SECRET="credential.txt"
@@ -93,6 +93,7 @@ def main():
     p.add_argument("--accepted-operational-job",type=Path,default=STATE/"product-operational-w3d16qzn/job")
     p.add_argument("--recover-accepted-workspace",action="store_true")
     p.add_argument("--release-evidence",action="store_true")
+    p.add_argument("--dojo-preflight",action="store_true")
     a=p.parse_args()
     require(not a.release_evidence or a.recover_accepted_workspace,"Release evidence requires recovery gate")
     require(git(ROOT,"branch","--show-current")=="integration/r1-platform" and
@@ -244,6 +245,9 @@ def main():
             if isinstance(e,ValueError):
                 summary["recovery"]["detail"]=str(e)[:200]
             summary["status"]="incomplete"
+    if a.dojo_preflight:
+        from app.dojo_preflight import inspect
+        summary["dojo_preflight"]=inspect(STATE)
     save()
     if a.release_evidence and summary["status"] in ("offline_checks_passed","pr_checks_passed"):
         try:

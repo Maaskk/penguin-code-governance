@@ -147,3 +147,7 @@ Accepted a0ac787: 133 tests, 27 suites, zero skipped, three exact accepted SARIF
 ### Larger operational batch after failed recovery fixture
 
 c2b88ca operator gate failed one negative test under umask 077 (154/155 individual tests, 29/30 suites); archived recovery never ran. Fix negative fixture to chmod 0755 explicitly, preserve production rejection. Added trusted local PR orchestration, explicit pre/post live currentness, credential-scrubbed worker, optional scoped local admission, local release-evidence manifest, and actual loopback HTTP protocol tests for synthetic SARIF import/reimport, uncertain outbox, redirect and lifecycle anomaly. 33-suite consolidated gate with recovery and evidence pending; no actual DefectDojo server parser acceptance, no automatic CI or release cutover, no Hamza-owned intelligence changes.
+
+### Operational acceptance and durable collaboration
+
+Accepted c083f89: 173 tests/33 suites, no skips, recovery and release evidence verified, zero model requests/external writes. Archived workspace contained no human events; next gate exercises 7 API-written synthetic events and post-restore continuation to 8, exact history and idempotency, permission and optimistic concurrency checks. Currentness receipts now atomically stored separately from the sealed historical PR dossier and scoped read-only history API. Added local Docker readiness without install or remote daemon connection; exact upstream deployment/actual parser acceptance remain pending. New gate expected 183/34, no scanners. No main/VPS/frontend/intelligence changes.
