@@ -30,7 +30,7 @@ class ProductReviewAPI(unittest.TestCase):
         key=store.publish(report)
         return key,report
 
-    def payload(self,report):
+    def receipt_payload(self,report):
         ident,c=next(iter(case_bindings(report).items()))
         body={"schema":"appsec.product-review-receipt.v1","repo":report["repo"],"commit":report["commit"],
               "report_binding":binding(report),"bundle_sha256":"a"*64,"catalog_sha256":"b"*64,
@@ -43,7 +43,7 @@ class ProductReviewAPI(unittest.TestCase):
     def test_authorization_binding_replay_and_redaction(self):
         key,report=self.fixture()
         path="/api/workspace/"+key+"/product-reviews"
-        body=self.payload(report)
+        body=self.receipt_payload(report)
         self.assertEqual(self.post(path,body).status_code,403)
         with patch.dict(os.environ,REVIEW_ENGINE_PUBLISHERS="writer,other,reader"):
             self.assertEqual(self.post(path,body,"reader").status_code,403)
@@ -75,7 +75,7 @@ class ProductReviewAPI(unittest.TestCase):
         path="/api/workspace/"+key+"/product-reviews"
         with patch.dict(os.environ,REVIEW_ENGINE_PUBLISHERS="writer"):
             for field,value in (("repo","other/repo"),("total_cases",2),("decision","confirmed")):
-                body=self.payload(report)
+                body=self.receipt_payload(report)
                 body["receipt"][field]=value
                 body["sha256"]=digest(body["receipt"])
                 self.assertEqual(self.post(path,body).status_code,422)

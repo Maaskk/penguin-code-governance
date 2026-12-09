@@ -123,3 +123,7 @@ ffc9a1057bba4d8da8020d00ff098ef6a4965917: 26/26 focused tests; 18066 avis, 403 a
 ## B3 dependency representation acceptance
 
 6e5f8b8a1b6750931aa4e442e615044e04d5bbee: 46/46 focused tests, three four-stage workflows, 10 native/SARIF representation pairs -> 10 dependency cases (previously 20), 74 catalog queries and 48 hits, one Java verified source location and one restricted secret, all replays no new stages. No model or scanner requests. Local summary product-b3-runtime-jbckd501. New semantic/governance/API batch not yet executed.
+
+## Governance initial gate
+
+0f656281b684f691fb9002473af187ee4f089bb2: 13 of 14 suites reported passed, including Python/Java investigation and SQL read flow. Two product-review API tests errored before HTTP assertions because inherited WorkspaceAPI.setUp assigns self.payload (dict), shadowing the new test method payload. Renamed the helper to receipt_payload; no production behavior or assertions changed. Archived workflows and publication gate did not run. Acceptance remains pending. Local summary product-b3-runtime-0mez2cnz.
