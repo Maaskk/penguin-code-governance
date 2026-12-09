@@ -10,9 +10,11 @@ import json
 import os
 from pathlib import Path
 import re
+import selectors
 import shutil
 import subprocess
 import tempfile
+import time
 import uuid
 import zipfile
 
@@ -145,6 +147,37 @@ def policy_binding(bandit,cache,synthetic=False):
             "trivy_database":db_files(cache),"synthetic_secret_rule":synthetic}
 
 
+def bounded_process(command,dest,*,limit=MAX_RAW,timeout=300):
+    """Drain stdout with a real byte/time ceiling, no target stderr persisted.
+
+    Unix worker (macOS/Linux). No shell, no inherited API credentials.
+    """
+    require(type(limit) is int and 0<limit<=MAX_RAW and timeout>0,"Invalid process budget")
+    count=0
+    deadline=time.monotonic()+timeout
+    with dest.open("xb") as output, subprocess.Popen(command,stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,env=environment()) as process:
+        try:
+            with selectors.DefaultSelector() as selector:
+                selector.register(process.stdout,selectors.EVENT_READ)
+                while True:
+                    left=deadline-time.monotonic()
+                    if left<=0 or not selector.select(left):
+                        raise subprocess.TimeoutExpired(command,timeout)
+                    chunk=os.read(process.stdout.fileno(),min(65536,limit-count+1))
+                    if not chunk:
+                        break
+                    count+=len(chunk)
+                    require(count<=limit,"Scanner output exceeds byte budget")
+                    output.write(chunk)
+            return process.wait(timeout=max(0.001,deadline-time.monotonic()))
+        except BaseException:
+            if process.poll() is None:
+                process.kill()
+            process.wait(timeout=15)
+            raise
+
+
 def capture(dest,image,args,mounts,*,entrypoint=None):
     job="penguin-operational-"+uuid.uuid4().hex
     cmd=["docker","run","--name",job,"--rm","--pull=never","--network","none",
@@ -155,17 +188,18 @@ def capture(dest,image,args,mounts,*,entrypoint=None):
     if entrypoint:
         cmd+=["--entrypoint",entrypoint]
     cmd+=[image,*args]
-    code=1
-    # Ordinary raw outputs may contain sensitive strings. Never emit stderr
-    # or command output to terminal, and never auto-export these artifacts.
-    with dest.open("xb") as f:
+    # Ordinary output stays private. Bound the stream before it reaches disk.
+    abnormal=True
+    try:
         try:
-            code=subprocess.run(cmd,stdout=f,stderr=subprocess.DEVNULL,env=environment(),timeout=300).returncode
+            code=bounded_process(cmd,dest)
+            abnormal=code!=0
         except subprocess.TimeoutExpired:
+            code=124
+    finally:
+        if abnormal:
             subprocess.run(["docker","rm","-f",job],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,
                            env=environment(),timeout=20,check=False)
-            code=124
-    require(dest.stat().st_size<=MAX_RAW,"Scanner artifact exceeds budget")
     dest.with_suffix(".exitcode").write_text(str(code if 0<=code<=255 else 1)+"\n")
     return code
 

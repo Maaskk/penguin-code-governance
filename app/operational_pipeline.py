@@ -3,12 +3,14 @@
 Trusted local operator, private directory, no automatic remote publication or
 hosted provider. Every stage reserved before any scanner or investigation runs.
 """
+import argparse
 import json
+import os
 import re
 from pathlib import Path
 
 from .durable_workflow import advance,encode,digest
-from .operational_scan import scan_revision,checked_scan,bundle_pair,policy_binding,require,tree
+from .operational_scan import scan_revision,checked_scan,bundle_pair,policy_binding,require,tree,environment
 from .product_runtime import run as review_run,load_bundle,hashfile,private_db,runtime_hash
 from .product_receipt import build,validate
 from .vulnerability_catalog import Catalog
@@ -190,3 +192,46 @@ def run(root,checkout,repository,revisions,secret_paths,catalog,bandit,cache,*,s
             "new_scanner_invocations":None if result["status"] in ("failed","in_flight") and str(result["pending_stage"]).startswith("scan_") else sum(result["outputs"][s]["scanner_invocations"] for s in executed if s.startswith("scan_")),
             "contract_sha256":digest(encode(contract)),"model_requests":0,"external_writes":0,
             "production_approved":False,"review_required":True}
+
+
+def main():
+    p=argparse.ArgumentParser(description="Trusted local operator: private three-revision scan and review, no remote publish.")
+    p.add_argument("--checkout",type=Path,required=True)
+    p.add_argument("--repo",required=True)
+    p.add_argument("--baseline",required=True)
+    p.add_argument("--introduced",required=True)
+    p.add_argument("--corrected",required=True)
+    p.add_argument("--secret-path",action="append",required=True)
+    p.add_argument("--catalog",type=Path,required=True)
+    p.add_argument("--trivy-cache",type=Path,required=True)
+    p.add_argument("--bandit-image-id",required=True)
+    p.add_argument("--job",type=Path,required=True,help="New or existing private job directory; no automatic failed-stage retry")
+    p.add_argument("--local-scan",action="store_true",required=True,
+                   help="Explicit authorization to scan the specified local repository revisions")
+    a=p.parse_args()
+    os.umask(0o077)
+    # The CLI accepts no synthetic rule/export switch, no provider keys and no
+    # endpoint credentials. In-process API publication belongs to the test gate.
+    safe=environment()
+    os.environ.clear()
+    os.environ.update(safe,GIT_NO_LAZY_FETCH="1",GIT_TERMINAL_PROMPT="0",APPSEC_HOSTED_OPT_IN="no")
+    job=a.job.absolute()
+    require(not job.is_symlink(),"Symlink job directory forbidden")
+    job.mkdir(mode=0o700,exist_ok=True)
+    r=run(job,a.checkout,a.repo,{"baseline":a.baseline,"introduced":a.introduced,"corrected":a.corrected},
+          a.secret_path,a.catalog,a.bandit_image_id,a.trivy_cache)
+    # Do not print full raw paths, findings or selected-file hashes by default.
+    result={"status":r["status"],"completed":r["completed"],"pending_stage":r["pending_stage"],
+            "new_scanner_invocations":r["new_scanner_invocations"],"contract_sha256":r["contract_sha256"],
+            "production_approved":False,"review_required":True}
+    path=job/"operator-summary.json"
+    tmp=job/"operator-summary.tmp"
+    require(not tmp.exists() and not tmp.is_symlink(),"Unexpected temporary summary")
+    tmp.write_bytes(encode(result)+b"\n")
+    tmp.replace(path)
+    print(json.dumps(result,indent=2))
+    return 0 if r["status"]=="review_ready" else 2
+
+
+if __name__=="__main__":
+    raise SystemExit(main())

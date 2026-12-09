@@ -1,13 +1,15 @@
 import json
 from pathlib import Path
 import sqlite3
+import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
 import zipfile
 
 from app.durable_workflow import encode,digest
-from app.operational_scan import TOOLS,tree,selected_tree,materialize,checked_scan
+from app.operational_scan import TOOLS,tree,selected_tree,materialize,bounded_process
 from app.operational_pipeline import run,STAGES,checked_review
 from app.product_export import dry_run
 from app.product_runtime import hashfile
@@ -175,3 +177,18 @@ class OperationalPipelineTest(unittest.TestCase):
         self.assertNotIn("private_ref",(self.root/"export/semgrep.sarif").read_text())
         with self.assertRaises(ValueError):
             dry_run(dict(report,findings=[dict(report["findings"][0],file=SECRET_PATH)]),self.root/"bad",synthetic=True)
+
+
+    def test_stream_output_bound_and_timeout(self):
+        okay=self.root/"okay"
+        self.assertEqual(bounded_process([sys.executable,"-c","import sys;sys.stdout.write('abc')"],
+                                         okay,limit=3,timeout=5),0)
+        self.assertEqual(okay.read_bytes(),b"abc")
+        over=self.root/"over"
+        with self.assertRaises(ValueError):
+            bounded_process([sys.executable,"-c","import sys;sys.stdout.write('x'*10000)"],
+                            over,limit=32,timeout=5)
+        self.assertLessEqual(over.stat().st_size,32)
+        with self.assertRaises(subprocess.TimeoutExpired):
+            bounded_process([sys.executable,"-c","import time;time.sleep(5)"],
+                            self.root/"slow",limit=32,timeout=0.2)

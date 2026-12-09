@@ -145,9 +145,13 @@ def acceptance(job,result):
         if file.suffix==".zip":
             with zipfile.ZipFile(file) as z:
                 require(all(MARKER.encode() not in z.read(n) for n in z.namelist()),"Synthetic marker leaked into bundle")
-        elif file.suffix not in (".sqlite","-wal","-shm"):
-            # All worker outputs, not the authored fixture Git checkout.
-            require(MARKER.encode() not in file.read_bytes(),"Synthetic marker leaked into worker output")
+        else:
+            # Include SQLite and other binary receipts. Check across chunk boundaries.
+            needle=MARKER.encode();tail=b""
+            with file.open("rb") as f:
+                while chunk:=f.read(1024*1024):
+                    require(needle not in tail+chunk,"Synthetic marker leaked into worker output")
+                    tail=(tail+chunk)[-(len(needle)-1):]
     return {"status":"verified","introduced_cases":before["cases"],"corrected_cases":after["cases"],
             "scanner_invocations":outputs["release_dossier"]["scanner_invocations"],"secret_counts":[0,1,0],
             "persistent_dependency":True,"remediation":outputs["remediation"]["ordinary_status_counts"],
