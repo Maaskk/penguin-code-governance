@@ -119,5 +119,8 @@ class RecoveryTest(unittest.TestCase):
             restore(self.folder, self.dest)
         public = self.root / "public"
         public.mkdir(mode=0o755)
+        # mkdir applies the gate's restrictive umask; explicitly construct the negative fixture.
+        public.chmod(0o755)
+        self.assertEqual(public.stat().st_mode & 0o777, 0o755)
         with self.assertRaises(ValueError):
             restore(self.folder, public / "db.sqlite")
