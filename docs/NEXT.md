@@ -11,3 +11,5 @@ Frontend/design paused by user direction. Parallel engineering:
 See docs/MASTER_PRODUCT_PLAN.md for scope, shared contracts and acceptance criteria. Preserve existing UI branches; no force pushes, main merge, paid calls, production deployment or VPS modifications without authorization. Each batch needs a consolidated acceptance command and recorded results. Existing PR gate: bash scripts/product_pr.sh --live-pr. No need to repeat accepted gate solely for documentation changes.
 
 DefectDojo scope: exact accepted synthetic artifacts only, explicit destination verification, durable outbox and read-only reconciliation; actual remote acceptance pending. See docs/architecture/product-dojo.md.
+
+Operational continuation: optional read-only GitHub currentness guard before private local admission; matches exact sealed PR identity against live REST, rejects stale/fork/closed/draft changes, bounded response, no redirect or external write. Check receipt separate from historical stored dossier. New 27-suite gate pending; real remote verification and secret coverage/DefectDojo/release remain open. Frontend stays paused.
