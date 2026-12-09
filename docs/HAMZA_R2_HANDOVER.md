@@ -1,6 +1,6 @@
-# Hamza intelligence R2 handover · 2026-12-09
+# Hamza intelligence R2 handover Â· 2026-12-09
 
-Implementation is ready for independent review; official full-feed acceptance is incomplete. No merge, deployment or operational admission was performed. This is an intelligence-only follow-up to [PR #7](https://github.com/Maaskk/penguin-code-governance/pull/7); keep that PR open until coordination.
+Implementation is ready for independent review in [draft PR #8](https://github.com/Maaskk/penguin-code-governance/pull/8), opened under HamzaElhaddaji; official full-feed acceptance is incomplete. No merge, deployment or operational admission was performed. This is an intelligence-only follow-up to [PR #7](https://github.com/Maaskk/penguin-code-governance/pull/7); keep that PR open until coordination.
 
 ## Branch, storage and checkpoints
 
@@ -17,13 +17,13 @@ Implementation is ready for independent review; official full-feed acceptance is
 
 | Review | Change | Reproduction / regression |
 | --- | --- | --- |
-| R2-01 | Proven advisory identity groups, per-group conflict and positive-evidence retention; v2 receipt and explicit v1 rejection. | `app/advisory_identity.py`; `tests/test_intelligence_r2.py` A01–A03 and v1 rejection; quality alias collision/withdrawal tests. |
-| R2-02 | Defensive nested OSV shapes, bounded package/range fields, versionless PURL agreement; invalid fields unknown. | `app/dependency_assessment.py`; A04–A06; malformed-shape, invalid withdrawal and PURL quality tests. |
-| R2-03 | Exact reviewed mapping bound to component/repo/revision/PURL/CPE/version, independent platform comparators, scoped completeness and bounded branch traces. | `app/dependency_mapping.py`; N01–N07 and asserted-mapping quality test. |
+| R2-01 | Proven advisory identity groups, per-group conflict and positive-evidence retention; v2 receipt and explicit v1 rejection. | `app/advisory_identity.py`; `tests/test_intelligence_r2.py` A01â€“A03 and v1 rejection; quality alias collision/withdrawal tests. |
+| R2-02 | Defensive nested OSV shapes, bounded package/range fields, versionless PURL agreement; invalid fields unknown. | `app/dependency_assessment.py`; A04â€“A06; malformed-shape, invalid withdrawal and PURL quality tests. |
+| R2-03 | Exact reviewed mapping bound to component/repo/revision/PURL/CPE/version, independent platform comparators, scoped completeness and bounded branch traces. | `app/dependency_mapping.py`; N01â€“N07 and asserted-mapping quality test. |
 | R2-04 | Actual source/kind/format/provenance retained; unsupported and incomplete projections unknown. | `app/intelligence_cli.py:CatalogBatch`; S01/F04; catalog selector tests. |
-| R2-05 | Pinned immutable SQLite descriptor/session, identity/hash checks before and after each batch, WAL/sidecar rejection. | `app/snapshot_session.py`; S02–S05; replacement-during-read and exactly-two-hashes-per-batch tests. |
-| R2-06 | Configurable bounded profile, metadata-only official probe, storage accounting and explicit archive consent. | `app/cpe_profile.py`, acquisition/documents/snapshot modules; F01–F03; scale/recovery evidence. Official data acceptance still incomplete. |
-| R2-07 | Exclusive touching ranges supported, inclusive overlap rejected, complete explicit versions ordered per ecosystem. | A07–A09; quality PEP440 equivalent version and malformed version tests. |
+| R2-05 | Pinned immutable SQLite descriptor/session, identity/hash checks before and after each batch, WAL/sidecar rejection. | `app/snapshot_session.py`; S02â€“S05; replacement-during-read and exactly-two-hashes-per-batch tests. |
+| R2-06 | Configurable bounded profile, metadata-only official probe, storage accounting and explicit archive consent. | `app/cpe_profile.py`, acquisition/documents/snapshot modules; F01â€“F03; scale/recovery evidence. Official data acceptance still incomplete. |
+| R2-07 | Exclusive touching ranges supported, inclusive overlap rejected, complete explicit versions ordered per ecosystem. | A07â€“A09; quality PEP440 equivalent version and malformed version tests. |
 
 The initial independent 29-test review reproduction had seven failures and 16 errors. All 28 supplied vector scenarios now pass, plus explicit v1 rejection. Original R1 test assumptions changed only where contracts intentionally changed: unrelated IDs no longer conflict, NVD tests require reviewed scoped mapping, catalog identity mismatch is rejected on opening the reader. Shared catalog, runtime, operational APIs, frontend and release code were not edited for these fixes.
 
@@ -91,3 +91,7 @@ Official META GETs at 2026-12-09T19:51:17Z declared dictionary 85,728,268 compre
 5. Review the follow-up draft PR before integrating. Do not merge #7, this branch or main, and do not deploy.
 
 The v2 [architecture contract](architecture/dependency-assessment-v2.md) describes exact DTOs and migration. Source fixtures, databases and full logs stay on D:; only bounded summaries and authored examples are committed.
+
+## Delivery and current target check
+
+Delivery documentation checkpoint: `ebc658f`. PR #8 targets `integration/r1-platform`; #7 remains open. The target advanced to `764681f8d097a2bddc634787e7544dc86f68aa8f` after the pinned checkpoint. A read-only `git merge-tree --write-tree HEAD origin/integration/r1-platform` completed with exit 0 and tree `0526a379e5ba5be80f0ce2aae7ebcf78b921eb07`. This is a conflict check only; the newer target was not merged or included in the recorded integration tests. Coordinate its contracts before integration.

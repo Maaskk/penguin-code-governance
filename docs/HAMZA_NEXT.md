@@ -1,4 +1,4 @@
-# Hamza continuation · 2026-12-07
+# Hamza continuation Â· 2026-12-07
 
 Resume on `hamza/r1-workspace` after implementation checkpoint `6ac8a6a`. Start with `git status --short --branch` and the validation commands in HAMZA_PROGRESS.md.
 
@@ -11,11 +11,11 @@ Resume on `hamza/r1-workspace` after implementation checkpoint `6ac8a6a`. Start 
 No paid service, hosted model or production environment was used in this checkpoint.
 
 
-## Active engineering assignment · 2026-12-09
+## Active engineering assignment Â· 2026-12-09
 
 Resume hamza/r1-intelligence. Frontend remains preserved in its R2 branch. Use docs/HAMZA_INTELLIGENCE_HANDOVER.md and docs/architecture/dependency-assessment.md for supported semantics, exact acceptance and remaining steps. Prioritize official full-feed and large-catalog acceptance on a host with sufficient disk, then broader NIST vectors, agreed freshness policy and H5 source expansion. Review the draft PR into integration/r1-platform before shared API admission.
 
-## Active R2 continuation · 2026-12-09
+## Active R2 continuation Â· 2026-12-09
 
 Resume `hamza/r2-intelligence-quality` on D:\Downloads\Penguin\workspaces\penguin-r2-intelligence. The earlier R1 assignment above is historical. Read docs/HAMZA_R2_HANDOVER.md and the v2 architecture contract before changing semantics.
 
@@ -26,3 +26,5 @@ Resume `hamza/r2-intelligence-quality` on D:\Downloads\Penguin\workspaces\pengui
 5. Agree complete OSV retained projection DTO and live CERT-FR capture/freshness/redistribution policy. Unsupported old projections and incomplete/stale source captures remain unknown. No frontend or runtime work is part of this branch.
 
 All new test databases and archives belong on D:. Preserve prior snapshots. No paid services or production changes are authorized.
+
+Review delivery in [draft PR #8](https://github.com/Maaskk/penguin-code-governance/pull/8). Current target has advanced to 764681f; coordinate before rebasing or rerunning integration. Pinned evidence remains explicit.

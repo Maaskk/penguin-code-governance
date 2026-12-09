@@ -170,5 +170,11 @@
     "tests/test_intelligence_cli.py": "94b70d9ce1f1f09f71b0b9a91aee64e89eafb59216867488c84a640677731a64",
     "tests/test_intelligence_quality.py": "7fca1c19926c0fa092a1945819e9268db2c33fc0fe40ffd3de7b2a67aed632b0",
     "tests/test_intelligence_r2.py": "5934c22fb185348e02362b2369a3bc899d087656f8b493bbe6fe0da09e3e5da0"
-  }
+  },
+  "pr_url": "https://github.com/Maaskk/penguin-code-governance/pull/8",
+  "delivery_documentation_commit": "ebc658f",
+  "current_target": "764681f8d097a2bddc634787e7544dc86f68aa8f",
+  "current_target_merge_tree_exit_code": 0,
+  "current_target_merge_tree": "0526a379e5ba5be80f0ce2aae7ebcf78b921eb07",
+  "current_target_tested": false
 }
