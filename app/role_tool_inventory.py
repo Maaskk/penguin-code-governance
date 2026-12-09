@@ -36,6 +36,7 @@ TOOLS=(
     ("A4","review.human_decision","implemented","deploy/workspace.py"),
     ("A4","review.remediation_observations","synthetic_fresh_lifecycle_validated","app/remediation_observations.py"),
     ("A4","export.defectdojo_sarif","synthetic_dry_run_validated","app/product_export.py"),
+    ("A4","export.defectdojo_product_pilot","implemented_pending_acceptance","app/product_dojo.py"),
     ("A4","export.defectdojo","offline_validated","app/defectdojo_adapter.py"),
 )
 def inventory():

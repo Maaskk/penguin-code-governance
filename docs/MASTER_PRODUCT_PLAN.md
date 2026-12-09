@@ -119,3 +119,7 @@ Governance c02b412 accepted 71/71 tests, 3 four-role workflows and 3 scoped work
 ### Private PR integration and release boundary
 
 Operational 3fe38f3 accepted 111 tests, 24 fresh scans, seven stages, four scoped publications, three not-reobserved source observations, ten persistent scanner observations, 152 catalog queries/100 hits, selected secret counts 0/1/0. New PR worker accepts same-repo REST identity and unique merge base, supports selected secret files absent on a side, produces sealed private A1-A4 paired review, local atomic admission and scoped PR history API. Proposed CI metadata-only default and explicitly gated legacy raw manual import, stale/fork/attempt/artifact checks, no claims of attestation. 25-suite PR gate with fresh divergent synthetic PR; new implementation pending execution. No production or real PR integration verified; frontend remains Hamza's branch, no VPS changes.
+
+### Product DefectDojo transport pilot
+
+Bind the three real synthetic SAST exports to accepted receipt 04826e7 and exact verified bundle. Reconstruct projections, scope by explicit existing IDs/names and tool-specific SARIF Test Type, explicit opt-in import/reimport, durable once-only outbox and exact acknowledged history reconciliation. No private/secret/package export or auto-closure; transport mocked only, actual parser and lifecycle still pending. Consolidated PR gate now 26 suites plus accepted-artifact dry-run plans, no remote requests.

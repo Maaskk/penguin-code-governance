@@ -14,9 +14,10 @@ from app.operational_scan import SEMGREP,TRIVY,PMD,GITLEAKS,environment,db_files
 from app.product_pr import run,load_completed,STAGES
 from app.vulnerability_catalog import Catalog
 from app.benchmark_preflight import check_images
+from app.product_dojo import build_plan as dojo_plan
 from benchmark.product_operational import SUITES as OPERATIONAL,CACHE,STATE,CATALOG,SNAPSHOT,git
 
-SUITES=("test_pull_request","test_ci_status")+OPERATIONAL
+SUITES=("test_pull_request","test_ci_status","test_product_dojo")+OPERATIONAL
 REPO="synthetic/operational-fixture"
 BANDIT="sha256:0c7bd774cb0a745cb8e8279867ae283ff6c210a23bac8e7f75acfd14f1b3283d"
 SECRET="credential.txt"
@@ -89,6 +90,7 @@ def main():
     p.add_argument("--catalog",type=Path,default=CATALOG)
     p.add_argument("--trivy-cache",type=Path,default=CACHE)
     p.add_argument("--bandit-image-id",default=BANDIT)
+    p.add_argument("--accepted-operational-job",type=Path,default=STATE/"product-operational-w3d16qzn/job")
     a=p.parse_args()
     require(git(ROOT,"branch","--show-current")=="integration/r1-platform" and
             not git(ROOT,"status","--porcelain","--untracked-files=no"),"Clean integration branch required")
@@ -114,8 +116,21 @@ def main():
         print("PASSED" if ok else "FAILED",suite,flush=True)
         if not ok: print(body[-12000:],flush=True)
         save()
+    if not any(x["status"]!="passed" for x in summary["tests"]):
+        try:
+            plans=[]
+            for tool in ("semgrep","bandit","pmd"):
+                plan,raw=dojo_plan(a.accepted_operational_job,tool,1,"Synthetic fixture product",2,"Synthetic fixture engagement")
+                plans.append({"tool":tool,"plan_sha256":plan["sha256"],"artifact_sha256":plan["payload"]["artifact_sha256"],
+                              "expected_test_type":plan["payload"]["expected_test_type"],"observations":plan["payload"]["observations"]})
+            summary["defectdojo"]={"status":"accepted_artifact_dry_run_verified","plans":plans,"remote_reads":0,"remote_writes":0}
+        except Exception as e:
+            summary["defectdojo"]={"status":"incomplete","reason":type(e).__name__}
+        save()
     if any(x["status"]!="passed" for x in summary["tests"]):
         summary["status"]="tests_failed"
+    elif summary["defectdojo"]["status"]!="accepted_artifact_dry_run_verified":
+        summary["status"]="accepted_export_incomplete"
     elif not a.live_pr:
         summary["status"]="offline_checks_passed"
     else:
