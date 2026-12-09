@@ -34,7 +34,8 @@ class TrustedPRTest(unittest.TestCase):
 
     def invoke(self, **kw):
         args = dict(token="PRIVATE_TOKEN", database=self.database, consent=True,
-                    read=self.read, scan=self.scan, load=self.load, admit=self.admit)
+                    read=self.read, scan=self.scan, load=self.load, admit=self.admit,
+                    docker_check=lambda:None)
         args.update(kw)
         return orchestrate(PR, self.job, self.checkout, ["credential.txt"], self.catalog,
                            "sha256:" + "c" * 64, self.cache, **args)
@@ -120,6 +121,17 @@ class TrustedPRTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.invoke(database=self.checkout / "db.sqlite")
         self.read.assert_not_called()
+
+    def test_remote_docker_rejected_before_job_or_scan(self):
+        def fail():
+            raise ValueError("Not a local socket")
+        r=self.invoke(docker_check=fail)
+        self.assertEqual(r["status"],"incomplete")
+        self.assertEqual(r["phase"],"local_docker")
+        self.assertEqual(r["scanner_invocations"],0)
+        self.assertFalse(self.job.exists())
+        self.scan.assert_not_called()
+        self.admit.assert_not_called()
 
     def test_hardlinked_database_alias_rejected_before_read(self):
         self.catalog.chmod(0o600)

@@ -9,6 +9,7 @@ import argparse
 from contextlib import contextmanager
 import json
 import os
+import re
 from pathlib import Path
 import sys
 
@@ -17,6 +18,7 @@ from .product_pr import run, load_completed, STAGES
 from .product_runtime import private_db
 from .operational_scan import environment
 from .workspace_recovery import private_dir
+from .dojo_preflight import local_socket, run_command
 
 
 def require(ok, message):
@@ -39,6 +41,18 @@ def worker_environment():
     finally:
         os.environ.clear()
         os.environ.update(original)
+
+
+def verify_local_docker():
+    """Refuse an SSH/TCP Docker context before private source is staged.
+
+    The trusted operator must keep Docker context/config unchanged throughout
+    execution. This is not a defense against a malicious local Unix proxy.
+    """
+    name=run_command(["docker","context","show"])
+    require(re.fullmatch(r"[A-Za-z0-9_.-]{1,100}",name),"Invalid Docker context")
+    return local_socket(run_command(["docker","context","inspect",name,"--format",
+                                     "{{.Endpoints.docker.Host}}"]))
 
 
 def minimal_metadata(expected):
@@ -94,7 +108,8 @@ def checked_locations(job, checkout, catalog, cache, database):
 
 def orchestrate(expected, job, checkout, paths, catalog, bandit, cache, *,
                 token=None, database=None, consent=False, read=fetch_current,
-                scan=run, load=load_completed, admit=local_admit):
+                scan=run, load=load_completed, admit=local_admit,
+                docker_check=verify_local_docker):
     require(consent is True, "Explicit private scan consent required")
     expected = scope(expected)
     require(isinstance(paths, list) and 1 <= len(paths) <= 100
@@ -112,6 +127,9 @@ def orchestrate(expected, job, checkout, paths, catalog, bandit, cache, *,
     try:
         current()
         result["pre_scan_identity_matched"] = True
+        result["phase"] = "local_docker"
+        with worker_environment():
+            docker_check()
         result["phase"] = "local_worker"
         job.mkdir(mode=0o700, exist_ok=True)
         # Credentials remain in this process, never in scanner/Git environments.

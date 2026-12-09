@@ -9,30 +9,21 @@ import hashlib
 import json
 import os
 from pathlib import Path
-import re
 
 from .pr_remote import scope, fetch_current, currentness_receipt
 from .pr_intake import bind
-from .trusted_pr import worker_environment, checked_locations
+from .trusted_pr import worker_environment, checked_locations, verify_local_docker
 from .operational_scan import tree, selected_tree, policy_binding
 from .gitleaks_scan import MAX_TOTAL as SECRET_MAX_TOTAL
 from .source_evidence import MAX_BYTES
 from .vulnerability_catalog import Catalog
 from .product_runtime import hashfile
-from .dojo_preflight import local_socket, run_command
 from .durable_workflow import encode, digest
 
 
 def require(ok, message):
     if not ok:
         raise ValueError(message)
-
-
-def local_docker():
-    name=run_command(["docker","context","show"])
-    require(re.fullmatch(r"[A-Za-z0-9_.-]{1,100}",name),"Invalid Docker context")
-    local_socket(run_command(["docker","context","inspect",name,"--format",
-                              "{{.Endpoints.docker.Host}}"]))
 
 
 def side_inventory(checkout, commit, paths):
@@ -64,7 +55,7 @@ def side_inventory(checkout, commit, paths):
 def inspect(expected,job,checkout,paths,catalog,bandit,cache,*,token=None,
             online=False,check_assets=False,consent=False,read=fetch_current,
             inventory=side_inventory,bind_pr=bind,asset_policy=policy_binding,
-            docker_check=local_docker):
+            docker_check=verify_local_docker):
     require(consent is True,"Explicit private metadata inspection required")
     expected=scope(expected)
     require(isinstance(paths,list) and 1<=len(paths)<=100
