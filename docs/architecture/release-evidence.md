@@ -5,3 +5,5 @@ The consolidated recovery gate can seal release-evidence.json after every requir
 Run bash scripts/product_pr.sh --recover-accepted-workspace --release-evidence. The manifest is stored beside the private gate summary. Gate independently rebuilds it immediately. For a later verify use python -m app.release_evidence --directory PRIVATE_GATE_DIR --commit EXACT_COMMIT --suite NAME (repeat in original gate order, inspect benchmark/product_pr.py at that revision).
 
 New recovery runs include collaboration_recovery in the bound summary and a verified synthetic human-workflow extension in the manifest. Existing accepted manifests without that extension reconstruct unchanged. Docker preflight is advisory and bound as part of summary bytes when requested, not a condition of production approval.
+
+When requested, --release-rehearsal binds the packaged Python rollback/forward rehearsal summary to the evidence manifest; this is not a Docker build, runtime or production cutover. Historical manifests without this optional field still reconstruct unchanged. See release-rehearsal.md.

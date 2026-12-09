@@ -75,6 +75,7 @@ def copy_sources(dockerfile):
 
 
 def stage(root, commit, destination):
+    require(isinstance(commit,str) and SHA.fullmatch(commit), "Full engine commit required")
     require(git(root, "cat-file", "-t", commit).strip() == b"commit",
             "Expected trusted engine commit object")
     dockerfile = blob(root, commit, "deploy/Dockerfile")

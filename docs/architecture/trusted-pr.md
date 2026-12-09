@@ -8,3 +8,5 @@ Example (replace placeholders, use a trusted engine checkout):
     APPSEC_GITHUB_TOKEN="$(gh auth token)" python -m app.trusted_pr --repo OWNER/REPO --number N --pr-id ID --repository-id ID --base-tip SHA --head SHA --job NEW_PRIVATE_JOB --checkout TRUSTED_LOCAL_MIRROR --catalog CATALOG --bandit-image-id sha256:ID --trivy-cache CACHE --secret-path TRACKED_FILE --authorize-private-scan
 
 Add --database PRIVATE_DB --admit-private only for a separately authorized private workspace. Currentness probe #6 already accepted independently; full real private scan is not authorized or claimed by this implementation. Regression tests exercise stale before/after, failed worker, altered sealed identity, credential isolation, scan-only and admission order. Actual hosted CI and production deployment remain separate.
+
+Existing admission destination must be a singly linked private regular file; canonical catalog and target/cache paths are checked. Hardlink aliases are rejected before remote checks. This is a trusted local filesystem boundary, not a concurrent malicious path-substitution defense.

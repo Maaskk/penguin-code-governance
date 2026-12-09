@@ -95,6 +95,19 @@ class EvidenceTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             build(self.root,COMMIT,SUITES)
 
+    def test_release_rehearsal_extension_fails_closed(self):
+        self.summary["release_rehearsal"]={"status":"verified","candidate_commit":COMMIT,"previous_commit":"b"*40,
+            "events_before":8,"events_after":9,"candidate_view_verified":True,"previous_view_verified":True,
+            "forward_view_verified":True,"source_unchanged":True,"checkpoint_unchanged":True,
+            "cross_scope_denied":True,"receipt_views_verified":True,"mode":"isolated_packaged_python_test_client",
+            "production_approved":False,"docker_build_verified":False,"service_cutover_performed":False}
+        self.save()
+        self.assertEqual(build(self.root,COMMIT,SUITES)["release_rehearsal"],"verified_packaged_python_rollback_rehearsal")
+        self.summary["release_rehearsal"]["events_after"]=8
+        self.save()
+        with self.assertRaises(ValueError):
+            build(self.root,COMMIT,SUITES)
+
     def test_symlink_and_public_log_rejected(self):
         p = self.root / "test_one.log"
         p.chmod(0o644)

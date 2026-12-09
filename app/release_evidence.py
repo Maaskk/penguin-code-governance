@@ -111,6 +111,17 @@ def build(folder, expected_commit, expected_suites):
                 and drill["production_approved"] is False and drill["mode"]=="synthetic_in_process_api",
                 "Collaboration recovery evidence incomplete")
         result["collaboration_recovery"]="verified_synthetic_human_workflow"
+    if "release_rehearsal" in summary:
+        drill=summary["release_rehearsal"]
+        require(drill["status"]=="verified" and drill["candidate_commit"]==expected_commit
+                and SHA.fullmatch(drill["previous_commit"]) and drill["previous_commit"]!=expected_commit
+                and drill["events_before"]==8 and drill["events_after"]==9
+                and all(drill[k] is True for k in ("candidate_view_verified","previous_view_verified",
+                    "forward_view_verified","source_unchanged","checkpoint_unchanged","cross_scope_denied","receipt_views_verified"))
+                and drill["mode"]=="isolated_packaged_python_test_client"
+                and all(drill[k] is False for k in ("production_approved","docker_build_verified","service_cutover_performed")),
+                "Release rehearsal evidence incomplete")
+        result["release_rehearsal"]="verified_packaged_python_rollback_rehearsal"
     return result
 
 
