@@ -96,11 +96,18 @@ def compact_record(row):
         if type(val) in (int,float) and 0<=val<=1:
             result[key]=val
     scores=[]
-    for m in row.get("cvss",[])[:16]:
-        if isinstance(m,dict) and type(m.get("base_score")) in (float,int) and 0<=m["base_score"]<=10 and all(isinstance(m.get(k),str) and len(m[k])<=128 for k in ("version","source","type")):
-            scores.append({k:m[k] for k in ("version","source","type","base_score")})
-    if scores:
-        result["cvss"]=scores
+    metrics=row.get("cvss") or []
+    if isinstance(metrics,list):
+        for m in metrics[:16]:
+            if (isinstance(m,dict) and type(m.get("base_score")) in (float,int) and 0<=m["base_score"]<=10
+                    and all(isinstance(m.get(k),str) and len(m[k])<=256 for k in ("version","source"))
+                    and isinstance(m.get("type",""),str) and len(m.get("type",""))<=64):
+                scores.append({"version":m["version"],"source":m["source"],"type":m.get("type",""),
+                               "base_score":m["base_score"]})
+        if scores:
+            result["cvss"]=scores
+        if len(metrics)>len(scores):
+            result["cvss_omitted_count"]=len(metrics)-len(scores)
     return result
 
 

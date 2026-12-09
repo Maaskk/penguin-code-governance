@@ -121,15 +121,17 @@ def publish(data, sequence=0, pipeline=None):
     return key
 
 
-def secret_paths(report):
+def secret_paths(report,db=None):
     """Restrict known candidate files across all authorized reports of this exact revision."""
-    with database() as db:
-        clause, params = scope_clause()
-        rows=db.execute("SELECT body FROM reports WHERE "+clause+
-            " AND json_extract(body,'$.repo')=? AND json_extract(body,'$.commit')=?"
-            " AND json_extract(body,'$.tools.gitleaks') IS NOT NULL",
-            (*params,report["repo"],report["commit"]))
-        return {row["file"] for raw, in rows for row in json.loads(raw)["findings"] if row["tool"]=="gitleaks"}
+    if db is None:
+        with database() as connection:
+            return secret_paths(report,connection)
+    clause, params = scope_clause()
+    rows=db.execute("SELECT body FROM reports WHERE "+clause+
+        " AND json_extract(body,'$.repo')=? AND json_extract(body,'$.commit')=?"
+        " AND json_extract(body,'$.tools.gitleaks') IS NOT NULL",
+        (*params,report["repo"],report["commit"]))
+    return {row["file"] for raw, in rows for row in json.loads(raw)["findings"] if row["tool"]=="gitleaks"}
 
 
 def read(key=None):

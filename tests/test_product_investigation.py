@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 from app.product_investigation import python_observation,inspect_case,java_observation
-from app.product_runtime import source_anchor
+from app.product_runtime import source_anchor,compact_record
 from app.source_evidence import GitEvidence
 from app.product_governance import context,guidance
 from test_product_scanners import init,commit
@@ -61,5 +61,30 @@ class ProductInvestigationTest(unittest.TestCase):
         r=context(case,events)
         self.assertEqual(r["attention"],"known_exploitation_reference")
         self.assertEqual(r["cvss_refs"][0]["base_score"],9.8)
+        self.assertEqual(r["cvss_refs"][0]["source"],"nvd")
+        self.assertEqual(r["cvss_refs"][0]["metric_source"],"nvd")
+        record=compact_record({"id":"CVE-2020-1234","source":"cve-list","cvss":[{"source":"CNA","version":"3.1","base_score":9.1}]})
+        self.assertEqual(record["cvss"][0],{"source":"CNA","version":"3.1","base_score":9.1,"type":""})
         self.assertEqual(r["applicability"],"not_assessed")
         self.assertEqual(guidance(case,{"tool":None})["scanner_reported_fixed_version"],"2.0")
+
+
+    @unittest.skipUnless(shutil.which("javac") and shutil.which("java"),"JDK required")
+    def test_product_sql_collection_witness_with_citations(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)/"repo";init(root)
+            raw=('class A { void f(String input) {\n'
+                 'java.util.List<String> l=new java.util.ArrayList<>();\n'
+                 'l.add(input);\n'
+                 'String bar="safe"; bar=l.get(0);\n'
+                 'db.executeQuery("select "+bar);\n'
+                 '}}\n')
+            rev=commit(root,{"A.java":raw})
+            src=GitEvidence(root,rev)
+            case={"id":"fixture","kind":"scanner_finding","file":"A.java","line":5,
+                  "evidence":[{"tool":"semgrep","rule":"review-java-sql-concat"}]}
+            r=inspect_case(src,case,source_anchor(src,case,set()))
+            self.assertEqual(r["observations"],["sql_plus_expression","sql_local_may_dependency"])
+            self.assertEqual({c["start"] for c in r["citations"]},{4,5})
+            self.assertTrue(all(c["commit"]==rev for c in r["citations"]))
+            self.assertNotIn("select",str(r))

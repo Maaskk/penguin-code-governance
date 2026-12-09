@@ -33,7 +33,8 @@ def context(case,events):
                 epss.append(dict(ref,probability=r["probability"],date=r.get("date","")))
             if e["tool"]=="catalog.advisories":
                 for m in r.get("cvss",[]):
-                    cvss.append(dict(ref,**m))
+                    cvss.append(dict(ref,metric_source=m["source"],metric_type=m["type"],
+                                     version=m["version"],base_score=m["base_score"]))
     # Prioritize KEV candidates for human attention, not an automatic severity override.
     rank="known_exploitation_reference" if kev else "scanner_priority_review"
     return {"attention":rank,"kev_refs":kev,"epss_refs":epss,"cvss_refs":cvss,

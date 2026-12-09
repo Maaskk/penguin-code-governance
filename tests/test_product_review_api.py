@@ -61,6 +61,8 @@ class ProductReviewAPI(unittest.TestCase):
             self.assertEqual(view["items"][0]["cases"][0]["observations"],["weak_digest_literal_only"])
             self.assertEqual(self.api.get(path,auth=("other",self.password)).status_code,404)
             self.assertEqual(self.api.get(path).status_code,401)
+            with patch.dict(os.environ,PENGUIN_AUTH="tunnel"):
+                self.assertEqual(self.api.get(path).status_code,403)
             self.fixture("gitleaks")
             view=self.api.get(path,auth=("reader",self.password)).json()["items"][0]["cases"][0]
             self.assertEqual(view["semantic_status"],"restricted")

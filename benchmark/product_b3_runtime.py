@@ -14,7 +14,7 @@ from app.product_runtime import run,load_bundle
 from app.product_receipt import build
 from app.vulnerability_catalog import Catalog
 
-SUITES=("test_product_investigation","test_product_review_api","test_integration_api","test_workspace_api","test_dependency_correlation","test_provider_gateway","test_product_runtime","test_durable_workflow","test_dependency_inventory",
+SUITES=("test_product_investigation","test_sql_read_flow","test_product_review_api","test_integration_api","test_workspace_api","test_dependency_correlation","test_provider_gateway","test_product_runtime","test_durable_workflow","test_dependency_inventory",
         "test_product_scanners","test_catalog_api","test_audit","test_source_evidence")
 STATE=Path.home()/".penguin-experiments"
 CATALOG=STATE/"product-certfr-xndwcbb2/catalog.sqlite"

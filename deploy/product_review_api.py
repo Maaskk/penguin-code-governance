@@ -35,7 +35,7 @@ async def ingest(key:str,request:Request):
         report=authorized_report(db,key)
         try:
             body,cases=validate(envelope,report)
-            restricted=secret_paths(report)
+            restricted=secret_paths(report,db)
             for r in body["cases"]:
                 if cases[r["id"]]["paths"]&restricted and r["semantic_status"]=="syntactic_observation":
                     raise ValueError("Restricted source evidence")
@@ -49,10 +49,13 @@ async def ingest(key:str,request:Request):
 
 @router.get("/api/workspace/{key}/product-reviews")
 def list_reviews(key:str,limit:int=Query(10,ge=1,le=50),offset:int=Query(0,ge=0,le=1000000)):
+    if os.getenv("PENGUIN_AUTH","tunnel")!="accounts":
+        raise HTTPException(403,"Named accounts required")
     with database() as db:
-        report=authorized_report(db,key)
         table(db)
-        restricted=secret_paths(report)
+        db.execute("BEGIN")
+        report=authorized_report(db,key)
+        restricted=secret_paths(report,db)
         total=db.execute("SELECT count(*) FROM product_reviews WHERE run=?",(key,)).fetchone()[0]
         items=[]
         for raw,actor,recorded in db.execute(
