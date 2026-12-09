@@ -64,6 +64,10 @@ def build_context(destination,root=ROOT):
         p.parent.mkdir(mode=0o700,parents=True,exist_ok=True)
         with p.open("xb") as f:
             f.write(data)
+        # Docker COPY preserves file modes. The enclosing private directories
+        # protect these exact tracked blobs on the host; packaged code must
+        # be readable by the declared nonroot service user inside the image.
+        p.chmod(0o644)
     return {"files":len(files),"bytes":sum(map(len,files.values())),
             "dockerfile_sha256":hashlib.sha256(dockerfile).hexdigest()}
 

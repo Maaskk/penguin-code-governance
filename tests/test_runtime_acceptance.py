@@ -1,4 +1,6 @@
 import tempfile
+import os
+import stat
 from pathlib import Path
 import unittest
 from unittest.mock import patch
@@ -48,3 +50,21 @@ class RuntimeAcceptanceTest(unittest.TestCase):
         self.assertIn("org.opencontainers.image.revision="+ACCEPTED,c)
         self.assertNotIn("--tag",c)
         self.assertNotIn("--build-arg",c)
+
+
+    def test_private_context_and_nonroot_readable_payload_under_umask(self):
+        sources=["deploy/"+n for n in sorted(REQUIRED)]
+        dockerfile=("FROM python:3.12-slim\nCOPY "+" ".join(sources)+" ./\n").encode()
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            previous=os.umask(0o077)
+            try:
+                dest=root/"context"
+                with patch("benchmark.runtime_acceptance.blob",side_effect=lambda r,c,p:
+                           dockerfile if p=="deploy/Dockerfile" else p.encode()):
+                    build_context(dest,root)
+            finally:
+                os.umask(previous)
+            self.assertEqual(stat.S_IMODE(dest.stat().st_mode),0o700)
+            for p in dest.rglob("*"):
+                self.assertEqual(stat.S_IMODE(p.stat().st_mode),0o700 if p.is_dir() else 0o644)
