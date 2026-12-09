@@ -234,6 +234,37 @@ class PullRequestTest(unittest.TestCase):
         self.assertEqual(r["actual_human_decisions_recorded"],0)
         self.assertEqual(file_identity(path),before)
 
+    def test_local_session_audit_and_resume_preserve_source(self):
+        from app.pr_remote import scope,currentness_receipt
+        from app.trusted_pr import minimal_metadata
+        from benchmark.local_review import prepare,check_session
+        from app.workspace_recovery import file_identity
+        self.assertEqual(self.invoke()["status"],"review_ready")
+        head=self.revisions["introduced"]
+        dossier,reports=load_completed(self.job,REPO,7,head)
+        expected=scope(dossier["pr"])
+        receipt=currentness_receipt(expected,minimal_metadata(expected))
+        sys.path[:0]=[str(ROOT/"app"),str(ROOT/"deploy")]
+        import store
+        import pr_store
+        path=self.root/"local-review-source.sqlite"
+        with patch.object(store,"DB",path):
+            result=pr_store.admit(dossier,reports,currentness=receipt)
+            path.chmod(0o600)
+        before=file_identity(path)
+        session=self.root/"local-session"
+        args=(self.job,path,session,REPO,7,head,result["id"])
+        with patch.object(store,"DB",path),patch.dict(os.environ,{}):
+            target,_=prepare(*args,"reviewer","long-local-password-123")
+            self.assertEqual(target,session/"workspace.sqlite")
+            audit=check_session(*args)
+            self.assertEqual(audit["status"],"verified")
+            self.assertEqual(audit["session_human_events"],0)
+            self.assertEqual(audit["decision_events"],{})
+            prepare(*args,"reviewer","new-local-password-456",resume=True)
+            self.assertTrue(check_session(*args)["scoped_reviewer_verified"])
+        self.assertEqual(file_identity(path),before)
+
     def test_atomic_admission_scoped_api_and_no_partial_rows(self):
         self.assertEqual(self.invoke()["status"],"review_ready")
         dossier,reports=load_completed(self.job,REPO,7,self.revisions["introduced"])

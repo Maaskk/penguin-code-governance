@@ -25,6 +25,43 @@ def require(ok,message):
         raise ValueError(message)
 
 
+class OperatorInputError(ValueError):
+    """Safe, fixed local input diagnostics; never includes credentials."""
+
+
+def input_check(ok,message):
+    if not ok:
+        raise OperatorInputError(message)
+
+
+def check_session(job,source,session,repo,number,head,review_id):
+    source=Path(source).absolute()
+    session=private_dir(session)
+    target=session/"workspace.sqlite"
+    require(target.resolve()!=source.resolve() and not target.samefile(source),"Workspace aliases original")
+    original=verify_admission(job,source,repo,number,head,review_id)
+    initial=verify(session/"initial-backup")
+    checkpoint=verify_admission(job,session/"initial-backup/workspace.sqlite",repo,number,head,review_id)
+    current=verify_admission(job,target,repo,number,head,review_id)
+    require(checkpoint["reports"]==current["reports"]==original["reports"]
+            and checkpoint["human_events"]==0 and checkpoint["workspace_table_counts"]["users"]==0
+            and initial["table_counts"]["events"]==0,"Session checkpoint differs")
+    with closing(connect_read(target)) as db:
+        rows=db.execute("SELECT u.role,s.repos FROM users u LEFT JOIN scopes s ON u.name=s.name").fetchall()
+        require(len(rows)==1 and rows[0][0]=="reviewer" and json.loads(rows[0][1])==[repo],
+                "Expected one scoped reviewer")
+        decision_counts=dict(db.execute("SELECT json_extract(body,'$.status'),count(*) FROM events "
+                                        "WHERE kind='decision' GROUP BY 1").fetchall())
+    require(set(decision_counts)<={"confirmed","dismissed","deferred"},"Unexpected decision status")
+    return {"schema":"appsec.local-review-session-check.v1","status":"verified",
+            "original_human_events":original["human_events"],"session_human_events":current["human_events"],
+            "decision_events":decision_counts,"ordinary_scanner_cases":current["reports"]["ordinary"]["cases"],
+            "initial_checkpoint_verified":True,"sealed_evidence_verified":True,
+            "scoped_reviewer_verified":True,"production_approved":False,
+            "limitations":["counts_are_events_not_final_case_verdicts","no_browser_login_test",
+                           "not_production_approval"]}
+
+
 def permitted(method,path):
     return method in ("GET","HEAD") or (method=="POST" and WRITE.fullmatch(path) is not None)
 
@@ -91,19 +128,35 @@ def main():
     p.add_argument("--review-id",required=True)
     p.add_argument("--reviewer",default="reviewer")
     p.add_argument("--port",type=int,default=18794)
-    p.add_argument("--resume",action="store_true")
+    mode=p.add_mutually_exclusive_group()
+    mode.add_argument("--resume",action="store_true")
+    mode.add_argument("--check-session",action="store_true")
     p.add_argument("--authorize-local-human-review",action="store_true",required=True)
     a=p.parse_args()
     os.umask(0o077)
+    phase="input"
     try:
-        require(1024<=a.port<=65535,"Invalid localhost port")
-        require(sys.stdin.isatty(),"Interactive terminal required")
+        if a.check_session:
+            phase="session_audit"
+            result=check_session(a.job,a.database,a.session,a.repo,a.number,a.head,a.review_id)
+            print(json.dumps(result,indent=2))
+            return 0
+        input_check(1024<=a.port<=65535,"Invalid localhost port")
+        input_check(USERNAME.fullmatch(a.reviewer),"Invalid reviewer username")
+        input_check(sys.stdin.isatty(),"Interactive terminal required")
+        if a.resume:
+            input_check(a.session.is_dir() and not a.session.is_symlink(),"Session not found; remove --resume for a new session")
+        else:
+            input_check(not a.session.exists() and not a.session.is_symlink(),
+                        "Session already exists; use --resume without deleting it")
         password=getpass.getpass("New local reviewer password (14+ characters): ")
-        require(password==getpass.getpass("Confirm password: "),"Password confirmation differs")
+        input_check(14<=len(password)<=256,"Password must contain 14 to 256 characters")
+        input_check(password==getpass.getpass("Confirm password: "),"Password confirmation differs")
         # This is a dedicated single-process CLI. Do not inherit provider keys.
         safe={k:v for k,v in os.environ.items() if k in ("PATH","HOME","TMPDIR","LANG","LC_ALL")}
         os.environ.clear()
         os.environ.update(safe)
+        phase="session_preparation"
         target,identity=prepare(a.job,a.database,a.session,a.repo,a.number,a.head,a.review_id,
                                 a.reviewer,password,resume=a.resume)
         del password
@@ -112,11 +165,20 @@ def main():
         print(json.dumps({"status":"local_review_prepared","url":f"http://127.0.0.1:{a.port}/workspace",
                           "reviewer":a.reviewer,"database":str(target),"production_approved":False,
                           "model_assistance_enabled":False,"source_lookup_enabled":False},indent=2),flush=True)
+        phase="local_server"
         uvicorn.run(guarded(app),host="127.0.0.1",port=a.port,access_log=False,
                     proxy_headers=False,log_level="warning")
         require(file_identity(a.database.absolute())==identity,"Original workspace changed")
+    except KeyboardInterrupt:
+        print(json.dumps({"status":"cancelled","phase":phase,"production_approved":False}))
+        return 130
+    except OperatorInputError as exc:
+        print(json.dumps({"status":"incomplete","phase":phase,"reason":"invalid_operator_input",
+                          "detail":str(exc),"production_approved":False}))
+        return 2
     except Exception as exc:
-        print(json.dumps({"status":"incomplete","reason":type(exc).__name__,"production_approved":False}))
+        print(json.dumps({"status":"incomplete","phase":phase,"reason":type(exc).__name__,
+                          "production_approved":False}))
         return 2
     return 0
 

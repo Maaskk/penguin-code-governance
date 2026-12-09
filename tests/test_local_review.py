@@ -30,3 +30,10 @@ class LocalReviewTest(unittest.TestCase):
         with TestClient(guarded(app)) as c:
             self.assertEqual(c.post("/api/runs/"+"a"*24+"/findings/case/assist").status_code,403)
             self.assertEqual(c.get("/workspace").json(),{"ok":True})
+
+
+    def test_input_diagnostic_only_contains_fixed_message(self):
+        from benchmark.local_review import input_check,OperatorInputError
+        with self.assertRaisesRegex(OperatorInputError,"Password confirmation differs"):
+            input_check(False,"Password confirmation differs")
+        input_check(True,"unused")
