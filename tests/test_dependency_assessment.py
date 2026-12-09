@@ -8,7 +8,7 @@ from app.dependency_assessment import (
     interval_match,
     logic,
     cpe_match,
-    nvd_status,
+    nvd_status as raw_nvd_status,
     osv_status,
 )
 
@@ -22,6 +22,44 @@ SCOPE = dict(
 COMPONENT = dict(
     purl="pkg:npm/example@1.2.0", version="1.2.0", source_ref="fixture:component"
 )
+
+
+def mapping_fixture(component=COMPONENT, target=CPE):
+    return dict(
+        status="reviewed",
+        authority="authored-test-reviewer",
+        evidence_ref="fixture:mapping",
+        component_ref=component["source_ref"],
+        repository=SCOPE["repository"],
+        revision=SCOPE["revision"],
+        purl=component["purl"],
+        target_cpe=target,
+        comparator="semver",
+    )
+
+
+def nvd_status(advisory, target, platforms, comparator=None):
+    version = target.split(":")[5]
+    component = dict(COMPONENT, version=version, purl="pkg:npm/example@" + version)
+    evidence = dict(
+        repository=SCOPE["repository"],
+        revision=SCOPE["revision"],
+        complete=False,
+        evidence_ref="fixture:observed",
+        platforms=[
+            dict(cpe=cpe, comparator=None, evidence_ref="fixture:platform")
+            for cpe in platforms
+        ],
+    )
+    return raw_nvd_status(
+        advisory,
+        target,
+        evidence,
+        comparator,
+        mapping=mapping_fixture(component, target),
+        component_identity=identity(component),
+        scope=SCOPE,
+    )
 
 
 class DependencyAssessmentTest(unittest.TestCase):
@@ -150,7 +188,7 @@ class DependencyAssessmentTest(unittest.TestCase):
             configurations_retained=True,
             configurations=[dict(operator="OR", cpeMatch=[leaf])],
         )
-        self.assertEqual(nvd_status(source, CPE, [], None)[0], "unknown")
+        self.assertEqual(raw_nvd_status(source, CPE, [], None)[0], "unknown")
         self.assertEqual(
             nvd_status(source, CPE, [], "semver")[0], "affected_range_match"
         )
@@ -194,7 +232,7 @@ class DependencyAssessmentTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             assess(dict(COMPONENT, source_ref="wrong"), records, SCOPE, "c" * 64)
 
-    def test_source_conflict(self):
+    def test_distinct_advisories_preserve_positive_group(self):
         osv = dict(
             id="x_FIXTURE-1",
             affected=[
@@ -221,10 +259,15 @@ class DependencyAssessmentTest(unittest.TestCase):
             dict(source="nvd", id=nvd["id"], record=nvd),
         ]
         self.assertEqual(
-            assess(COMPONENT, records, SCOPE, "c" * 64, target_cpe=CPE)["assessment"][
-                "aggregate"
-            ],
-            "conflict",
+            assess(
+                COMPONENT,
+                records,
+                SCOPE,
+                "c" * 64,
+                target_cpe=CPE,
+                mapping=mapping_fixture(),
+            )["assessment"]["aggregate"],
+            "affected_range_match",
         )
 
     def test_configuration_does_not_combine_unrelated_branches(self):

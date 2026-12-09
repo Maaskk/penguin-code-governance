@@ -12,7 +12,7 @@ import sqlite3
 import time
 import uuid
 
-from .bulk_intelligence import nvd_meta
+from .cpe_profile import ResourceProfile
 from .vulnerability_catalog import require
 from .cpe_documents import feed_documents, document_records
 
@@ -86,7 +86,8 @@ def cpe_fields(name):
     return tuple(fields)
 
 
-def record(kind, item):
+def record(kind, item, profile=None):
+    profile = (profile or ResourceProfile()).validate()
     require(isinstance(item, dict), "Invalid CPE wrapper")
     body = item["cpe"] if kind == "dictionary" else item["matchString"]
     require(isinstance(body, dict), "Invalid CPE record")
@@ -121,17 +122,21 @@ def record(kind, item):
                 if side + suffix in body:
                     bounded(body[side + suffix], 256)
     raw = encoded(body)
-    require(len(raw.encode()) <= 1024**2 and len(links) <= 10000, "CPE record budget")
+    require(
+        len(raw.encode()) <= profile.record_bytes and len(links) <= 10000,
+        "CPE record budget",
+    )
     return ident, name, fields, raw, links
 
 
-def verify_input(path, meta, deadline):
+def verify_input(path, meta, deadline, profile=None):
+    profile = (profile or ResourceProfile()).validate()
     require(path.is_file() and not path.is_symlink(), "Feed must be a regular file")
     require(
-        path.stat().st_size == meta["compressed_size"] <= MAX_COMPRESSED,
+        path.stat().st_size == meta["compressed_size"] <= profile.compressed_bytes,
         "Compressed feed budget or size",
     )
-    require(meta["size"] <= MAX_EXPANDED, "Expanded feed budget")
+    require(meta["size"] <= profile.expanded_bytes, "Expanded feed budget")
     total, h = 0, hashlib.sha256()
     with gzip.open(path, "rb") as stream:
         while chunk := stream.read(65536):
@@ -163,18 +168,26 @@ def _ingest(
     feeds,
     catalog_snapshot,
     *,
-    batch_size=100,
-    timeout=120,
+    batch_size=None,
+    timeout=None,
     interrupt_after=None,
     previous=None,
+    profile=None,
 ):
     """Replay from start, skip committed identical rows; publication uses exclusive link."""
+    profile = (profile or ResourceProfile()).validate()
+    require(profile.hash_domain == "gzip_expanded", "CPE hash domain is unverified")
+    batch_size = profile.transaction_rows if batch_size is None else batch_size
+    timeout = profile.deadline_seconds if timeout is None else timeout
     destination = Path(destination)
     require(
         not destination.exists() and not destination.is_symlink(),
         "Snapshot destination exists",
     )
-    require(0 < batch_size <= 1000 and 0 < timeout <= 600, "Invalid import budget")
+    require(
+        0 < batch_size <= 1000 and 0 < timeout <= profile.deadline_seconds,
+        "Invalid import budget",
+    )
     require(
         len(catalog_snapshot) == 64
         and all(c in "0123456789abcdef" for c in catalog_snapshot),
@@ -183,20 +196,30 @@ def _ingest(
     require(set(feeds) == {"dictionary", "match"}, "Both CPE sources required")
     destination.parent.mkdir(parents=True, exist_ok=True)
     require(
-        shutil.disk_usage(destination.parent).free >= RESERVE + 3 * MAX_EXPANDED,
+        shutil.disk_usage(destination.parent).free
+        >= profile.disk_requirement(
+            previous_bytes=Path(previous).stat().st_size if previous else 0
+        ),
         "Disk reserve",
     )
     deadline = time.monotonic() + timeout
     manifests = {}
     for kind, (path, raw_meta) in sorted(feeds.items()):
-        meta = nvd_meta(raw_meta)
-        compressed_sha = verify_input(Path(path), meta, deadline)
+        from .cpe_acquisition import parse_metadata
+
+        meta = parse_metadata(raw_meta)
+        compressed_sha = verify_input(Path(path), meta, deadline, profile)
         manifests[kind] = dict(
             meta,
             compressed_sha256=compressed_sha,
             meta_sha256=hashlib.sha256(raw_meta).hexdigest(),
         )
-    identity = dict(parser=PARSER, catalog_snapshot=catalog_snapshot, sources=manifests)
+    identity = dict(
+        parser=PARSER,
+        catalog_snapshot=catalog_snapshot,
+        sources=manifests,
+        resource_profile=profile.as_dict(),
+    )
     prior_manifest = None
     if previous is not None:
         previous = Path(previous)
@@ -258,13 +281,16 @@ def _ingest(
         for kind, (path, _) in sorted(feeds.items()):
             header, count = {}, 0
             key = "products" if kind == "dictionary" else "matchStrings"
-            with feed_documents(path) as documents:
+            with feed_documents(
+                path, max_member_bytes=profile.expanded_bytes
+            ) as documents:
                 for item in document_records(documents, key, header):
                     require(
-                        time.monotonic() <= deadline and count < 1000000,
+                        time.monotonic() <= deadline
+                        and count < profile.records_per_source,
                         "CPE import budget",
                     )
-                    ident, name, fields, raw, links = record(kind, item)
+                    ident, name, fields, raw, links = record(kind, item, profile)
                     old = db.execute(
                         "SELECT body FROM records WHERE kind=? AND id=?", (kind, ident)
                     ).fetchone()

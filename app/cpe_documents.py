@@ -11,7 +11,7 @@ from .vulnerability_catalog import require
 
 
 @contextmanager
-def feed_documents(path):
+def feed_documents(path, *, max_member_bytes=128 * 1024**2):
     if str(path).endswith(".tar.gz"):
         with tarfile.open(path, "r|gz") as archive:
 
@@ -33,7 +33,7 @@ def feed_documents(path):
                     seen.add(member.name)
                     require(
                         member.name.endswith(".json")
-                        and 0 < member.size <= 128 * 1024**2,
+                        and 0 < member.size <= max_member_bytes,
                         "Unsupported CPE archive member",
                     )
                     raw = archive.extractfile(member)

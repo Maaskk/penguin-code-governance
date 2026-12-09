@@ -9,6 +9,7 @@ import sqlite3
 from .cpe_snapshot import encoded, ingest, sha_file, strict_pairs
 from .dependency_assessment import assess, verify
 from .vulnerability_catalog import Catalog, require
+from .snapshot_session import VerifiedDatabase
 
 
 def read_json(path):
@@ -25,46 +26,9 @@ def read_json(path):
 
 
 def catalog_records(path, snapshot, selectors):
-    require(isinstance(selectors, list) and len(selectors) <= 100, "Selector budget")
-    catalog = Catalog(Path(path))
-    require(catalog.sources()["snapshot"] == snapshot, "Catalog snapshot mismatch")
-    rows = []
-    with closing(catalog.connect()) as db:
-        for selector in selectors:
-            require(
-                set(selector) == {"kind", "id", "source"}
-                and selector["kind"] in ("osv", "advisories", "cve_records"),
-                "Invalid source selector",
-            )
-            found = db.execute(
-                "SELECT body FROM entries WHERE kind=? AND id=? AND source=?",
-                (selector["kind"], selector["id"], selector["source"]),
-            ).fetchone()
-            if found is None:
-                rows.append(
-                    dict(
-                        source="osv" if selector["kind"] == "osv" else "nvd",
-                        id=selector["id"],
-                        record=dict(id=selector["id"], missing_from_snapshot=True),
-                    )
-                )
-                continue
-            body = json.loads(found[0])
-            if selector["kind"] == "osv":
-                # Existing projection retains the original affected package array.
-                body["affected"] = (
-                    body.get("affected_packages")
-                    if body.get("affected_retained") is True
-                    else None
-                )
-            rows.append(
-                dict(
-                    source="osv" if selector["kind"] == "osv" else "nvd",
-                    id=selector["id"],
-                    record=body,
-                )
-            )
-    return rows
+    with CatalogBatch(path, snapshot) as batch:
+        result = batch.records(selectors)
+    return result
 
 
 def inventory_component(inventory, reference):
@@ -102,6 +66,7 @@ def main(argv=None):
             command.add_argument("--receipt", required=True)
     command = commands.add_parser("cpe-import")
     command.add_argument("--previous")
+    command.add_argument("--profile")
     for name in (
         "dictionary",
         "dictionary-meta",
@@ -112,16 +77,42 @@ def main(argv=None):
     ):
         command.add_argument("--" + name, required=True)
     command = commands.add_parser("live-cpe")
+    command.add_argument("--profile")
     command.add_argument("--directory", required=True)
     command.add_argument("--output", required=True)
     command.add_argument("--catalog-snapshot", required=True)
+    command.add_argument("--allow-full-download", action="store_true")
+    command = commands.add_parser("cpe-probe")
+    command.add_argument("--directory", required=True)
+    command.add_argument("--profile")
     args = parser.parse_args(argv)
     try:
+        from .cpe_profile import ResourceProfile
+
+        profile = (
+            ResourceProfile(**read_json(args.profile)).validate()
+            if getattr(args, "profile", None)
+            else None
+        )
+        if args.command == "cpe-probe":
+            from .cpe_acquisition import probe
+
+            result = probe(args.directory, profile=profile)
+            print(encoded(result))
+            return 0 if result["status"] == "metadata_only" else 1
         if args.command == "live-cpe":
             from .cpe_acquisition import acquire
 
-            feeds = acquire(args.directory)
-            print(encoded(ingest(args.output, feeds, args.catalog_snapshot)))
+            feeds = acquire(
+                args.directory,
+                profile=profile,
+                allow_archive_download=args.allow_full_download,
+            )
+            print(
+                encoded(
+                    ingest(args.output, feeds, args.catalog_snapshot, profile=profile)
+                )
+            )
             return 0
         if args.command == "cpe-import":
             result = ingest(
@@ -135,6 +126,7 @@ def main(argv=None):
                 },
                 args.catalog_snapshot,
                 previous=args.previous,
+                profile=profile,
             )
             print(encoded(dict(manifest=result, database_sha256=sha_file(args.output))))
             return 0
@@ -151,29 +143,20 @@ def main(argv=None):
                 "environment",
                 "comparator",
                 "selectors",
+                "mapping",
+                "inventory_context",
             },
             "Unexpected input field",
         )
-        if "inventory" in inputs:
-            require("component" not in inputs, "Choose inventory or authored component")
-            inventory = inputs.pop("inventory")
-            require(
-                hashlib.sha256(encoded(inventory).encode()).hexdigest()
-                == inputs["scope"]["inventory_sha256"],
-                "Inventory digest mismatch",
-            )
-            inputs["component"] = inventory_component(
-                inventory, inputs["scope"]["component_ref"]
-            )
+        inputs = prepare_inputs(inputs)
         if args.catalog:
             require(
-                "records" not in inputs,
-                "Choose catalog selectors or explicit fixture records",
+                "records" not in inputs, "Choose catalog selectors or explicit records"
             )
-            inputs["records"] = catalog_records(
-                args.catalog, inputs["snapshot"], inputs.pop("selectors", [])
-            )
-            inputs["catalog_database_sha256"] = sha_file(args.catalog)
+            selectors = inputs.pop("selectors", [])
+            with CatalogBatch(args.catalog, inputs["snapshot"]) as batch:
+                inputs["records"] = batch.records(selectors)
+                inputs["catalog_database_sha256"] = batch.sha256
         require("selectors" not in inputs, "Catalog required for selectors")
         if args.command == "verify":
             valid = verify(read_json(args.receipt), **inputs)
@@ -196,6 +179,102 @@ def main(argv=None):
             )
         )
         return 2
+
+
+class CatalogBatch:
+    def __init__(self, path, snapshot, expected_sha256=None):
+        self.session = VerifiedDatabase(path, expected_sha256=expected_sha256)
+        self.snapshot = snapshot
+
+    def __enter__(self):
+        session = self.session.__enter__()
+        try:
+            row = session.db.execute("SELECT snapshot FROM metadata").fetchone()
+            require(
+                row is not None and row[0] == self.snapshot, "Catalog snapshot mismatch"
+            )
+            self.sha256 = session.sha256
+            return self
+        except BaseException:
+            session.close()
+            raise
+
+    def __exit__(self, *args):
+        return self.session.__exit__(*args)
+
+    def records(self, selectors):
+        require(
+            isinstance(selectors, list) and len(selectors) <= 100, "Selector budget"
+        )
+        rows = []
+        for selector in selectors:
+            require(
+                isinstance(selector, dict)
+                and set(selector) == {"kind", "id", "source"}
+                and selector["kind"] in ("osv", "advisories", "cve_records"),
+                "Invalid catalog selector",
+            )
+            require(
+                all(
+                    isinstance(value, str) and 0 < len(value) <= 256
+                    for value in selector.values()
+                ),
+                "Invalid selector identity",
+            )
+            row = self.session.db.execute(
+                "SELECT body FROM entries WHERE kind=? AND id=? AND source=?",
+                (selector["kind"], selector["id"], selector["source"]),
+            ).fetchone()
+            body = (
+                json.loads(row[0])
+                if row
+                else dict(id=selector["id"], missing_from_snapshot=True)
+            )
+            format_name = "unsupported"
+            if selector["kind"] == "osv" and body.get("affected_retained") is True:
+                body["affected"] = body.get("affected_packages")
+                format_name = "osv"
+            elif selector["source"].split(":", 1)[0].split("-", 1)[
+                0
+            ] == "nvd" and selector["kind"] in ("advisories", "cve_records"):
+                format_name = "nvd"
+            rows.append(
+                dict(
+                    source=selector["source"],
+                    id=selector["id"],
+                    kind=selector["kind"],
+                    format=format_name,
+                    record=body,
+                    provenance=dict(
+                        catalog_snapshot=self.snapshot, physical_sha256=self.sha256
+                    ),
+                )
+            )
+        return rows
+
+
+def prepare_inputs(request):
+    require(isinstance(request, dict), "Invalid request")
+    inputs = dict(request)
+    if "inventory" in inputs:
+        require("component" not in inputs, "Choose component or inventory")
+        inventory = inputs.pop("inventory")
+        context = inputs.pop("inventory_context", None)
+        scope = inputs["scope"]
+        require(
+            isinstance(context, dict)
+            and context
+            == {"repository": scope["repository"], "revision": scope["revision"]},
+            "Inventory admission context mismatch",
+        )
+        require(
+            hashlib.sha256(encoded(inventory).encode()).hexdigest()
+            == scope["inventory_sha256"],
+            "Inventory digest mismatch",
+        )
+        inputs["component"] = inventory_component(inventory, scope["component_ref"])
+    require("inventory_context" not in inputs, "Unexpected admission context")
+    return inputs
 
 
 if __name__ == "__main__":

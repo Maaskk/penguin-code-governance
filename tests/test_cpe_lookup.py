@@ -25,6 +25,7 @@ class CpeLookupTest(unittest.TestCase):
             self.assertEqual(sha_file(path), digest)
             with self.assertRaises(ValueError):
                 CpeLookup(path, database_sha256="0" * 64, catalog_snapshot="a" * 64)
-            other = CpeLookup(path, database_sha256=digest, catalog_snapshot="b" * 64)
             with self.assertRaises(ValueError):
-                other.matches(NAME)
+                other = CpeLookup(
+                    path, database_sha256=digest, catalog_snapshot="b" * 64
+                )
