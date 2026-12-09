@@ -1,0 +1,58 @@
+import copy
+import json
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import Mock
+
+from app.dojo_release_prepare import prepare,resolve,TAGS
+
+
+def metadata(kind,tag):
+    return {"name":tag,"images":[{"os":"linux","architecture":"amd64",
+        "digest":"sha256:"+("a" if kind=="django" else "b")*64,"size":1234},
+        {"os":"linux","architecture":"arm64","digest":"sha256:"+"c"*64,"size":123}]}
+
+
+class ReleasePrepareTest(unittest.TestCase):
+    def test_exact_platform_selection(self):
+        result=resolve("django",metadata("django",TAGS["django"]))
+        self.assertTrue(result["image"].endswith("sha256:"+"a"*64))
+        doc=metadata("django",TAGS["django"])
+        doc["images"].append(dict(doc["images"][0]))
+        with self.assertRaises(ValueError):
+            resolve("django",doc)
+        doc=metadata("django","latest")
+        with self.assertRaises(ValueError):
+            resolve("django",doc)
+
+    def test_no_consent_no_registry(self):
+        read=Mock()
+        with self.assertRaises(ValueError):
+            prepare(Path("unused"),"penguin-dojo-pilot-test123",read=read)
+        read.assert_not_called()
+
+    def test_prepare_below_budget_without_start_or_credentials_in_receipt(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            directory=Path(tmp)/"pilot"
+            r=prepare(directory,"penguin-dojo-pilot-test123",consent=True,read=metadata,
+                      render_config=lambda d,p:(d/"compose.json").read_bytes(),
+                      preflight=lambda d:{"architecture":"x86_64","status":"insufficient_planning_budget"})
+            self.assertEqual(r["status"],"configuration_rendered_verified")
+            self.assertFalse(r["installation_authorized"])
+            self.assertEqual(r["container_mutations"],0)
+            self.assertEqual(r["external_metadata_requests"],2)
+            self.assertEqual((directory/"effective.json").stat().st_mode&0o777,0o600)
+            doc=json.loads((directory/"compose.json").read_text())
+            self.assertNotIn(doc["services"]["postgres"]["environment"]["POSTGRES_PASSWORD"],str(r))
+
+    def test_effective_command_or_credentials_drift_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            def modified(d,p):
+                doc=json.loads((d/"compose.json").read_text())
+                doc["services"]["uwsgi"]["command"]=["unexpected"]
+                return json.dumps(doc).encode()
+            with self.assertRaises(ValueError):
+                prepare(Path(tmp)/"pilot","penguin-dojo-pilot-test123",consent=True,
+                        read=metadata,render_config=modified,preflight=lambda d:{"architecture":"x86_64"})
+            self.assertFalse((Path(tmp)/"pilot/release-plan.json").exists())
