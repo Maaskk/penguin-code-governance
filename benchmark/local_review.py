@@ -12,7 +12,11 @@ import re
 import sys
 from contextlib import closing
 
-from app.workspace_recovery import backup,restore,verify,file_identity,private_dir,connect_read
+from app.workspace_recovery import backup,restore,verify,file_identity,private_dir,private_file,connect_read
+from app.product_pr import load_completed,STAGES,SCHEMA
+from app.durable_workflow import digest,encode
+from app.source_evidence import GitEvidence
+from app.trusted_pr import worker_environment
 from benchmark.verify_private_pr import verify_admission
 from benchmark.release_rehearsal import ROOT
 
@@ -62,14 +66,54 @@ def check_session(job,source,session,repo,number,head,review_id):
                            "not_production_approval"]}
 
 
-def permitted(method,path):
+SOURCE_ROUTE=re.compile(r"/api/workspace/([0-9a-f]{24})/[^/]+/source/[0-9]+")
+
+
+def source_binding(job,source,checkout,repo,number,head,review_id):
+    """Local-only lookup, restricted to the ordinary report's sealed revision."""
+    accepted=verify_admission(job,source,repo,number,head,review_id)
+    job=private_dir(job)
+    dbpath=private_file(job/"pr.sqlite")
+    require(dbpath.stat().st_nlink==1,"Independent sealed job required")
+    identity=file_identity(dbpath)
+    with worker_environment():
+        dossier,reports=load_completed(job,repo,number,head)
+        with closing(connect_read(dbpath)) as db:
+            raw=db.execute("SELECT contract FROM job WHERE id=1").fetchone()[0]
+        require(isinstance(raw,bytes) and 0<len(raw)<=1024*1024,"Invalid source scope contract")
+        wrapped=json.loads(raw)
+        contract=wrapped["execution_contract"]
+        require(wrapped["stage_order"]==list(STAGES) and contract["schema"]==SCHEMA
+                and digest(encode(contract))==dossier["contract_sha256"]
+                and digest(encode(dossier))==review_id,
+                "Source scope contract differs")
+        checkout=Path(checkout).resolve(strict=True)
+        require(checkout.is_dir() and str(checkout)==contract["checkout"],
+                "Original sealed checkout required")
+        evidence=GitEvidence(checkout,head)
+        top=Path(evidence._git("rev-parse","--show-toplevel").decode().strip()).resolve()
+        require(top==checkout,"Checkout root differs")
+        GitEvidence(checkout,dossier["pr"]["merge_base"])
+        restricted=set(contract["secret_paths"])
+        require(not any(r["file"] in restricted or r["tool"]=="gitleaks"
+                        for r in reports["ordinary"][0]["findings"]),
+                "Restricted observation in ordinary report")
+    require(file_identity(dbpath)==identity,"Sealed job changed")
+    return {repo:str(checkout)},accepted["reports"]["ordinary"]["run_id"]
+
+
+def permitted(method,path,source_run=None):
+    if "/source/" in path and path.startswith("/api/workspace/"):
+        route=SOURCE_ROUTE.fullmatch(path)
+        return (method in ("GET","HEAD") and source_run is not None
+                and route is not None and route.group(1)==source_run)
     return method in ("GET","HEAD") or (method=="POST" and WRITE.fullmatch(path) is not None)
 
 
-def guarded(app):
+def guarded(app,source_run=None):
     from starlette.responses import PlainTextResponse
     async def application(scope,receive,send):
-        if scope["type"]=="http" and not permitted(scope["method"],scope["path"]):
+        if scope["type"]=="http" and not permitted(scope["method"],scope["path"],source_run):
             await PlainTextResponse("Only local human-review operations are enabled",status_code=403)(scope,receive,send)
             return
         await app(scope,receive,send)
@@ -127,6 +171,8 @@ def main():
     p.add_argument("--head",required=True)
     p.add_argument("--review-id",required=True)
     p.add_argument("--reviewer",default="reviewer")
+    p.add_argument("--checkout",type=Path)
+    p.add_argument("--authorize-local-source",action="store_true")
     p.add_argument("--port",type=int,default=18794)
     mode=p.add_mutually_exclusive_group()
     mode.add_argument("--resume",action="store_true")
@@ -136,7 +182,10 @@ def main():
     os.umask(0o077)
     phase="input"
     try:
+        input_check((a.checkout is not None)==a.authorize_local_source,
+                    "Pair --checkout with explicit --authorize-local-source consent")
         if a.check_session:
+            input_check(not a.authorize_local_source,"Session audit does not enable source lookup")
             phase="session_audit"
             result=check_session(a.job,a.database,a.session,a.repo,a.number,a.head,a.review_id)
             print(json.dumps(result,indent=2))
@@ -156,17 +205,25 @@ def main():
         safe={k:v for k,v in os.environ.items() if k in ("PATH","HOME","TMPDIR","LANG","LC_ALL")}
         os.environ.clear()
         os.environ.update(safe)
+        source_map,source_run={},None
+        if a.authorize_local_source:
+            phase="source_scope"
+            source_map,source_run=source_binding(a.job,a.database,a.checkout,a.repo,a.number,a.head,a.review_id)
         phase="session_preparation"
         target,identity=prepare(a.job,a.database,a.session,a.repo,a.number,a.head,a.review_id,
                                 a.reviewer,password,resume=a.resume)
         del password
+        if source_run is not None:
+            os.environ.update(REVIEW_SOURCE_CHECKOUTS=json.dumps(source_map),GIT_NO_LAZY_FETCH="1",
+                              GIT_TERMINAL_PROMPT="0",GIT_CONFIG_NOSYSTEM="1",
+                              GIT_CONFIG_GLOBAL=os.devnull,APPSEC_HOSTED_OPT_IN="no")
         from server import app
         import uvicorn
         print(json.dumps({"status":"local_review_prepared","url":f"http://127.0.0.1:{a.port}/workspace",
                           "reviewer":a.reviewer,"database":str(target),"production_approved":False,
-                          "model_assistance_enabled":False,"source_lookup_enabled":False},indent=2),flush=True)
+                          "model_assistance_enabled":False,"source_lookup_enabled":source_run is not None},indent=2),flush=True)
         phase="local_server"
-        uvicorn.run(guarded(app),host="127.0.0.1",port=a.port,access_log=False,
+        uvicorn.run(guarded(app,source_run),host="127.0.0.1",port=a.port,access_log=False,
                     proxy_headers=False,log_level="warning")
         require(file_identity(a.database.absolute())==identity,"Original workspace changed")
     except KeyboardInterrupt:

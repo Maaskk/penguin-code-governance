@@ -265,6 +265,28 @@ class PullRequestTest(unittest.TestCase):
             self.assertTrue(check_session(*args)["scoped_reviewer_verified"])
         self.assertEqual(file_identity(path),before)
 
+    def test_local_source_binding_requires_original_sealed_checkout(self):
+        from app.pr_remote import scope,currentness_receipt
+        from app.trusted_pr import minimal_metadata
+        from benchmark.local_review import source_binding
+        self.assertEqual(self.invoke()["status"],"review_ready")
+        head=self.revisions["introduced"]
+        dossier,reports=load_completed(self.job,REPO,7,head)
+        expected=scope(dossier["pr"])
+        receipt=currentness_receipt(expected,minimal_metadata(expected))
+        sys.path[:0]=[str(ROOT/"app"),str(ROOT/"deploy")]
+        import store
+        import pr_store
+        path=self.root/"source-binding.sqlite"
+        with patch.object(store,"DB",path):
+            result=pr_store.admit(dossier,reports,currentness=receipt)
+            path.chmod(0o600)
+        mapping,run=source_binding(self.job,path,self.checkout,REPO,7,head,result["id"])
+        self.assertEqual(mapping,{REPO:str(self.checkout.resolve())})
+        self.assertEqual(run,result["run_ids"]["ordinary"])
+        with self.assertRaises(ValueError):
+            source_binding(self.job,path,self.root,REPO,7,head,result["id"])
+
     def test_atomic_admission_scoped_api_and_no_partial_rows(self):
         self.assertEqual(self.invoke()["status"],"review_ready")
         dossier,reports=load_completed(self.job,REPO,7,self.revisions["introduced"])

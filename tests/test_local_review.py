@@ -37,3 +37,14 @@ class LocalReviewTest(unittest.TestCase):
         with self.assertRaisesRegex(OperatorInputError,"Password confirmation differs"):
             input_check(False,"Password confirmation differs")
         input_check(True,"unused")
+
+
+    def test_source_route_requires_explicit_bound_ordinary_run(self):
+        ordinary="a"*24
+        restricted="b"*24
+        path=f"/api/workspace/{ordinary}/case/source/0"
+        self.assertFalse(permitted("GET",path))
+        self.assertTrue(permitted("GET",path,ordinary))
+        self.assertFalse(permitted("GET",path,restricted))
+        self.assertFalse(permitted("POST",path,ordinary))
+        self.assertFalse(permitted("GET",f"/api/workspace/{ordinary}/case/source/../0",ordinary))
