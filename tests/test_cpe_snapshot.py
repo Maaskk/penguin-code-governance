@@ -7,6 +7,9 @@ import sqlite3
 import tempfile
 import unittest
 from app.cpe_snapshot import ingest, cpe_fields
+from app.cpe_snapshot import record
+from unittest.mock import patch
+from types import SimpleNamespace
 
 ID = "00000000-0000-4000-8000-000000000001"
 MATCH = "00000000-0000-4000-8000-000000000002"
@@ -49,6 +52,63 @@ def feeds(root, *, duplicate=False, conflict=False, orphan=False):
 
 
 class CpeSnapshotTest(unittest.TestCase):
+    def test_record_validation_and_deprecation(self):
+        body = dict(
+            cpeNameId=ID,
+            cpeName=NAME,
+            created="2026-01-01",
+            lastModified="2026-01-01",
+            deprecated=True,
+            deprecatedBy=[dict(cpeNameId=MATCH, cpeName=NAME)],
+        )
+        parsed = record("dictionary", dict(cpe=body))
+        self.assertEqual(parsed[-1], [(MATCH, NAME)])
+        for invalid in [
+            dict(body, cpeNameId="invalid"),
+            dict(body, titles=[dict(title="x" * 9000)]),
+            dict(body, deprecated="false"),
+        ]:
+            with self.subTest(invalid=invalid.keys()), self.assertRaises(ValueError):
+                record("dictionary", dict(cpe=invalid))
+
+    def test_lock_and_disk_budget(self):
+        data = feeds(self.root)
+        lock = self.dest.with_name(self.dest.name + ".lock")
+        lock.touch()
+        with self.assertRaises(FileExistsError):
+            ingest(self.dest, data, "a" * 64)
+        lock.unlink()
+        with patch(
+            "app.cpe_snapshot.shutil.disk_usage", return_value=SimpleNamespace(free=1)
+        ):
+            with self.assertRaises(ValueError):
+                ingest(self.dest, data, "a" * 64)
+        self.assertFalse(self.dest.exists())
+        self.assertFalse(lock.exists())
+
+    def test_match_conflicting_bounds_and_duplicate_json(self):
+        from app.cpe_snapshot import strict_members
+
+        body = dict(
+            matchCriteriaId=MATCH,
+            criteria=NAME,
+            created="2026-01-01",
+            lastModified="2026-01-01",
+            status="Active",
+            versionStartIncluding="1.0",
+            versionStartExcluding="2.0",
+        )
+        with self.assertRaises(ValueError):
+            record("match", dict(matchString=body))
+        import io
+
+        with self.assertRaises(ValueError):
+            list(
+                strict_members(
+                    io.StringIO('{"products":[{"cpe":{"a":1,"a":2}}]}'), "products", {}
+                )
+            )
+
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
