@@ -94,13 +94,24 @@ def build(folder, expected_commit, expected_suites):
             and all(rec[k] is True for k in ("restored_identity_matches", "source_unchanged",
                                             "cross_scope_denied", "receipt_views_verified"))
             and rec["production_approved"] is False, "Workspace recovery evidence missing")
-    return {"schema": SCHEMA, "engine_commit": expected_commit, "summary": identity(raw),
+    result = {"schema": SCHEMA, "engine_commit": expected_commit, "summary": identity(raw),
             "suites": logs, "tests_passed": total, "suites_passed": len(logs), "skipped": 0,
             "recovery": "verified_local_synthetic_workspace",
             "defectdojo": "verified_dry_run_only", "production_approved": False,
             "limitations": ["local_consistency_not_attestation", "no_production_approval",
                             "no_live_defectdojo_claim", "not_full_volume_recovery",
                             "not_scanner_execution_attestation"]}
+    # Older accepted manifests lack this optional extension; reconstruct unchanged.
+    if "collaboration_recovery" in summary:
+        drill=summary["collaboration_recovery"]
+        require(drill["status"]=="verified" and drill["events_before"]==7 and drill["events_after"]==8
+                and all(drill[k] is True for k in ("decision_preserved","evidence_request_preserved",
+                    "submission_replay_verified","stale_edit_rejected","cross_scope_denied",
+                    "viewer_write_denied","source_unchanged","checkpoint_unchanged"))
+                and drill["production_approved"] is False and drill["mode"]=="synthetic_in_process_api",
+                "Collaboration recovery evidence incomplete")
+        result["collaboration_recovery"]="verified_synthetic_human_workflow"
+    return result
 
 
 def seal(folder, expected_commit, expected_suites):

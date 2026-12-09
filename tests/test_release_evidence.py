@@ -82,6 +82,19 @@ class EvidenceTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             build(self.root, COMMIT, SUITES)
 
+    def test_collaboration_extension_fails_closed(self):
+        self.summary["collaboration_recovery"]={"status":"verified","events_before":7,"events_after":8,
+            "decision_preserved":True,"evidence_request_preserved":True,"submission_replay_verified":True,
+            "stale_edit_rejected":True,"cross_scope_denied":True,"viewer_write_denied":True,
+            "source_unchanged":True,"checkpoint_unchanged":True,"production_approved":False,
+            "mode":"synthetic_in_process_api"}
+        self.save()
+        self.assertEqual(build(self.root,COMMIT,SUITES)["collaboration_recovery"],"verified_synthetic_human_workflow")
+        self.summary["collaboration_recovery"]["stale_edit_rejected"]=False
+        self.save()
+        with self.assertRaises(ValueError):
+            build(self.root,COMMIT,SUITES)
+
     def test_symlink_and_public_log_rejected(self):
         p = self.root / "test_one.log"
         p.chmod(0o644)

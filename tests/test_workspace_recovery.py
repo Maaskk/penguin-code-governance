@@ -112,6 +112,34 @@ class RecoveryTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 backup(self.source, self.root / "oversized")
 
+    def test_orphan_event_rejected(self):
+        self.db.execute("INSERT INTO events VALUES(2,'missing','case','decision','fixture')")
+        self.db.commit()
+        with self.assertRaises(ValueError):
+            backup(self.source,self.folder)
+
+    def test_submission_and_currentness_references(self):
+        self.db.executescript("""
+            CREATE TABLE submissions(run TEXT,actor TEXT,token TEXT,digest TEXT,finding TEXT);
+            CREATE TABLE pr_currentness(pr_review TEXT,digest TEXT,body TEXT);
+            INSERT INTO events VALUES(2,'a','manual','submitted','fixture');
+            INSERT INTO submissions VALUES('a','reader','token','digest','manual');
+            INSERT INTO pr_currentness VALUES('pr','digest','fixture');
+        """)
+        self.db.commit()
+        m=backup(self.source,self.folder)
+        self.assertEqual(m["table_counts"]["submissions"],1)
+        self.assertEqual(m["table_counts"]["pr_currentness"],1)
+        self.db.execute("UPDATE submissions SET finding='missing'")
+        self.db.commit()
+        with self.assertRaises(ValueError):
+            backup(self.source,self.root/"orphan-submission")
+        self.db.execute("UPDATE submissions SET finding='manual'")
+        self.db.execute("UPDATE pr_currentness SET pr_review='missing'")
+        self.db.commit()
+        with self.assertRaises(ValueError):
+            backup(self.source,self.root/"orphan-currentness")
+
     def test_restore_rejects_sidecar_and_public_directory(self):
         backup(self.source, self.folder)
         (self.root / "restored.sqlite-wal").touch()

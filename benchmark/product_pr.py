@@ -237,6 +237,8 @@ def main():
             summary["recovery"]={"status":"verified","table_counts":recovered["table_counts"],
                 "backup_integrity":"ok","restored_identity_matches":True,"source_unchanged":True,
                 "cross_scope_denied":True,"receipt_views_verified":True,"production_approved":False}
+            from benchmark.collaboration_recovery import drill
+            summary["collaboration_recovery"]=drill(dest,out/"collaboration-recovery")
         except Exception as e:
             summary["recovery"]={"status":"incomplete","reason":type(e).__name__}
             if isinstance(e,ValueError):

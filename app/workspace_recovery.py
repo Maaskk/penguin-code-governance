@@ -20,7 +20,7 @@ SCHEMA = "appsec.workspace-backup.v1"
 MAX_DB = 512 * 1024 * 1024
 MAX_MANIFEST = 64 * 1024
 CORE = {"reports", "events", "users", "scopes"}
-OPTIONAL = {"product_reviews", "pr_reviews", "pr_currentness", "pipelines"}
+OPTIONAL = {"product_reviews", "pr_reviews", "pr_currentness", "pipelines", "submissions"}
 HASH = re.compile(r"[0-9a-f]{64}")
 
 
@@ -78,6 +78,14 @@ def inspect(path):
             require("pr_reviews" in tables and not db.execute(
                 "SELECT 1 FROM pr_currentness c LEFT JOIN pr_reviews p ON c.pr_review=p.id "
                 "WHERE p.id IS NULL LIMIT 1").fetchone(), "Orphan PR currentness receipt")
+        require(not db.execute("SELECT 1 FROM events e LEFT JOIN reports r ON e.run=r.id "
+                               "WHERE r.id IS NULL LIMIT 1").fetchone(), "Orphan review event")
+        if "submissions" in tables:
+            require(not db.execute("SELECT 1 FROM submissions s LEFT JOIN reports r ON s.run=r.id "
+                                   "WHERE r.id IS NULL LIMIT 1").fetchone(), "Orphan submission")
+            require(not db.execute("SELECT 1 FROM submissions s WHERE NOT EXISTS "
+                                   "(SELECT 1 FROM events e WHERE e.run=s.run AND e.finding=s.finding "
+                                   "AND e.kind='submitted') LIMIT 1").fetchone(), "Submission event missing")
         return {"table_counts": counts, "table_count": len(tables), "integrity": "ok"}
 
 
