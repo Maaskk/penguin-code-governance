@@ -36,6 +36,7 @@ def private_root(path):
 
 
 def scan_check(root,side,contract,output):
+    require((root/side).is_dir() and not (root/side).is_symlink(),"Invalid scan directory")
     record=checked_scan(root/side,output)
     pr=contract["pr"]
     require(record["commit"]==pr["merge_base" if side=="base" else "head"]
@@ -88,6 +89,10 @@ def verify_outputs(root,contract,outputs):
     scans={s:scan_check(root,s,contract,outputs["scan_"+s]) for s in ("base","head") if "scan_"+s in outputs}
     reviews={}
     if "review_pr" in outputs:
+        require(set(outputs["review_pr"])=={"ordinary","restricted"} and not (root/"review_pr").is_symlink(),"Invalid review directories")
+        for label in ("ordinary","restricted"):
+            folder=root/"review_pr"/label
+            require(folder.is_dir() and not folder.is_symlink() and (folder/"bundle.zip").is_file() and not (folder/"bundle.zip").is_symlink(),"Invalid review bundle path")
         reviews=checked_review(root,"review_pr",outputs["review_pr"],contract["pr"]["repo"],contract["pr"]["head"])
         require(set(scans)=={"base","head"},"Incomplete scan stages")
     if "seal" in outputs:

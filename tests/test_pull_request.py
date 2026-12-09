@@ -1,0 +1,175 @@
+import copy
+import json
+import os
+from pathlib import Path
+import sqlite3
+import subprocess
+import sys
+import unittest
+from unittest.mock import patch
+
+from app.pr_intake import normalize,bind
+from app.product_pr import run,load_completed,STAGES
+from app.durable_workflow import encode,digest
+from app.product_runtime import hashfile
+from app.operational_scan import selected_tree,tree
+from test_operational_pipeline import OperationalPipelineTest as Fixture,REPO,SECRET_PATH
+from test_product_scanners import commit
+
+ROOT=Path(__file__).resolve().parents[1]
+
+
+def metadata(repo,base,head,number=7):
+    r={"full_name":repo,"id":21}
+    return {"id":111,"number":number,"state":"open","draft":False,
+            "base":{"repo":dict(r),"sha":base},"head":{"repo":dict(r),"sha":head},
+            "title":"PRIVATE_TITLE","body":"PRIVATE_BODY"}
+
+
+class PullRequestTest(unittest.TestCase):
+    setUp=Fixture.setUp
+    fake_scan=Fixture.fake_scan
+
+    def doc(self):
+        return metadata(REPO,self.revisions["baseline"],self.revisions["introduced"])
+
+    def invoke(self,doc=None):
+        def capture(checkout,rev,paths,out,policy,cache,*,allow_absent):
+            self.assertTrue(allow_absent)
+            r=self.fake_scan(checkout,rev,paths,out,policy,cache,synthetic=True)
+            r["secret_present_count"]=1
+            (out/"scan.json").write_bytes(encode(r))
+            return r
+        with patch("app.product_pr.policy_binding",return_value=self.policy),patch("app.product_pr.scan_revision",side_effect=capture):
+            return run(self.job,self.checkout,doc or self.doc(),REPO,7,[SECRET_PATH],self.catalog,
+                       "sha256:"+"b"*64,self.root)
+
+    def test_pr_identity_strict_and_metadata_not_retained(self):
+        r=normalize(self.doc(),REPO,7)
+        self.assertNotIn("PRIVATE",str(r))
+        for field,value in (("state","closed"),("number",8),("id",True),("draft",None)):
+            with self.assertRaises(ValueError):
+                normalize(dict(self.doc(),**{field:value}),REPO,7)
+        for bad in (None,{"full_name":"other/repo","id":22},{"full_name":REPO,"id":22}):
+            d=self.doc();d["head"]["repo"]=bad
+            with self.assertRaises(ValueError):
+                normalize(d,REPO,7)
+        d=self.doc();d["head"]["sha"]="main"
+        with self.assertRaises(ValueError):
+            normalize(d,REPO,7)
+
+    def test_diverged_base_uses_actual_merge_base(self):
+        subprocess.run(["git","-C",str(self.checkout),"checkout","--detach",self.revisions["baseline"]],
+                       check=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+        tip=commit(self.checkout,{"base-only.txt":"independent base change\n"})
+        doc=metadata(REPO,tip,self.revisions["introduced"])
+        bound=bind(self.checkout,normalize(doc,REPO,7),[SECRET_PATH])
+        self.assertEqual(bound["base_tip"],tip)
+        self.assertEqual(bound["merge_base"],self.revisions["baseline"])
+        self.assertEqual(bound["comparison"],"merge_base_to_head")
+        result=self.invoke(doc)
+        self.assertEqual(result["status"],"review_ready")
+        self.assertEqual(self.calls,[self.revisions["baseline"],self.revisions["introduced"]])
+
+    def test_new_selected_secret_file_scope_and_missing_path(self):
+        p="new-secret.txt"
+        head=commit(self.checkout,{p:"synthetic file\n"})
+        doc=metadata(REPO,self.revisions["introduced"],head)
+        r=bind(self.checkout,normalize(doc,REPO,7),[p])
+        self.assertEqual(r["merge_base"],self.revisions["introduced"])
+        _,before=tree(self.checkout,r["merge_base"])
+        _,after=tree(self.checkout,head)
+        self.assertNotIn(p,before)
+        self.assertNotIn(p,selected_tree(after,{p})[0])
+        with self.assertRaises(ValueError):
+            bind(self.checkout,normalize(doc,REPO,7),["absent.txt"])
+
+    def test_private_completed_receipts_replay_and_tamper(self):
+        first=self.invoke()
+        self.assertEqual(first["status"],"review_ready",
+            (self.job/"failure.json").read_text() if (self.job/"failure.json").exists() else first["completed"])
+        self.assertEqual(first["completed"],list(STAGES))
+        self.assertEqual(first["new_scanner_invocations"],16)
+        again=self.invoke()
+        self.assertEqual(again["executed_stages"],[])
+        self.assertEqual(again["new_scanner_invocations"],0)
+        self.assertEqual(len(self.calls),2)
+        d,reports=load_completed(self.job,REPO,7,self.revisions["introduced"])
+        self.assertEqual(d["reports"]["ordinary"]["cases"],1)
+        self.assertEqual(d["reports"]["restricted"]["cases"],1)
+        self.assertNotIn("PRIVATE",str(d))
+        self.assertFalse(d["production_approved"])
+        with self.assertRaises(ValueError):
+            load_completed(self.job,REPO,8,self.revisions["introduced"])
+        with self.assertRaises(ValueError):
+            load_completed(self.job,REPO,7,self.revisions["corrected"])
+        p=self.job/"review_pr/ordinary/receipt.json"
+        p.write_bytes(p.read_bytes()+b" ")
+        with self.assertRaises(ValueError):
+            load_completed(self.job,REPO,7,self.revisions["introduced"])
+
+    def test_failed_stage_does_not_retry(self):
+        args=(self.job,self.checkout,self.doc(),REPO,7,[SECRET_PATH],self.catalog,"sha256:"+"b"*64,self.root)
+        with patch("app.product_pr.policy_binding",return_value=self.policy),patch("app.product_pr.scan_revision",side_effect=OSError) as scan:
+            a=run(*args);b=run(*args)
+        self.assertEqual(a["status"],"failed")
+        self.assertEqual(b["status"],"failed")
+        self.assertIsNone(a["new_scanner_invocations"])
+        scan.assert_called_once()
+        with self.assertRaises(ValueError):
+            load_completed(self.job,REPO,7,self.revisions["introduced"])
+
+    def test_atomic_admission_scoped_api_and_no_partial_rows(self):
+        self.assertEqual(self.invoke()["status"],"review_ready")
+        dossier,reports=load_completed(self.job,REPO,7,self.revisions["introduced"])
+        sys.path[:0]=[str(ROOT/"app"),str(ROOT/"deploy")]
+        import store
+        import pr_store
+        from accounts import provision
+        from server import app
+        from fastapi.testclient import TestClient
+        password="disposable-pr-fixture-password"
+        with patch.object(store,"DB",self.root/"workspace.sqlite"),patch.dict(os.environ,PENGUIN_AUTH="accounts"):
+            provision("reader","viewer",password,[REPO])
+            provision("other","reviewer",password,["unrelated/repo"])
+            real=pr_store.publish
+            def fail_second(report,**kw):
+                if "gitleaks" not in report["tools"]:
+                    raise ValueError("fixture second insert failure")
+                return real(report,**kw)
+            with patch.object(pr_store,"publish",side_effect=fail_second):
+                with self.assertRaises(ValueError):
+                    pr_store.admit(dossier,reports)
+            with store.database() as db:
+                self.assertEqual(db.execute("SELECT count(*) FROM reports").fetchone()[0],0)
+                pr_store.table(db)
+                self.assertEqual(db.execute("SELECT count(*) FROM pr_reviews").fetchone()[0],0)
+            r=pr_store.admit(dossier,reports)
+            self.assertFalse(r["replayed"])
+            repeated=pr_store.admit(dossier,reports)
+            self.assertTrue(repeated["replayed"])
+            self.assertEqual(r["id"],repeated["id"])
+            with store.database() as db:
+                self.assertEqual(db.execute("SELECT count(*) FROM reports").fetchone()[0],2)
+                self.assertEqual(db.execute("SELECT count(*) FROM product_reviews").fetchone()[0],2)
+                self.assertEqual(db.execute("SELECT count(*) FROM pr_reviews").fetchone()[0],1)
+            with TestClient(app,base_url="http://localhost") as c:
+                reader=("reader",password);other=("other",password)
+                endpoint="/api/workspace/pr-reviews/"
+                a=c.get(endpoint+"list",auth=reader)
+                self.assertEqual(a.status_code,200,a.text)
+                self.assertEqual(a.json()["total"],1)
+                self.assertEqual(a.json()["items"][0]["run_ids"],r["run_ids"])
+                self.assertEqual(c.get(endpoint+"list",auth=other).json()["total"],0)
+                self.assertEqual(c.get(endpoint+r["id"],auth=other).status_code,404)
+                self.assertEqual(c.get(endpoint+r["id"],auth=reader).status_code,200)
+                self.assertEqual(c.get(endpoint+r["id"]).status_code,401)
+                self.assertEqual(c.get(endpoint+"list?number=8",auth=reader).json()["total"],0)
+                for key in r["run_ids"].values():
+                    self.assertEqual(c.get(f"/api/workspace/{key}/product-reviews",auth=reader).json()["total"],1)
+            with patch.dict(os.environ,PENGUIN_AUTH="tunnel"),TestClient(app,base_url="http://localhost") as c:
+                self.assertEqual(c.get("/api/workspace/pr-reviews/list").status_code,403)
+
+
+# Avoid unittest discovering the imported fixture class as another suite.
+del Fixture

@@ -1,0 +1,169 @@
+"""Consolidated PR integration gate; optional fresh same-repository-shaped fixture."""
+import argparse
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tempfile
+
+ROOT=Path(__file__).resolve().parents[1]
+sys.path.insert(0,str(ROOT))
+from app.operational_scan import SEMGREP,TRIVY,PMD,GITLEAKS,environment,db_files,require
+from app.product_pr import run,load_completed,STAGES
+from app.vulnerability_catalog import Catalog
+from app.benchmark_preflight import check_images
+from benchmark.product_operational import SUITES as OPERATIONAL,CACHE,STATE,CATALOG,SNAPSHOT,git
+
+SUITES=("test_pull_request","test_ci_status")+OPERATIONAL
+REPO="synthetic/operational-fixture"
+BANDIT="sha256:0c7bd774cb0a745cb8e8279867ae283ff6c210a23bac8e7f75acfd14f1b3283d"
+SECRET="credential.txt"
+MARKER="PENGUIN_TEST_TOKEN_"+"A1"*12
+
+
+def commit(folder,message):
+    git(folder,"add","--all")
+    git(folder,"-c","user.name=Fixture","-c","user.email=fixture@example.invalid",
+        "-c","commit.gpgsign=false","-c","core.hooksPath=/dev/null","commit","-qm",message)
+    return git(folder,"rev-parse","HEAD")
+
+
+def fixture(folder):
+    folder.mkdir(mode=0o700)
+    git(folder,"init","-q")
+    (folder/"demo.py").write_text("import hashlib\ndef f(data):\n    return hashlib.sha256(data)\n")
+    (folder/"Example.java").write_text('class Example { String algorithm = "SHA-256"; }\n')
+    (folder/"requirements.txt").write_text("urllib3==1.26.5\n")
+    common=commit(folder,"common base")
+    (folder/"base-only.txt").write_text("independent base change\n")
+    base=commit(folder,"base branch advances")
+    git(folder,"checkout","--detach",common)
+    (folder/"demo.py").write_text("import hashlib\ndef f(data):\n    return hashlib.md5(data)\n")
+    (folder/"Example.java").write_text('class Example { String algorithm = "MD5"; }\n')
+    # Marker is deliberately synthetic. Default Gitleaks rules may or may not
+    # report it; this gate requires exclusion, not a custom-rule detection.
+    (folder/SECRET).write_text(MARKER+"\n")
+    head=commit(folder,"head introduces source candidates")
+    r={"id":21,"full_name":REPO}
+    doc={"id":111,"number":7,"state":"open","draft":False,
+         "base":{"sha":base,"repo":r},"head":{"sha":head,"repo":r}}
+    return doc,common
+
+
+def workspace(out,dossier,reports):
+    sys.path[:0]=[str(ROOT/"app"),str(ROOT/"deploy")]
+    from unittest.mock import patch
+    from fastapi.testclient import TestClient
+    import store
+    from pr_store import admit
+    from accounts import provision
+    from server import app
+    password="disposable-pr-acceptance-password"
+    with patch.object(store,"DB",out/"workspace.sqlite"),patch.dict(os.environ,PENGUIN_AUTH="accounts"):
+        provision("reader","viewer",password,[REPO])
+        provision("other","reviewer",password,["other/repo"])
+        first=admit(dossier,reports);second=admit(dossier,reports)
+        require(not first["replayed"] and second["replayed"] and first["id"]==second["id"],"Atomic admission replay failed")
+        with TestClient(app,base_url="http://localhost") as c:
+            reader=("reader",password);other=("other",password)
+            path="/api/workspace/pr-reviews/"
+            a=c.get(path+"list",auth=reader)
+            b=c.get(path+first["id"],auth=reader)
+            require(a.status_code==200 and a.json()["total"]==1 and b.status_code==200 and
+                    c.get(path+first["id"],auth=other).status_code==404 and
+                    c.get(path+"list",auth=other).json()["total"]==0,"PR history scope failed")
+            for label,key in first["run_ids"].items():
+                receipt=c.get(f"/api/workspace/{key}/product-reviews",auth=reader)
+                require(receipt.status_code==200 and receipt.json()["total"]==1 and
+                        len(receipt.json()["items"][0]["cases"])==dossier["reports"][label]["cases"],
+                        "Receipt view mismatch")
+        return {"status":"verified","pr_review_id":first["id"],"run_ids":first["run_ids"],
+                "idempotent":True,"cross_scope_denied":True,"mode":"in_process_test_client"}
+
+
+def main():
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--live-pr",action="store_true")
+    p.add_argument("--catalog",type=Path,default=CATALOG)
+    p.add_argument("--trivy-cache",type=Path,default=CACHE)
+    p.add_argument("--bandit-image-id",default=BANDIT)
+    a=p.parse_args()
+    require(git(ROOT,"branch","--show-current")=="integration/r1-platform" and
+            not git(ROOT,"status","--porcelain","--untracked-files=no"),"Clean integration branch required")
+    os.umask(0o077)
+    safe=environment();os.environ.clear();os.environ.update(safe,GIT_NO_LAZY_FETCH="1",GIT_TERMINAL_PROMPT="0",APPSEC_HOSTED_OPT_IN="no")
+    out=Path(tempfile.mkdtemp(prefix="product-pr-",dir=STATE))
+    print("Results:",out,flush=True)
+    summary={"schema":"appsec.pr-acceptance.v1","engine_commit":git(ROOT,"rev-parse","HEAD"),
+             "tests":[],"model_requests":0,"external_writes":0,"production_approved":False}
+    def save():
+        temp=out/"summary.tmp";temp.write_text(json.dumps(summary,indent=2)+"\n");temp.replace(out/"summary.json")
+    save()
+    for suite in SUITES:
+        log=out/(suite+".log")
+        with log.open("w") as f:
+            rc=subprocess.run([sys.executable,"-m","unittest","discover","-s","tests","-p",suite+".py","-v"],
+                cwd=ROOT,env=dict(os.environ,PYTHONPATH=str(ROOT)),stdout=f,stderr=subprocess.STDOUT,timeout=240).returncode
+        body=log.read_text(errors="replace");m=re.findall(r"Ran (\d+) tests? in",body)
+        ok=rc==0 and bool(m) and int(m[-1])>0 and re.search(r"(?m)^OK(?: \([^\n]*\))?$",body) is not None
+        skipped=re.search(r"skipped=(\d+)",body)
+        summary["tests"].append({"suite":suite,"status":"passed" if ok else "failed",
+             "tests":int(m[-1]) if m else 0,"skipped":int(skipped[1]) if skipped else 0,"log":log.name})
+        print("PASSED" if ok else "FAILED",suite,flush=True)
+        if not ok: print(body[-12000:],flush=True)
+        save()
+    if any(x["status"]!="passed" for x in summary["tests"]):
+        summary["status"]="tests_failed"
+    elif not a.live_pr:
+        summary["status"]="offline_checks_passed"
+    else:
+        try:
+            require(Catalog(a.catalog).sources()["snapshot"]==SNAPSHOT,"Accepted catalog required")
+            db_files(a.trivy_cache)
+            summary["preflight"]=check_images({"semgrep":SEMGREP,"trivy":TRIVY,"pmd":PMD,"gitleaks":GITLEAKS,"bandit":a.bandit_image_id})
+            save()
+            require(summary["preflight"]["status"]=="ready","Previously validated local scanner images required")
+            checkout=out/"fixture-repo";doc,common=fixture(checkout)
+            job=out/"job";job.mkdir(mode=0o700)
+            print("Scanning diverged PR fixture, exact merge base and head",flush=True)
+            args=(job,checkout,doc,REPO,7,[SECRET],a.catalog,a.bandit_image_id,a.trivy_cache)
+            r=run(*args)
+            summary["pipeline"]={k:v for k,v in r.items() if k!="outputs"};save()
+            require(r["status"]=="review_ready" and r["completed"]==list(STAGES),"PR workflow incomplete")
+            d,reports=load_completed(job,REPO,7,doc["head"]["sha"])
+            require(d["pr"]["merge_base"]==common and d["pr"]["base_tip"]!=common,"Wrong comparison baseline")
+            require(d["scope"]["base"]["secret_status"]=="selected_scope_absent" and d["scope"]["base"]["secret_present"]==0 and
+                    d["scope"]["head"]["secret_status"]=="selected_scope_scanned" and d["scope"]["head"]["secret_present"]==1,
+                    "Expected added secret-scope file")
+            ordinary=reports["ordinary"][0]
+            require(all(v=="complete" for v in ordinary["tools"].values()),"Incomplete ordinary scan")
+            for tool,rule in (("semgrep","review-md5"),("bandit","B324"),("pmd","WeakDigestLiteral")):
+                require(any(x["tool"]==tool and x["rule"].rsplit(".",1)[-1]==rule and x["state"]=="New" for x in ordinary["findings"]),
+                        "Expected authored source observation missing: "+tool)
+            require(any(x["package"]["name"]=="urllib3" for x in ordinary["dependency_inventory"]["vulnerabilities"]),
+                    "Expected dependency evidence missing")
+            require(all(x["file"] not in (SECRET,"base-only.txt") for x in ordinary["findings"]),"Incorrect scan input")
+            require(all(MARKER.encode() not in p.read_bytes() for p in job.rglob("*.json") if p.is_file()),
+                    "Marker leaked into JSON")
+            summary["dossier"]=d;save()
+            replay=run(*args)
+            require(replay["status"]=="review_ready" and not replay["executed_stages"] and
+                    replay["new_scanner_invocations"]==0 and replay["outputs"]==r["outputs"],"PR replay failed")
+            summary["replay"]={"status":"verified","new_scanner_invocations":0}
+            summary["workspace"]=workspace(out,d,reports)
+            summary["status"]="pr_checks_passed"
+        except Exception as e:
+            summary["status"]="incomplete"
+            summary["failure"]={"type":type(e).__name__}
+            if isinstance(e,ValueError):
+                summary["failure"]["detail"]=str(e)[:200]
+            if (out/"job/failure.json").is_file():
+                summary["failure"]["stage"]=json.loads((out/"job/failure.json").read_bytes())
+    save();print(json.dumps(summary,indent=2));print("Summary:",out/"summary.json")
+    return 0 if summary["status"] in ("offline_checks_passed","pr_checks_passed") else 1
+
+
+if __name__=="__main__":
+    raise SystemExit(main())
