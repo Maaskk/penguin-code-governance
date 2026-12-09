@@ -18,7 +18,7 @@ from app.benchmark_preflight import check_images
 from app.product_dojo import build_plan as dojo_plan
 from benchmark.product_operational import SUITES as OPERATIONAL,CACHE,STATE,CATALOG,SNAPSHOT,git
 
-SUITES=("test_terminal_review","test_dojo_live_acceptance","test_dojo_install","test_dojo_release_prepare","test_dojo_pilot_config","test_local_review","test_runtime_acceptance","test_container_smoke","test_pr_readiness","test_compact_summary","test_release_rehearsal","test_dojo_config_guard","test_dojo_preflight","test_workspace_recovery","test_trusted_pr","test_release_evidence","test_dojo_http","test_dojo_pilot","test_pr_secret_scope","test_pr_remote","test_pull_request","test_ci_status","test_product_dojo")+OPERATIONAL
+SUITES=("test_product_cycle","test_terminal_review","test_dojo_live_acceptance","test_dojo_install","test_dojo_release_prepare","test_dojo_pilot_config","test_local_review","test_runtime_acceptance","test_container_smoke","test_pr_readiness","test_compact_summary","test_release_rehearsal","test_dojo_config_guard","test_dojo_preflight","test_workspace_recovery","test_trusted_pr","test_release_evidence","test_dojo_http","test_dojo_pilot","test_pr_secret_scope","test_pr_remote","test_pull_request","test_ci_status","test_product_dojo")+OPERATIONAL
 REPO="synthetic/operational-fixture"
 BANDIT="sha256:0c7bd774cb0a745cb8e8279867ae283ff6c210a23bac8e7f75acfd14f1b3283d"
 SECRET="credential.txt"
@@ -96,13 +96,23 @@ def main():
     p.add_argument("--dojo-preflight",action="store_true")
     p.add_argument("--release-rehearsal",action="store_true")
     p.add_argument("--compact",action="store_true")
+    p.add_argument("--output-directory",type=Path,help="New private result directory within experiment storage")
     a=p.parse_args()
     require(not (a.release_evidence or a.release_rehearsal) or a.recover_accepted_workspace,"Release evidence/rehearsal requires recovery gate")
     require(git(ROOT,"branch","--show-current")=="integration/r1-platform" and
             not git(ROOT,"status","--porcelain","--untracked-files=no"),"Clean integration branch required")
     os.umask(0o077)
     safe=environment();os.environ.clear();os.environ.update(safe,GIT_NO_LAZY_FETCH="1",GIT_TERMINAL_PROMPT="0",APPSEC_HOSTED_OPT_IN="no")
-    out=Path(tempfile.mkdtemp(prefix="product-pr-",dir=STATE))
+    if a.output_directory is None:
+        out=Path(tempfile.mkdtemp(prefix="product-pr-",dir=STATE))
+    else:
+        from app.workspace_recovery import private_dir
+        requested=a.output_directory.absolute()
+        parent=private_dir(requested.parent)
+        require(parent==STATE.resolve() or STATE.resolve() in parent.parents,
+                "Result directory must remain under private experiment storage")
+        out=parent/requested.name
+        out.mkdir(mode=0o700)
     print("Results:",out,flush=True)
     summary={"schema":"appsec.pr-acceptance.v1","engine_commit":git(ROOT,"rev-parse","HEAD"),
              "tests":[],"model_requests":0,"external_writes":0,"production_approved":False}
