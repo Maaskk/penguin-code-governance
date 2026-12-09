@@ -11,6 +11,8 @@ import urllib.request
 
 
 def publish(base, run, username, password, payload, resource="executions"):
+    if resource not in {"executions","pipelines","hosted-claims","delegations","product-reviews"}:
+        raise ValueError("Unsupported publication resource")
     url = urllib.parse.urlsplit(base)
     if url.scheme not in {"https", "http"} or url.username or url.password or url.query or url.fragment:
         raise ValueError("Use a workspace HTTPS URL or loopback HTTP URL")
@@ -24,8 +26,11 @@ def publish(base, run, username, password, payload, resource="executions"):
     class NoRedirect(urllib.request.HTTPRedirectHandler):
         def redirect_request(self, req, fp, code, msg, headers, newurl):
             return None
-    with urllib.request.build_opener(NoRedirect).open(request, timeout=30) as response:
-        return json.load(response)
+    with urllib.request.build_opener(NoRedirect,urllib.request.ProxyHandler({})).open(request, timeout=30) as response:
+        raw=response.read(262145)
+        if len(raw)>262144:
+            raise ValueError("Publication reply exceeds limit")
+        return json.loads(raw)
 
 
 def main():
@@ -40,11 +45,17 @@ def main():
     kind.add_argument("--pipeline", action="store_true")
     kind.add_argument("--hosted-claim", action="store_true")
     kind.add_argument("--delegation", action="store_true")
+    kind.add_argument("--product-review", action="store_true")
     args = parser.parse_args()
     if args.input.stat().st_size > 262144:
         parser.error("Receipt exceeds 256 KiB")
     result = json.loads(args.input.read_text(encoding="utf-8"))
-    if args.delegation:
+    if args.product_review:
+        if args.expected_version != 0:
+            parser.error("Product review receipts are immutable; use --expected-version 0")
+        body=result
+        resource="product-reviews"
+    elif args.delegation:
         if args.expected_version != 0:
             parser.error("Delegation receipts are immutable; use --expected-version 0")
         body = result

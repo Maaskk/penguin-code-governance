@@ -38,7 +38,8 @@ def database():
         conn.close()
 
 
-def publish(data, sequence=0, pipeline=None):
+def publish(data, sequence=0, pipeline=None, *, db=None):
+    # A trusted local importer may supply its own transaction to admit a pair atomically.
     fields = ("title","repo","commit")
     if any(not isinstance(data.get(k),str) or len(data[k]) > 256 for k in fields):
         raise ValueError("Invalid report identity")
@@ -107,7 +108,7 @@ def publish(data, sequence=0, pipeline=None):
             raise ValueError("Dependency inventory requires scan coverage")
         report["dependency_inventory"] = validate_inventory(data["dependency_inventory"])
     key=hashlib.sha256(json.dumps(report, sort_keys=True).encode()).hexdigest()[:24]
-    with database() as db:
+    with (database() if db is None else contextlib.nullcontext(db)) as db:
         if pipeline is not None:
             if (type(sequence) != int or sequence <= 0 or pipeline.get("id") != sequence
                     or pipeline.get("repo") != report["repo"] or pipeline.get("commit") != report["commit"]
