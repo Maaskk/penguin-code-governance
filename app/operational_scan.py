@@ -57,6 +57,7 @@ def tree(checkout,commit):
     require(len(entries)<=10000,"Tree exceeds entry budget")
     rows={}
     folded=set()
+    prefixes={}
     for entry in entries:
         header,name=entry.split(b"\t",1)
         mode,kind,oid,size=header.decode("ascii").split()
@@ -66,6 +67,11 @@ def tree(checkout,commit):
                 and not any(p in ("",".","..") for p in path.split("/"))
                 and path.casefold() not in folded,"Unsafe or ambiguous tree path")
         folded.add(path.casefold())
+        pieces=path.split("/")
+        for i in range(1,len(pieces)+1):
+            prefix="/".join(pieces[:i])
+            previous=prefixes.setdefault(prefix.casefold(),prefix)
+            require(previous==prefix,"Case-folded directory collision")
         require(OID.fullmatch(oid) is not None,"Invalid object identity")
         regular=mode in ("100644","100755") and kind=="blob" and size.isdecimal()
         rows[path]={"oid":oid,"size":int(size) if regular else None,"regular":regular}
@@ -212,9 +218,9 @@ def scan_revision(checkout,commit,secret_paths,out,policy,cache,*,synthetic=Fals
                 "--skip-db-update","--skip-java-db-update","--skip-check-update","--ignorefile","/dev/null"]
         code=capture(out/"trivy.native.json",images["trivy"],prefix+["--scanners","vuln","--format","json","/src"],trivy_mounts);calls+=1
         if code==0:
-            # Only the output directory is mounted read-only for conversion.
-            capture(out/"trivy.sarif",images["trivy"],["convert","--format","sarif","/input/trivy.native.json"],
-                    [(out,"/input","ro")]);calls+=1
+            # Only the native artifact is mounted read-only for conversion.
+            capture(out/"trivy.sarif",images["trivy"],["convert","--format","sarif","/input.json"],
+                    [(out/"trivy.native.json","/input.json","ro")]);calls+=1
         capture(out/"trivy-iac.sarif",images["trivy"],prefix+["--scanners","misconfig","--format","sarif","/src"],trivy_mounts);calls+=1
         capture(out/"dependencies.cdx.json",images["trivy"],prefix+["--format","cyclonedx","/src"],trivy_mounts);calls+=1
         require(db_files(local_cache)==policy["trivy_database"],"Trivy database changed during scan")
@@ -232,7 +238,9 @@ def scan_revision(checkout,commit,secret_paths,out,policy,cache,*,synthetic=Fals
 
 
 def checked_scan(folder,receipt):
-    require(json.loads((folder/"scan.json").read_bytes())==receipt,"Scan receipt changed")
+    require(not (folder/"scan.json").is_symlink() and json.loads((folder/"scan.json").read_bytes())==receipt,"Scan receipt changed")
+    require({f.name for f in folder.iterdir() if f.is_file()}==set(receipt["artifacts"])|{"scan.json"},
+            "Unexpected scan artifact set")
     for name,checksum in receipt["artifacts"].items():
         require(Path(name).name==name and (folder/name).is_file() and
                 not (folder/name).is_symlink() and hashfile(folder/name)==checksum,"Scan artifact changed")
