@@ -1,5 +1,13 @@
-# Next release milestone
+# Next release milestone — 2026-12-09
 
-Accepted operational 3fe38f3: 111 tests/23 suites, 24 scanner invocations, 7 stages, 4 workspace publications. Current consolidated PR gate: bash scripts/product_pr.sh --live-pr. Tests private merge-base PR workflow, atomic two-bundle admission, scoped PR index, added/deleted selected secret scope, CI metadata and stale/fork artifact guards. 26 suites, exact accepted synthetic DefectDojo export verification and dry-run plans, plus fresh local synthetic PR, no downloads, hosted calls or VPS changes. Proposed CI metadata-only default/manual legacy raw publication; no settings enabled or main merge. Remaining real remote CI, explicit authorized DefectDojo acceptance, frontend integration and release/expanded coverage. New gate pending.
+Accepted operational 3fe38f3: 111 tests/23 suites, 24 scanner invocations, seven stages, four workspace publications.
 
-Product DefectDojo pilot now has explicit scope check, outbox and read-only history reconciliation for the exact accepted synthetic artifacts only. No actual remote calls or production approval. See docs/architecture/product-dojo.md.
+Accepted private PR gate cfe7e5d: 126 tests/26 suites, zero skipped, 15 fresh scans, four stages, 12 ordinary review cases, scoped atomic admission, replay with zero new scans and three accepted synthetic DefectDojo dry-run exports. Operator evidence: product-pr-gr2_u74k/summary.json. Restricted Gitleaks comparison incomplete; remote PR currentness not checked; workspace tested in-process. No remote DefectDojo reads/writes, model calls or production approval.
+
+Frontend/design paused by user direction. Parallel engineering:
+- Hamza: new hamza/r1-intelligence branch from accepted cfe7e5d. CPE dictionary and match feed ingestion, evidence-qualified dependency applicability, then intelligence coverage expansion. Own catalog/ingestion-specific code and tests.
+- Ossama: integration/r1-platform operational release track. Selected secret coverage semantics, trusted GitHub remote identity/admission, CI, disposable authorized DefectDojo acceptance and release operations. Avoid Hamza-owned intelligence changes.
+
+See docs/MASTER_PRODUCT_PLAN.md for scope, shared contracts and acceptance criteria. Preserve existing UI branches; no force pushes, main merge, paid calls, production deployment or VPS modifications without authorization. Each batch needs a consolidated acceptance command and recorded results. Existing PR gate: bash scripts/product_pr.sh --live-pr. No need to repeat accepted gate solely for documentation changes.
+
+DefectDojo scope: exact accepted synthetic artifacts only, explicit destination verification, durable outbox and read-only reconciliation; actual remote acceptance pending. See docs/architecture/product-dojo.md.
