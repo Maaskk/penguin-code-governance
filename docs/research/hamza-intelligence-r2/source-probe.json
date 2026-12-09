@@ -1,0 +1,50 @@
+{
+  "schema": "appsec.cpe-source-preflight.v1",
+  "retrieved_at": "2026-12-09T19:51:17.471666+00:00",
+  "status": "over_budget",
+  "sources": {
+    "dictionary": {
+      "size": 920024333,
+      "compressed_size": 85728268,
+      "sha256": "2d639b70a875e2f4d81f09e41f8a6b0cb49bb998167ca89e26bf17f3008dd9e6",
+      "version": "2026-12-07T23:50:01-05:00",
+      "raw_fields": {
+        "lastModifiedDate": "2026-12-07T23:50:01-05:00",
+        "size": "920024333",
+        "zipSize": "85735135",
+        "gzSize": "85728268",
+        "sha256": "2d639b70a875e2f4d81f09e41f8a6b0cb49bb998167ca89e26bf17f3008dd9e6"
+      },
+      "url": "https://nvd.nist.gov/feeds/json/cpe/2.0/nvdcpe-2.0.meta",
+      "status": "over_budget"
+    },
+    "match": {
+      "size": 4158922578,
+      "compressed_size": 941725606,
+      "sha256": "dadeafa794005ce4b7f0852364e8f3e3c22ee933610fb7e4eb705cc3dd308824",
+      "version": "2026-12-07T23:40:00-05:00",
+      "raw_fields": {
+        "lastModifiedDate": "2026-12-07T23:40:00-05:00",
+        "size": "4158922578",
+        "zipSize": "941749398",
+        "gzSize": "941725606",
+        "sha256": "dadeafa794005ce4b7f0852364e8f3e3c22ee933610fb7e4eb705cc3dd308824"
+      },
+      "url": "https://nvd.nist.gov/feeds/json/cpematch/2.0/nvdcpematch-2.0.meta",
+      "status": "over_budget"
+    }
+  },
+  "profile": {
+    "compressed_bytes": 67108864,
+    "expanded_bytes": 134217728,
+    "record_bytes": 1048576,
+    "records_per_source": 1000000,
+    "transaction_rows": 100,
+    "deadline_seconds": 120,
+    "reserve_bytes": 536870912,
+    "hash_domain": "unverified"
+  },
+  "archive_downloads": 0,
+  "upstream_hash_domain": "not_validated",
+  "official_chunk_headers": "not_observed"
+}

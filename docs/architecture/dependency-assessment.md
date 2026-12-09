@@ -1,3 +1,5 @@
+> Historical R1 contract. Current implementation uses [the v2 contract](dependency-assessment-v2.md); v1 receipt verification is explicitly rejected.
+
 # Dependency intelligence integration
 
 Hamza intelligence branch is based on accepted engine cfe7e5db8e70875281c81cd3b5de4b7a75debf6a. Coordination docs were read from integration/r1-platform at 4c74188. Application and operational modules are outside this change.
