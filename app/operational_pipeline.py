@@ -4,7 +4,7 @@ Trusted local operator, private directory, no automatic remote publication or
 hosted provider. Every stage reserved before any scanner or investigation runs.
 """
 import json
-import os
+import re
 from pathlib import Path
 
 from .durable_workflow import advance,encode,digest
@@ -90,7 +90,7 @@ def run(root,checkout,repository,revisions,secret_paths,catalog,bandit,cache,*,s
     require(root.is_dir() and not root.is_symlink() and not root.stat().st_mode&0o077,"Private job directory required")
     require(set(revisions)==set(ROLES) and len(set(revisions.values()))==3,"Three distinct exact revisions required")
     require(isinstance(repository,str) and len(repository)<=200 and
-            __import__("re").fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+",repository),"Repository name required")
+            re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+",repository),"Repository name required")
     require(isinstance(secret_paths,list) and 1<=len(secret_paths)<=100 and
             len(set(secret_paths))==len(secret_paths),"Explicit secret scope required")
     # Do not infer ancestry from dates or branch names.
@@ -121,6 +121,9 @@ def run(root,checkout,repository,revisions,secret_paths,catalog,bandit,cache,*,s
             verified_json(root/"remediation.json",outputs["remediation"]["sha256"])
         if "release_dossier" in outputs:
             verified_json(root/"release.json",outputs["release_dossier"]["sha256"])
+            plan_sha=outputs["release_dossier"].get("export_plan_sha256")
+            if plan_sha:
+                verified_json(root/"dojo-dry-run/plan.json",plan_sha)
             for row in outputs["release_dossier"]["export_files"]:
                 require(hashfile(root/"dojo-dry-run"/row["file"])==row["sha256"],"Export artifact changed")
         return scans,reviews
@@ -166,6 +169,7 @@ def run(root,checkout,repository,revisions,secret_paths,catalog,bandit,cache,*,s
                                 "remote_ci_not_validated","bounded_scan_and_secret_scope","frontend_release_not_validated",
                                 "remaining_hosted_providers_not_live_validated"]}
                 return {"sha256":new_json(root/"release.json",dossier),"export_files":exported["files"],
+                        "export_plan_sha256":hashfile(root/"dojo-dry-run/plan.json") if exported["status"]=="local_export_plan_only" else None,
                         "scanner_invocations":dossier["scanner_invocations"],"production_approved":False}
             raise ValueError("Unknown operational stage")
         except Exception as e:
@@ -183,5 +187,6 @@ def run(root,checkout,repository,revisions,secret_paths,catalog,bandit,cache,*,s
     return {"schema":"appsec.operational-result.v1","status":result["status"],"completed":result["completed"],
             "pending_stage":result["pending_stage"],"outputs":result["outputs"],
             "executed_stages_this_invocation":executed,
+            "new_scanner_invocations":None if result["status"] in ("failed","in_flight") and str(result["pending_stage"]).startswith("scan_") else sum(result["outputs"][s]["scanner_invocations"] for s in executed if s.startswith("scan_")),
             "contract_sha256":digest(encode(contract)),"model_requests":0,"external_writes":0,
             "production_approved":False,"review_required":True}

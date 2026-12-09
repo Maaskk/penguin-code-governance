@@ -127,3 +127,7 @@ ffc9a1057bba4d8da8020d00ff098ef6a4965917: 26/26 focused tests; 18066 avis, 403 a
 ## Governance initial gate
 
 0f656281b684f691fb9002473af187ee4f089bb2: 13 of 14 suites reported passed, including Python/Java investigation and SQL read flow. Two product-review API tests errored before HTTP assertions because inherited WorkspaceAPI.setUp assigns self.payload (dict), shadowing the new test method payload. Renamed the helper to receipt_payload; no production behavior or assertions changed. Archived workflows and publication gate did not run. Acceptance remains pending. Local summary product-b3-runtime-0mez2cnz.
+
+## B3 governance acceptance
+
+c02b41284d0cf49e3497d9f4ed9cc862cdf01252: 71/71 tests in 14 suites; 3 complete four-stage runs, 10 paired dependency cases (74 catalog queries/48 hits), one Java syntactic observation and one restricted secret case. Three authenticated in-process workspace publications, all idempotent and cross-scope denied. No model or fresh scanner requests. Local summary product-b3-runtime-12l4h5ul. This validates the archived-artifact governance path, not production or fresh end-to-end scanning.
