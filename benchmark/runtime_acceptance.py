@@ -127,7 +127,10 @@ def execute(gate,*,build=False,allow_downloads=False,image=None):
         save()
         require(file_identity(source)["sha256"]==source_hash,"Synthetic source changed")
         result["smoke"]=smoke(image,source,ACCEPTED,consent=True,endpoint=prefix[-1])
-        require(result["smoke"]["status"]=="verified","Runtime acceptance incomplete")
+        if result["smoke"]["status"]!="verified":
+            result["reason"]="RuntimeProbeIncomplete"
+            save()
+            return result
         require(file_identity(source)["sha256"]==source_hash,"Synthetic source changed")
         result["status"]="verified"
         result["phase"]="completed"

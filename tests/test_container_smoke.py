@@ -2,7 +2,7 @@ import unittest
 from unittest.mock import patch
 from pathlib import Path
 
-from benchmark.container_smoke import command,smoke,expected_payload
+from benchmark.container_smoke import command,smoke,expected_payload,probe_result,STEPS
 
 IMAGE="sha256:"+"a"*64
 
@@ -36,3 +36,21 @@ class ContainerSmokeTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 smoke(IMAGE,Path("unused"),"b"*40,consent=True)
             docker.assert_not_called()
+
+
+    def test_probe_failure_diagnostic_is_bounded_and_redacted(self):
+        raw=b"PENGUIN_SMOKE_STAGE:import_runtime\nPENGUIN_SMOKE_STAGE:payload\n"
+        r=probe_result(raw,b"AssertionError: PRIVATE fixture",1)
+        self.assertEqual(r["probe_stage"],"payload")
+        self.assertEqual(r["diagnostic"],"AssertionError")
+        self.assertNotIn("PRIVATE",str(r))
+        self.assertEqual(probe_result(b"",b"failed to create",125)["probe_stage"],"docker_launch")
+
+    def test_probe_stage_sequence_required_for_success(self):
+        import json
+        raw=("\n".join("PENGUIN_SMOKE_STAGE:"+s for s in STEPS)+"\n"+
+             json.dumps({"status":"verified"})).encode()
+        self.assertEqual(probe_result(raw,b"",0)["status"],"verified")
+        for invalid in (b'{"status":"verified"}',b"PENGUIN_SMOKE_STAGE:completed\n"):
+            with self.assertRaises(ValueError):
+                probe_result(invalid,b"",0)

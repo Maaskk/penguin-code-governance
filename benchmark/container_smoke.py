@@ -65,7 +65,11 @@ def synthetic_database(path):
 PROBE=r"""
 import base64,hashlib,json,os,sys,time,threading,urllib.request,urllib.error
 from pathlib import Path
+def mark(stage):
+    print("PENGUIN_SMOKE_STAGE:"+stage,flush=True)
+mark("import_runtime")
 import uvicorn
+mark("payload")
 assert os.getuid()==65534
 expected=json.loads(sys.argv[1])
 root=Path("/app")
@@ -75,6 +79,7 @@ for name,digest in expected.items():
     assert hashlib.sha256(p.read_bytes()).hexdigest()==digest
 actual={p.name for p in root.iterdir() if p.is_file() and p.suffix in (".py",".html")}
 assert actual==set(expected)
+mark("database")
 data=sys.stdin.buffer.read(16*1024*1024+1)
 assert 0<len(data)<=16*1024*1024
 db=Path("/tmp/synthetic.sqlite")
@@ -82,7 +87,9 @@ db.write_bytes(data)
 db.chmod(0o600)
 os.environ.update(AUDIT_DB=str(db),PENGUIN_AUTH="accounts")
 sys.path.insert(0,"/app")
+mark("import_application")
 import server
+mark("server_start")
 config=uvicorn.Config(server.app,host="127.0.0.1",port=18791,log_level="critical",access_log=False)
 worker=uvicorn.Server(config)
 thread=threading.Thread(target=worker.run,daemon=True)
@@ -109,6 +116,7 @@ try:
                 return response.status,json.loads(raw)
         except urllib.error.HTTPError as e:
             return e.code,None
+    mark("authentication")
     endpoint="/api/workspace/pr-reviews/"
     assert call(endpoint+"list")[0]==401
     status,rows=call(endpoint+"list","reader")
@@ -116,10 +124,12 @@ try:
     item=rows["items"][0]
     assert call(endpoint+item["id"],"other")[0]==404
     assert call(endpoint+"list","other")[1]["total"]==0
+    mark("receipt_views")
     for label,key in item["run_ids"].items():
         status,receipt=call("/api/workspace/"+key+"/product-reviews","reader")
         assert status==200 and receipt["total"]==1
         assert len(receipt["items"][0]["cases"])==item["reports"][label]["cases"]
+    mark("collaboration_history")
     key=item["run_ids"]["ordinary"]
     status,inbox=call("/api/workspace/"+key,"reader")
     assert status==200
@@ -127,14 +137,17 @@ try:
     assert case["version"]==8 and case["decision"]["status"]=="deferred"
     path="/api/workspace/"+key+"/"+case["id"]+"/notes"
     body={"expected_version":7,"kind":"comment","text":"Synthetic runtime smoke"}
+    mark("write_permissions")
     assert call(path,"recovery-reviewer",body)[0]==409
     body["expected_version"]=8
     assert call(path,"reader",body)[0]==403
     assert call(path,"other",body)[0]==404
+    mark("append_event")
     status,event=call(path,"recovery-reviewer",body)
     assert status==200 and event["version"]==9
     status,history=call("/api/runs/"+key+"/history","reader")
     assert status==200 and len(history)==9
+    mark("completed")
     print(json.dumps({"status":"verified","files_verified":len(expected),
         "events_before":8,"events_after":9,"cross_scope_denied":True,
         "viewer_write_denied":True,"stale_edit_rejected":True,"actual_http":True}))
@@ -152,6 +165,33 @@ def command(prefix,image,name,payload):
                    "--pids-limit","128","--cpus","2","--memory","512m",
                    "--env","PYTHONDONTWRITEBYTECODE=1","--entrypoint","python",image,
                    "-I","-B","-c",PROBE,json.dumps(payload,sort_keys=True)]
+
+
+STEPS=("import_runtime","payload","database","import_application","server_start",
+       "authentication","receipt_views","collaboration_history","write_permissions",
+       "append_event","completed")
+
+
+def probe_result(stdout,stderr,code):
+    """Only fixed stage names and recognized error classes leave the probe."""
+    require(len(stdout)<=16384 and len(stderr)<=65536,"Probe output exceeds budget")
+    lines=stdout.decode("utf-8",errors="replace").splitlines()
+    stages=[line.removeprefix("PENGUIN_SMOKE_STAGE:") for line in lines
+            if line.startswith("PENGUIN_SMOKE_STAGE:")]
+    require(stages==list(STEPS[:len(stages)]),"Unexpected runtime stage sequence")
+    if code:
+        # Do not expose arbitrary Docker output, traceback, source or paths.
+        known=("AssertionError","ModuleNotFoundError","ImportError","PermissionError",
+               "OperationalError","MemoryError","TimeoutError","URLError",
+               "Address already in use","invalid mount config","invalid argument",
+               "failed to create","no such image","exec format error")
+        err=stderr.decode("utf-8",errors="replace")
+        return {"status":"incomplete","probe_stage":stages[-1] if stages else "docker_launch",
+                "exit_code":code,"diagnostic":next((x for x in known if x in err),"unclassified")}
+    require(stages==list(STEPS),"Probe stages incomplete")
+    records=[line for line in lines if not line.startswith("PENGUIN_SMOKE_STAGE:")]
+    require(len(records)==1,"Unexpected probe records")
+    return json.loads(records[0])
 
 
 def smoke(image,source,commit,*,consent=False,endpoint=None):
@@ -176,9 +216,11 @@ def smoke(image,source,commit,*,consent=False,endpoint=None):
     env={k:v for k,v in os.environ.items() if k in ("PATH","HOME","TMPDIR","LANG","LC_ALL")}
     try:
         r=subprocess.run(command(prefix,image,name,payload),input=data,stdout=subprocess.PIPE,
-                         stderr=subprocess.DEVNULL,env=env,timeout=120,check=True)
-        require(len(r.stdout)<=4096,"Unexpected container output")
-        result=json.loads(r.stdout)
+                         stderr=subprocess.PIPE,env=env,timeout=120,check=False)
+        result=probe_result(r.stdout,r.stderr,r.returncode)
+        if result["status"]=="incomplete":
+            return dict(result,schema="appsec.container-smoke.v1",image_id=image,
+                        engine_commit=commit,production_approved=False)
         require(result["status"]=="verified" and result["files_verified"]==len(payload)
                 and result["events_after"]==9 and result["events_before"]==8
                 and all(result[k] is True for k in ("actual_http","cross_scope_denied",
