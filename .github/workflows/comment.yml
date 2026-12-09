@@ -11,26 +11,26 @@ concurrency:
   cancel-in-progress: false
 jobs:
   comment:
-    if: github.event.workflow_run.event == 'pull_request'
+    if: vars.PENGUIN_ENABLE_CI_COMMENTS == 'yes' && github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.head_repository.full_name == github.repository
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/github-script@v7
         with:
           script: |
             const run = context.payload.workflow_run;
             const repo = context.repo;
-            const pr = run.pull_requests?.[0];
-            if (!pr) return core.warning('No associated pull request.');
+            if (run.pull_requests?.length !== 1) return core.warning('No unique associated pull request.');
+            const pr = run.pull_requests[0];
             const current = (await github.rest.pulls.get({...repo, pull_number:pr.number})).data;
-            if (current.head.sha !== run.head_sha || current.state !== 'open') return;
-            const artifacts = (await github.rest.actions.listWorkflowRunArtifacts({...repo,run_id:run.id})).data.artifacts;
-            const artifact = artifacts.find(a => /^penguin-(complete|incomplete)-\d+$/.test(a.name));
+            if (current.head.sha !== run.head_sha || current.base.sha !== pr.base.sha || current.state !== 'open' ||
+                current.head.repo?.id !== current.base.repo?.id || current.base.repo?.full_name !== repo.owner+'/'+repo.repo) return;
             const marker = '<!-- penguin-pr-review -->';
-            let summary = 'Partial scan. The scanner or report job did not finish.';
-            if (run.conclusion === 'success' && artifact?.name.startsWith('penguin-complete-')) {
-              summary = 'All configured scanners completed. New alerts: **' + artifact.name.split('-')[2] + '**.';
-            }
-            const body = [marker,'### Penguin code review',summary,'Commit: `'+current.head.sha.slice(0,12)+'`','[Scan run and downloadable report]('+run.html_url+')'].join('\n\n');
+            // Never trust a PR-controlled artifact name as a security verdict or count.
+            const summary = run.conclusion === 'success'
+              ? 'Scan workflow completed. Evidence and coverage require independent review.'
+              : 'Scan workflow did not finish successfully. Review the run; no clean-scan claim.';
+            const body = [marker,'### Penguin code review',summary,'Commit: `'+current.head.sha.slice(0,12)+'`','[Scan run]('+run.html_url+')'].join('\n\n');
             const args = {...repo,issue_number:pr.number};
             const comments = await github.paginate(github.rest.issues.listComments,args);
             const previous = comments.find(c => c.user.login === 'github-actions[bot]' && c.body.includes(marker));

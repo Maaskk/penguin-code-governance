@@ -30,19 +30,31 @@ jobs:
           for side in base head; do
             PYTHONPATH="$PWD/base" python3 -m app.java_pipeline --checkout "$side" --commit "$(git -C "$side" rev-parse HEAD)" --output input --side "$side" || true
           done
-      - name: Build portable report
+      - name: Build private scanner report
         id: report
         env:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           PR_NUMBER: ${{ github.event.number }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
           python3 base/app/review.py --input input --output report --repo "$GITHUB_REPOSITORY" --commit "$HEAD_SHA" --title "Pull request #$PR_NUMBER" --tools semgrep bandit trivy trivy-iac pmd --dependency-inventory
           if [[ "$(cat input/dependencies.cdx.exitcode)" == 0 ]]; then cp input/dependencies.cdx.json report/; fi
           mkdir -p report/evidence
           find input -type f \( -name '*.sarif' -o -name '*.exitcode' -o -name 'head-trivy.native.json' -o -name 'dependencies.cdx.json' -o -name '*-pmd.scope.json' \) -exec cp {} report/evidence/ \;
+          mkdir -p status
+          # Base policy must already include the status projector; never run the PR copy.
+          python3 base/app/ci_status.py status report/report.json status/status.json --repo "$GITHUB_REPOSITORY" --number "$PR_NUMBER" --base "$BASE_SHA" --head "$HEAD_SHA"
           echo "new=$(jq '[.findings[] | select(.state=="New")] | length' report/report.json)" >> "$GITHUB_OUTPUT"
           echo "status=$(jq -r  'if all(.tools[]; .=="complete") and all(.dependency_inventory.artifacts[]; .status=="captured") then "complete" else "incomplete" end'  report/report.json)" >> "$GITHUB_OUTPUT"
-      - uses: actions/upload-artifact@v4
+      - name: Upload metadata-only status
+        uses: actions/upload-artifact@v4
+        with:
+          name: penguin-status
+          path: status/status.json
+          retention-days: 14
+      - name: Legacy raw artifact (explicit opt-in; may contain sensitive source)
+        if: vars.PENGUIN_ENABLE_LEGACY_RAW_ARTIFACTS == 'yes' && github.event.pull_request.head.repo.full_name == github.repository
+        uses: actions/upload-artifact@v4
         with:
           name: penguin-${{ steps.report.outputs.status }}-${{ steps.report.outputs.new }}
           path: report/

@@ -1,58 +1,81 @@
-name: Publish audit to team VPS
+name: Publish audit to team VPS (legacy private manual import)
 on:
-  workflow_run:
-    workflows: [Penguin scan]
-    types: [completed]
   workflow_dispatch:
     inputs:
       run_id:
-        description: Completed Penguin scan run ID
+        description: First-attempt completed same-repository Penguin scan run ID
         required: true
+      confirm_private:
+        description: I reviewed this raw artifact and authorize its private import
+        type: boolean
+        required: true
+        default: false
 permissions:
   actions: read
   contents: read
+  pull-requests: read
 jobs:
   publish:
-    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    if: inputs.confirm_private && vars.PENGUIN_ENABLE_LEGACY_RAW_PUBLICATION == 'yes' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: penguin-private-publication
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
-      - name: Retrieve the scan data
+      - name: Verify exact run, current PR and artifact identity
         env:
           GH_TOKEN: ${{ github.token }}
-          RUN_ID: ${{ inputs.run_id || github.event.workflow_run.id }}
+          RUN_ID: ${{ inputs.run_id }}
         run: |
+          set -euo pipefail
+          umask 077
           [[ "$RUN_ID" =~ ^[0-9]+$ ]]
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" > run.json
-          jq -e '.name=="Penguin scan" and .event=="pull_request" and .conclusion=="success"' run.json >/dev/null
-          artifact=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/artifacts" --jq '.artifacts[] | select(.name|test("^penguin-(complete|incomplete)-[0-9]+$")) | .id' | head -1)
-          test -n "$artifact"
+          gh api "repos/$GITHUB_REPOSITORY/actions/workflows/scan.yml" > workflow.json
+          pr=$(python3 app/ci_status.py run --run run.json --workflow workflow.json --repo "$GITHUB_REPOSITORY")
+          [[ "$pr" =~ ^[0-9]+$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/pulls/$pr" > pr.json
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/artifacts?per_page=100" > artifacts.json
+          artifact=$(python3 app/ci_status.py prepare --run run.json --workflow workflow.json --repo "$GITHUB_REPOSITORY" --pr pr.json --artifacts artifacts.json)
+          [[ "$artifact" =~ ^[0-9]+$ ]]
           gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$artifact/zip" > artifact.zip
-          python3 app/verify_bundle.py artifact.zip
           python3 - <<'PY'
           import json, zipfile, os
+          from pathlib import Path
+          from app.verify_bundle import verify
+          from app.ci_status import read,run_identity,current_pr,MAX_ARCHIVE
+          if Path("artifact.zip").stat().st_size > MAX_ARCHIVE:
+              raise ValueError("Artifact exceeds size limit")
           with zipfile.ZipFile("artifact.zip") as archive:
+              if len(archive.infolist())>256 or sum(x.filename=="report.json" for x in archive.infolist())!=1:
+                  raise ValueError("Ambiguous artifact")
               info=archive.getinfo("report.json")
               if info.file_size>7500000: raise ValueError("Report exceeds limit")
               report=json.loads(archive.read(info))
-          run=json.load(open("run.json"))
-          if report["repo"]!=os.environ["GITHUB_REPOSITORY"] or report["commit"]!=run["head_sha"]:
+              if not verify(archive,report).startswith("verified:"):
+                  raise ValueError("Current-format evidence required")
+          run=read("run.json")
+          identity=run_identity(run,read("workflow.json"),os.environ["GITHUB_REPOSITORY"])
+          current_pr(identity,read("pr.json"))
+          if report["repo"]!=identity["repo"] or report["commit"]!=identity["head"]:
               raise ValueError("Report identity mismatch")
-          with open("envelope.json","w") as f:
-              receipt=dict(id=int(run["id"]),repo=os.environ["GITHUB_REPOSITORY"],
-                           commit=run["head_sha"],conclusion=run["conclusion"])
+          with open("envelope.json","x") as f:
+              receipt=dict(id=identity["run_id"],repo=identity["repo"],commit=identity["head"],conclusion="success")
               json.dump(dict(report=report,sequence=receipt["id"],pipeline=receipt),f)
           PY
-      - name: Import validated data
+      - name: Import reviewed raw data into explicitly authorized private workspace
         env:
           PUBLISH_KEY: ${{ secrets.PENGUIN_PUBLISH_KEY }}
           KNOWN_HOST: ${{ secrets.PENGUIN_KNOWN_HOST }}
           DEST: ${{ secrets.PENGUIN_SSH_DEST }}
         run: |
+          set -euo pipefail
           umask 077
+          test -n "$PUBLISH_KEY" && test -n "$KNOWN_HOST" && test -n "$DEST"
           printf '%s\n' "$PUBLISH_KEY" > "$RUNNER_TEMP/import-key"
           printf '%s\n' "$KNOWN_HOST" > "$RUNNER_TEMP/known_hosts"
-          ssh -i "$RUNNER_TEMP/import-key" -p 2222 -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$RUNNER_TEMP/known_hosts" "$DEST" < envelope.json
+          trap 'rm -f "$RUNNER_TEMP/import-key" "$RUNNER_TEMP/known_hosts"' EXIT
+          ssh -i "$RUNNER_TEMP/import-key" -p 2222 -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$RUNNER_TEMP/known_hosts" -- "$DEST" < envelope.json
