@@ -56,7 +56,10 @@ def acquire(directory, *, timeout=60, profile=None, allow_archive_download=False
     require(
         allow_archive_download is True, "Explicit archive download consent required"
     )
-    profile = (profile or ResourceProfile()).validate()
+    profile = (
+        profile
+        or ResourceProfile(source_mode="official_feed", hash_domain="unverified")
+    ).validate()
     require(
         profile.hash_domain == "gzip_expanded",
         "Official META hash domain has not been validated",
@@ -127,7 +130,10 @@ def parse_metadata(raw):
 def probe(directory, *, timeout=30, profile=None):
     from .cpe_profile import ResourceProfile
 
-    profile = (profile or ResourceProfile(hash_domain="unverified")).validate()
+    profile = (
+        profile
+        or ResourceProfile(source_mode="official_feed", hash_domain="unverified")
+    ).validate()
     directory = Path(directory)
     require(
         not directory.exists() and 0 < timeout <= 120,
@@ -150,11 +156,13 @@ def probe(directory, *, timeout=30, profile=None):
             sources[kind] = dict(
                 meta,
                 url=base + ".meta",
+                meta_sha256=__import__("hashlib").sha256(path.read_bytes()).hexdigest(),
                 status="over_budget" if oversized else "metadata_only",
             )
         except (OSError, ValueError, KeyError) as error:
             sources[kind] = dict(
                 url=base + ".meta",
+                meta_sha256=__import__("hashlib").sha256(path.read_bytes()).hexdigest(),
                 status="unavailable",
                 reason=type(error).__name__,
                 message=str(error)[:240],
@@ -174,5 +182,14 @@ def probe(directory, *, timeout=30, profile=None):
         upstream_hash_domain="not_validated",
         official_chunk_headers="not_observed",
     )
+    if all("size" in row for row in sources.values()):
+        report["required_storage_bytes"] = profile.disk_requirement(
+            compressed_total=sum(row["compressed_size"] for row in sources.values()),
+            expanded_total=sum(row["size"] for row in sources.values()),
+        )
+        report["disk_free_bytes"] = shutil.disk_usage(directory).free
+        report["metadata_size_is_tar_aligned"] = {
+            kind: row["size"] % 512 == 0 for kind, row in sources.items()
+        }
     (directory / "probe.json").write_text(json.dumps(report, indent=2) + "\n")
     return report

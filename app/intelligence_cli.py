@@ -85,8 +85,56 @@ def main(argv=None):
     command = commands.add_parser("cpe-probe")
     command.add_argument("--directory", required=True)
     command.add_argument("--profile")
+    command = commands.add_parser("certfr-refresh")
+    command.add_argument("--kind", choices=("avis", "alerte"), required=True)
+    command.add_argument("--index", required=True)
+    command.add_argument("--details-directory")
+    command.add_argument("--previous")
+    command.add_argument("--as-of", required=True)
+    command.add_argument("--output", required=True)
+    command.add_argument("--max-age-days", type=int, default=30)
+    command.add_argument("--clock-skew-seconds", type=int, default=300)
     args = parser.parse_args(argv)
     try:
+        if args.command == "certfr-refresh":
+            from .certfr_refresh import refresh
+            from . import certfr
+
+            source = Path(args.index)
+            require(
+                source.is_file()
+                and not source.is_symlink()
+                and source.stat().st_size <= certfr.MAX_INDEX,
+                "Index input budget",
+            )
+            details = {}
+            if args.details_directory:
+                paths = list(Path(args.details_directory).glob("*.json"))
+                require(len(paths) <= 20, "Detail batch budget")
+                for path in paths:
+                    certfr.reference(path.stem, args.kind)
+                    require(
+                        path.is_file()
+                        and not path.is_symlink()
+                        and path.stat().st_size <= certfr.MAX_DETAIL,
+                        "Detail input budget",
+                    )
+                    details[path.stem] = path.read_bytes()
+            print(
+                encoded(
+                    refresh(
+                        args.output,
+                        args.kind,
+                        source.read_bytes(),
+                        details,
+                        as_of=args.as_of,
+                        previous=args.previous,
+                        max_age_days=args.max_age_days,
+                        clock_skew_seconds=args.clock_skew_seconds,
+                    )
+                )
+            )
+            return 0
         from .cpe_profile import ResourceProfile
 
         profile = (

@@ -14,6 +14,8 @@ class ResourceProfile:
     deadline_seconds: int = 120
     reserve_bytes: int = 512 * 1024**2
     hash_domain: str = "gzip_expanded"
+    source_mode: str = "authored_fixture"
+    integrity_evidence_ref: str | None = None
 
     def validate(self):
         ceilings = dict(
@@ -40,6 +42,16 @@ class ResourceProfile:
             self.hash_domain in ("gzip_expanded", "unverified"),
             "Unknown META hash domain",
         )
+        require(
+            self.source_mode in ("authored_fixture", "official_feed"),
+            "Unknown source mode",
+        )
+        if self.source_mode == "official_feed" and self.hash_domain != "unverified":
+            require(
+                isinstance(self.integrity_evidence_ref, str)
+                and 0 < len(self.integrity_evidence_ref) <= 2048,
+                "Official integrity interpretation requires reviewed evidence",
+            )
         return self
 
     def disk_requirement(

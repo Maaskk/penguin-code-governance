@@ -103,6 +103,17 @@ def interval_match(events, installed, comparator):
 
 def osv_status(component_identity, advisory):
     if advisory.get("withdrawn"):
+        from datetime import datetime
+
+        try:
+            require(
+                isinstance(advisory["withdrawn"], str)
+                and len(advisory["withdrawn"]) <= 128,
+                "Invalid withdrawal date",
+            )
+            datetime.fromisoformat(advisory["withdrawn"].replace("Z", "+00:00"))
+        except (ValueError, TypeError):
+            return "unknown", ["invalid_withdrawal_date"]
         return "inactive_record", ["withdrawn"]
     if (
         advisory.get("affected_retained") is False
@@ -166,7 +177,12 @@ def osv_status(component_identity, advisory):
                     if supported
                     else None
                 )
-            if installed in versions or True in matches:
+            for version in versions:
+                compare(version, version, mode)
+            exact_version = any(
+                compare(installed, version, mode) == 0 for version in versions
+            )
+            if exact_version or True in matches:
                 outcomes.append(True)
             elif (
                 None in matches
@@ -564,6 +580,7 @@ def verify(receipt, component, records, scope, snapshot, **context):
 def package_purl_agrees(value, component_identity):
     require(isinstance(value, str) and len(value) <= 2048, "Invalid advisory PURL")
     package = PackageURL.from_string(value)
+    require(package.version is None, "OSV advisory PURL must not contain a version")
     require(not package.qualifiers and not package.subpath, "Unsupported advisory PURL")
     candidate = identity(
         dict(

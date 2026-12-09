@@ -23,6 +23,16 @@ from app.cpe_snapshot import ingest, sha_file
 from test_cpe_snapshot import feeds, ID
 
 
+class EvidenceResult(unittest.TextTestResult):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.successful_ids = []
+
+    def addSuccess(self, test):
+        super().addSuccess(test)
+        self.successful_ids.append(test.id())
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", required=True)
@@ -35,6 +45,8 @@ def main():
     for pattern in (
         "test_cpe_snapshot.py",
         "test_intelligence_r2.py",
+        "test_intelligence_quality.py",
+        "test_certfr_refresh.py",
         "test_cpe_lookup.py",
         "test_cpe_documents.py",
         "test_dependency_assessment.py",
@@ -49,7 +61,9 @@ def main():
             unittest.defaultTestLoader.discover(str(ROOT / "tests"), pattern=pattern)
         )
     with (output / "tests.log").open("w", encoding="utf-8") as log:
-        result = unittest.TextTestRunner(stream=log, verbosity=2).run(suites)
+        result = unittest.TextTestRunner(
+            stream=log, verbosity=2, resultclass=EvidenceResult
+        ).run(suites)
     with tempfile.TemporaryDirectory() as tmp:
         folder = Path(tmp)
         source = feeds(folder)
@@ -131,6 +145,23 @@ def main():
             failures=len(result.failures),
             errors=len(result.errors),
             skipped=len(result.skipped),
+            vector_evidence={
+                vector: next(
+                    (
+                        test
+                        for test in result.successful_ids
+                        if ".test_" + vector + "_" in test
+                    ),
+                    None,
+                )
+                for vector in [
+                    *(f"A{i:02}" for i in range(1, 10)),
+                    *(f"N{i:02}" for i in range(1, 8)),
+                    *(f"S{i:02}" for i in range(1, 6)),
+                    *(f"I{i:02}" for i in range(1, 4)),
+                    *(f"F{i:02}" for i in range(1, 5)),
+                ]
+            },
             manifest=manifest,
             benchmark=dict(
                 secondary_queries=query_measurements,
