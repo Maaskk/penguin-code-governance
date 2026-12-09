@@ -11,6 +11,9 @@ import re
 
 from app.dojo_config_guard import PROJECT
 from app.dojo_install import bound_plan,local_prefix,inventory,runtime_binding,pinned_images
+from app.dojo_pilot_config import validate_generated
+from app.dojo_release_prepare import render,verify_rendered
+from app.dojo_config_guard import SERVICES,MAX_CONFIG
 from app.workspace_recovery import private_dir,private_file
 
 SAFE=re.compile(r"[A-Za-z0-9_]{1,80}")
@@ -45,8 +48,47 @@ def fields(doc,keys):
     return output
 
 
+def configuration_diagnosis(directory,project,*,render_config=render):
+    """Render only the exact generated template, never an arbitrary Compose file."""
+    result={"status":"incomplete","phase":"source_validation"}
+    try:
+        path=private_file(directory/"compose.json",MAX_CONFIG)
+        require(path.stat().st_nlink==1,"Independent source config required")
+        source=read_config(path)
+        validate_generated(source,directory,project)
+        result["source_template_verified"]=True
+        result["phase"]="compose_render"
+        raw=render_config(directory,project)
+        result["phase"]="effective_validation"
+        effective=json.loads(raw)
+        result["effective_services_present"]=len(set(effective.get("services",{}))&SERVICES)
+        # Only service names from the fixed template and field names; no values.
+        differences=[]
+        for name in sorted(SERVICES):
+            expected=source["services"][name]
+            actual=effective.get("services",{}).get(name,{})
+            for key in ("image","environment","entrypoint"):
+                if actual.get(key)!=expected.get(key):
+                    differences.append({"service":name,"field":key})
+            if actual.get("command"):
+                differences.append({"service":name,"field":"command"})
+        result["service_field_differences"]=differences
+        verify_rendered(directory,project,raw)
+        result.update(status="configuration_verified",phase="completed")
+    except Exception as exc:
+        result["reason"]=type(exc).__name__
+    return result
+
+
+def read_config(path):
+    raw=path.read_bytes()
+    require(0<len(raw)<=MAX_CONFIG,"Bounded source config required")
+    return json.loads(raw)
+
+
 def diagnose(cycle,directory,project,*,runtime=False,read=document,bind=bound_plan,
-             prefix=local_prefix,states=inventory,images=pinned_images,binding=runtime_binding):
+             prefix=local_prefix,states=inventory,images=pinned_images,binding=runtime_binding,
+             config_check=configuration_diagnosis):
     require(isinstance(project,str) and PROJECT.fullmatch(project),"Exact disposable project required")
     cycle=private_dir(cycle)
     outer=read(cycle/"receipt.json")
@@ -99,6 +141,8 @@ def diagnose(cycle,directory,project,*,runtime=False,read=document,bind=bound_pl
         result["next_action"]="inspect_lifecycle_outbox_no_automatic_retry"
     else:
         result["next_action"]="verified_historical_lifecycle_no_retry"
+    if runtime and result["files_present"]["compose.json"]:
+        result["configuration"]=config_check(directory,project)
     if runtime and "release" in result:
         try:
             folder,plan,digest,source,effective,shape=bind(directory,project)

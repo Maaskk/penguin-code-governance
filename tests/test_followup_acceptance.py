@@ -88,3 +88,30 @@ class FollowupTest(unittest.TestCase):
                    return_value=json.dumps(data).encode()):
             with self.assertRaises(ValueError):
                 child_dependencies(sys.executable)
+
+
+    def test_rendered_config_diagnostic_never_emits_credentials(self):
+        from app.dojo_pilot_config import create
+        from benchmark.dojo_diagnosis import configuration_diagnosis
+        create(self.pilot,PROJECT,"docker.io/defectdojo/defectdojo-django@sha256:"+"a"*64,
+               "docker.io/defectdojo/defectdojo-nginx@sha256:"+"b"*64)
+        def drift(directory,project):
+            doc=json.loads((directory/"compose.json").read_text())
+            doc["services"]["uwsgi"]["environment"]["DD_SECRET_KEY"]="PRIVATE VALUE"
+            return json.dumps(doc).encode()
+        r=configuration_diagnosis(self.pilot,PROJECT,render_config=drift)
+        self.assertEqual(r["phase"],"effective_validation")
+        self.assertEqual(r["service_field_differences"],[{"service":"uwsgi","field":"environment"}])
+        self.assertNotIn("PRIVATE VALUE",str(r))
+        self.assertNotIn("DD_SECRET_KEY",str(r))
+
+    def test_unverified_template_never_contacts_compose(self):
+        from benchmark.dojo_diagnosis import configuration_diagnosis
+        self.pilot.mkdir(mode=0o700)
+        p=self.pilot/"compose.json"
+        p.write_text("{}")
+        p.chmod(0o600)
+        render=Mock()
+        r=configuration_diagnosis(self.pilot,PROJECT,render_config=render)
+        self.assertEqual(r["phase"],"source_validation")
+        render.assert_not_called()
