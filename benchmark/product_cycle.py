@@ -175,6 +175,10 @@ def cycle(folder,candidate,review_args,runtime_args,*,reuse=None,dojo=None,intel
              "reason":"offline_evidence_incomplete" if not ready else "resource_budget_unmet"}
     else:
         live,lok=stage("dojo_live",lambda:live_check(*dojo),{"verified"})
+        result["dojo_live"]={k:live[k] for k in ("status","phase","reason","automatic_retry_authorized") if k in live}
+        for name in ("install","lifecycle"):
+            if isinstance(live.get(name),dict):
+                result["dojo_live"][name]={k:live[name][k] for k in ("status","phase","reason") if k in live[name]}
         if lok:
             result["dojo_lifecycle_verified"]=True
     result["revision_unchanged"]=revision_check()==candidate

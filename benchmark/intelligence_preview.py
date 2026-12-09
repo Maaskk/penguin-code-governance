@@ -157,7 +157,36 @@ def dependencies():
     return result
 
 
-def run(folder,candidate,engine,*,consent=False,root=ROOT):
+def child_dependencies(python):
+    """Check pins in the interpreter that will actually execute the tests."""
+    python=Path(python).absolute()
+    require(python.is_file() and os.access(python,os.X_OK),"Executable Python required")
+    code="""import json,sys
+from importlib.metadata import version,PackageNotFoundError
+pins=json.loads(sys.argv[1])
+result={}
+for name,expected in pins.items():
+    try:
+        installed=version(name)
+    except PackageNotFoundError:
+        installed=None
+    result[name]={"required":expected,"installed":installed,"matches":installed==expected}
+print(json.dumps({"isolated_venv":sys.prefix!=sys.base_prefix,"dependencies":result}))
+"""
+    with worker_environment():
+        raw=subprocess.check_output([str(python),"-I","-c",code,json.dumps(PINS)],
+                    cwd=ROOT,stderr=subprocess.DEVNULL,timeout=30)
+    require(0<len(raw)<=8192,"Invalid interpreter inventory")
+    doc=json.loads(raw)
+    require(doc["isolated_venv"] is True and set(doc["dependencies"])==set(PINS),
+            "A separate virtual environment is required")
+    for name,row in doc["dependencies"].items():
+        require(row["required"]==PINS[name] and row["matches"]==(row["installed"]==PINS[name]),
+                "Interpreter dependency receipt differs")
+    return doc["dependencies"]
+
+
+def run(folder,candidate,engine,*,consent=False,root=ROOT,python=None):
     require(consent is True,"Explicit local intelligence preview consent required")
     folder=private_dir(folder)
     result={"schema":"appsec.intelligence-preview.v1","status":"incomplete",
@@ -167,7 +196,8 @@ def run(folder,candidate,engine,*,consent=False,root=ROOT):
     try:
         result["candidate"]=validate_candidate(candidate,engine,root)
         result["phase"]="dependency_pins"
-        result["dependencies"]=dependencies()
+        result["dependencies"]=dependencies() if python is None else child_dependencies(python)
+        result["separate_interpreter"]=python is not None
         if not all(row["matches"] for row in result["dependencies"].values()):
             result["status"]="dependency_pins_unmet"
             return result
@@ -185,7 +215,7 @@ def run(folder,candidate,engine,*,consent=False,root=ROOT):
                 print("INTELLIGENCE "+suite,flush=True,file=sys.stderr)
                 with log.open("xb") as output:
                     try:
-                        code=subprocess.run([sys.executable,"-m","unittest","discover","-s","tests",
+                        code=subprocess.run([sys.executable if python is None else str(Path(python).absolute()),"-m","unittest","discover","-s","tests",
                                              "-p",suite+".py","-v"],cwd=stage,env=env,stdout=output,
                                             stderr=subprocess.STDOUT,timeout=240,check=False).returncode
                     except subprocess.TimeoutExpired:
@@ -214,13 +244,14 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--candidate",required=True)
     p.add_argument("--engine",required=True)
+    p.add_argument("--python",type=Path,help="Separate virtual environment Python executable")
     p.add_argument("--authorize-intelligence-preview",action="store_true",required=True)
     a=p.parse_args()
     os.umask(0o077)
     try:
         from benchmark.product_operational import STATE
         folder=Path(tempfile.mkdtemp(prefix="intelligence-preview-",dir=private_dir(STATE)))
-        r=run(folder,a.candidate,a.engine,consent=a.authorize_intelligence_preview)
+        r=run(folder,a.candidate,a.engine,consent=a.authorize_intelligence_preview,python=a.python)
         with (folder/"receipt.json").open("x") as f:
             json.dump(r,f,indent=2)
     except Exception as exc:
