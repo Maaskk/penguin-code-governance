@@ -10,10 +10,11 @@ import sqlite3
 
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
-from app.product_runtime import run
+from app.product_runtime import run,load_bundle
+from app.product_receipt import build
 from app.vulnerability_catalog import Catalog
 
-SUITES=("test_dependency_correlation","test_provider_gateway","test_product_runtime","test_durable_workflow","test_dependency_inventory",
+SUITES=("test_product_investigation","test_product_review_api","test_integration_api","test_workspace_api","test_dependency_correlation","test_provider_gateway","test_product_runtime","test_durable_workflow","test_dependency_inventory",
         "test_product_scanners","test_catalog_api","test_audit","test_source_evidence")
 STATE=Path.home()/".penguin-experiments"
 CATALOG=STATE/"product-certfr-xndwcbb2/catalog.sqlite"
@@ -23,6 +24,40 @@ SNAPSHOT="42fd4f531ee3d306038389bf2cf39cefd3fe38dd6f56e0edab7af314904f3d6e"
 def require(ok,msg):
     if not ok:
         raise ValueError(msg)
+
+
+def workspace_gate(out,completed):
+    # In-process authenticated API; private disposable database, no deployment.
+    from unittest.mock import patch
+    sys.path[:0]=[str(ROOT/"app"),str(ROOT/"deploy")]
+    from fastapi.testclient import TestClient
+    import store
+    from accounts import provision
+    from server import app
+    password="local-disposable-governance-fixture"
+    with patch.object(store,"DB",out/"workspace.sqlite"),patch.dict(os.environ,
+            PENGUIN_AUTH="accounts",REVIEW_ENGINE_PUBLISHERS="publisher"):
+        provision("publisher","reviewer",password,[r["repo"] for r,_ in completed])
+        provision("reader","viewer",password,None)
+        provision("other","reviewer",password,["unrelated/repo"])
+        rows=[]
+        with TestClient(app,base_url="http://localhost") as client:
+            for report,envelope in completed:
+                key=store.publish(report)
+                path=f"/api/workspace/{key}/product-reviews"
+                a=client.post(path,json=envelope,auth=("publisher",password))
+                b=client.post(path,json=envelope,auth=("publisher",password))
+                view=client.get(path,auth=("reader",password))
+                denied=client.get(path,auth=("other",password))
+                require(a.status_code==200 and b.status_code==200 and a.json()==b.json(),
+                        "Workspace publication or replay failed")
+                require(view.status_code==200 and view.json()["total"]==1 and denied.status_code==404,
+                        "Workspace scope or read failed")
+                require(len(view.json()["items"][0]["cases"])==len(envelope["receipt"]["cases"]),
+                        "Workspace queue count mismatch")
+                rows.append({"repo":report["repo"],"receipt":a.json()["digest"],"cases":len(envelope["receipt"]["cases"]),
+                             "idempotent":True,"scope_denied":True})
+    return {"status":"verified","publications":rows,"mode":"in_process_test_client"}
 
 
 def main():
@@ -63,6 +98,7 @@ def main():
         ("dependencies",STATE/"product-b2-dependencies-pgh6ndut/bundle.zip","synthetic/dependency-fixture","a"*40,None),
         ("java",fixtures/"pmd-bundle.zip","synthetic/java-fixture","a0eaf3e0f816375ae06dceda77f97186202ba20a",fixtures/"synthetic-repo"),
         ("secrets",fixtures/"secret-report/bundle.zip","synthetic/secret-fixture","a0eaf3e0f816375ae06dceda77f97186202ba20a",None))
+    completed=[]
     for name,path,repo,commit,checkout in inputs:
         print("Executing four roles:",name,flush=True)
         try:
@@ -86,19 +122,33 @@ def main():
             if name=="dependencies":
                 good=good and native==10 and paired==10 and a2["total_cases"]==10 and a3["actual_queries"]>0
             elif name=="java":
-                good=good and anchors==["verified_location_not_semantics"]
+                good=good and anchors==["verified_location_not_semantics"] and a3["investigations"][0]["semantic"]["observations"]==["weak_digest_literal_only"]
             else:
                 good=good and anchors==["restricted"]
+            envelope=build(result)
+            (out/(name+".receipt.json")).write_text(json.dumps(envelope,indent=2)+"\n")
+            if good:
+                completed.append((load_bundle(path,repo,commit),envelope))
             summary["runs"].append({"name":name,"status":"verified" if good else "incomplete",
                 "completed":result["completed"],"scanner_observations":outputs["A1_intake"]["observations"],
                 "cases":a2["total_cases"],"native_dependency_cases":native,"paired_representations":paired,"deferred_cases":a2["deferred_cases"],
                 "catalog_queries":a3["actual_queries"],"catalog_hits":sum(x["total"]>0 for x in a3["lookups"]),
-                "source_statuses":anchors,"review_queue":len(a4["queue"]),"resume_no_new_stages":same})
+                "source_statuses":anchors,"review_queue":len(a4["queue"]),"resume_no_new_stages":same,
+                "semantic_attempts":a3["semantic_attempts"],"semantic_statuses":[x["semantic"]["status"] for x in a3["investigations"]],
+                "known_exploitation_reference_cases":sum(x["attention"]=="known_exploitation_reference" for x in a4["queue"]),
+                "guidance_codes":[x["guidance"]["code"] for x in a4["queue"]]})
         except (OSError,ValueError,KeyError,TypeError,sqlite3.Error) as e:
             summary["runs"].append({"name":name,"status":"failed_or_blocked","reason":type(e).__name__,"detail":str(e)[:160]})
         print(json.dumps(summary["runs"][-1]),flush=True);save()
     good=all(x["status"]=="verified" for x in summary["runs"])
-    summary["status"]="runtime_checks_passed" if good else "incomplete"
+    if good:
+        try:
+            summary["workspace"]=workspace_gate(out,completed)
+            good=summary["workspace"]["status"]=="verified"
+        except Exception as e:
+            summary["workspace"]={"status":"failed","reason":type(e).__name__,"detail":str(e)[:160]}
+            good=False
+    summary["status"]="governance_checks_passed" if good else "incomplete"
     save();print(json.dumps(summary,indent=2));print("Summary:",out/"summary.json")
     return 0 if good else 1
 

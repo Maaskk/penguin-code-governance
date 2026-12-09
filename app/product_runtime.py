@@ -25,6 +25,7 @@ from .provider_gateway import config,followup,PROVIDERS
 from .dependency_correlation import pairs
 from .product_investigation import inspect_case,route_for,MAX_SEMANTIC_CASES
 from .product_governance import context,guidance
+from .product_receipt import binding,build
 
 STAGES=("A1_intake","A2_correlate","A3_investigate","A4_review")
 MAX_CASES=32
@@ -76,7 +77,7 @@ def runtime_hash():
     root=Path(__file__).parent
     files=("product_runtime.py","agents.py","durable_workflow.py","verify_bundle.py","review.py",
            "source_evidence.py","vulnerability_catalog.py","vulnerability_metadata.py",
-           "dependency_inventory.py","secret_restrictions.py","sarif_levels.py","provider_gateway.py","dependency_correlation.py","product_investigation.py","product_governance.py",
+           "dependency_inventory.py","secret_restrictions.py","sarif_levels.py","provider_gateway.py","dependency_correlation.py","product_investigation.py","product_governance.py","product_receipt.py",
            "sql_evidence.py","sql_read_flow.py","collection_evidence.py","java/ProductSyntax.java",
            "java/SqlEvidence.java","java/SqlReadFlow.java","java/CollectionEvidence.java")
     return digest(encode({p:hashfile(root/p) for p in files}))
@@ -200,7 +201,7 @@ def run(bundle,catalog_path,database,repository,commit,*,checkout=None,max_cases
         require(repository=="synthetic/dependency-fixture" and commit=="a"*40 and checkout is None and secret_bundle is None,
                 "Hosted pilot limited to operator-authorized public dependency fixture")
     contract={"schema":"appsec.product-runtime.v1","repository":repository,"commit":commit,
-              "bundle_sha256":bundle_hash,"catalog_sha256":catalog_hash,"snapshot":snapshot,
+              "bundle_sha256":bundle_hash,"report_binding":binding(report),"catalog_sha256":catalog_hash,"snapshot":snapshot,
               "runtime_sha256":runtime_hash(),"checkout":str(Path(checkout).resolve()) if checkout else None,
               "secret_bundle_sha256":secret_hash,"max_cases":max_cases,"max_lookups":MAX_LOOKUPS,"max_semantic_cases":MAX_SEMANTIC_CASES,
               "mode":"public_catalog_hosted_followup" if gateway else "deterministic_local"}
@@ -315,7 +316,7 @@ def run(bundle,catalog_path,database,repository,commit,*,checkout=None,max_cases
             "limitations":["trusted_operator_bundle_to_repository_binding","local_read_only_catalog",
                            "source_location_not_semantic_proof","bounded_selection_not_full_triage",
                            "unique_reported_representation_links_not_applicability","no_private_source_transmission",
-                           "hosted_pilot_public_fixture_only","syntax_not_runtime_flow_or_exploitability","no_workspace_admission_yet"]}
+                           "hosted_pilot_public_fixture_only","syntax_not_runtime_flow_or_exploitability","workspace_receipt_separate_publication"]}
 
 
 def main():
@@ -331,12 +332,16 @@ def main():
     p.add_argument("--provider",choices=PROVIDERS)
     p.add_argument("--model")
     p.add_argument("--output",type=Path,required=True)
+    p.add_argument("--receipt-output",type=Path)
     a=p.parse_args()
     os.umask(0o077)
     require(not a.output.exists() and not a.output.is_symlink(),"New output required")
     result=run(a.bundle,a.catalog,a.database,a.repo,a.commit,checkout=a.checkout,
                max_cases=a.max_cases,secret_bundle=a.secret_bundle,provider=a.provider,model=a.model)
     a.output.write_bytes(encode(result)+b"\n")
+    if a.receipt_output and result["status"]=="review_ready":
+        require(not a.receipt_output.exists() and not a.receipt_output.is_symlink(),"New receipt path required")
+        a.receipt_output.write_bytes(encode(build(result))+b"\n")
     print(json.dumps({"status":result["status"],"completed":result["completed"],
                       "executed_stages":result["executed_stages_this_invocation"],
                       "output":str(a.output)},indent=2))

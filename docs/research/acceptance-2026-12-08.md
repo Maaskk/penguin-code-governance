@@ -119,3 +119,7 @@ ffc9a1057bba4d8da8020d00ff098ef6a4965917: 26/26 focused tests; 18066 avis, 403 a
 ## B3 provider continuation
 
 618ce511ebc7b9818848ae368fb3aae9520856ad: seven suites 46/46 tests. Three generation attempts: OpenRouter liquid/lfm-3-1.7b:free HTTP404, Gemini gemini-2.5-flash-lite HTTP404, Alibaba qwen3.6-flash HTTP403. All metadata HTTP200, all runtime review_ready and replay without new stages; zero accepted responses or new records. Error body discarded by prior adapter; exact causes unknown. Preserve Groq earlier accepted 174 tokens. No paid fallback, no claim of zero billing attested. Do not retry providers in next gate. Added allowlisted diagnostics and strict one-to-one Trivy native/SARIF representation matching; actual archived-artifact acceptance pending.
+
+## B3 dependency representation acceptance
+
+6e5f8b8a1b6750931aa4e442e615044e04d5bbee: 46/46 focused tests, three four-stage workflows, 10 native/SARIF representation pairs -> 10 dependency cases (previously 20), 74 catalog queries and 48 hits, one Java verified source location and one restricted secret, all replays no new stages. No model or scanner requests. Local summary product-b3-runtime-jbckd501. New semantic/governance/API batch not yet executed.
