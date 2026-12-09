@@ -68,3 +68,59 @@ class RuntimeAcceptanceTest(unittest.TestCase):
             self.assertEqual(stat.S_IMODE(dest.stat().st_mode),0o700)
             for p in dest.rglob("*"):
                 self.assertEqual(stat.S_IMODE(p.stat().st_mode),0o700 if p.is_dir() else 0o644)
+
+
+    def runtime_fixture(self):
+        import json
+        from benchmark.operational_checkpoint import runtime_evidence
+        tmp=tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root=Path(tmp.name)
+        root.chmod(0o700)
+        path=root/"receipt.json"
+        image="sha256:"+"a"*64
+        candidate="b"*40
+        data={"schema":"appsec.runtime-acceptance.v1","status":"verified","phase":"completed",
+              "engine_commit":ACCEPTED,"accepted_tests":212,"accepted_suites":39,
+              "source_sha256":"c"*64,"image_id":image,"production_approved":False,
+              "service_cutover_performed":False,"model_requests":0,"build_performed":False,
+              "smoke":{"schema":"appsec.container-smoke.v1","status":"verified",
+                       "engine_commit":ACCEPTED,"image_id":image,"events_before":8,"events_after":9,
+                       "actual_http":True,"source_unchanged":True,"cross_scope_denied":True,
+                       "viewer_write_denied":True,"stale_edit_rejected":True,"production_approved":False,
+                       "downloads":0,"external_writes":0,"files_verified":1}}
+        def run(*,payloads=None,dockerfiles=None):
+            path.write_text(json.dumps(data))
+            path.chmod(0o600)
+            with patch("benchmark.operational_checkpoint.accepted_input",
+                       return_value=(root,root/"db","c"*64)), \
+                 patch("benchmark.operational_checkpoint.blob",
+                       side_effect=dockerfiles or [b"same",b"same"]), \
+                 patch("benchmark.operational_checkpoint.expected_payload",
+                       side_effect=payloads or [{"server.py":"x"},{"server.py":"x"}]):
+                return runtime_evidence(root,path,image,candidate,root=root)
+        return data,run
+
+    def test_runtime_receipt_reused_only_for_identical_payload(self):
+        data,run=self.runtime_fixture()
+        result=run()
+        self.assertEqual(result["status"],"verified_unchanged_deployment_payload")
+        self.assertEqual(result["new_container_runs"],0)
+        self.assertFalse(result["production_approved"])
+
+    def test_runtime_receipt_rejects_changed_payload_or_dockerfile(self):
+        data,run=self.runtime_fixture()
+        with self.assertRaises(ValueError):
+            run(payloads=[{"server.py":"x"},{"server.py":"y"}])
+        with self.assertRaises(ValueError):
+            run(dockerfiles=[b"old",b"new"])
+
+    def test_runtime_receipt_rejects_missing_http_or_mismatched_image(self):
+        data,run=self.runtime_fixture()
+        data["smoke"]["actual_http"]=False
+        with self.assertRaises(ValueError):
+            run()
+        data["smoke"]["actual_http"]=True
+        data["smoke"]["image_id"]="sha256:"+"d"*64
+        with self.assertRaises(ValueError):
+            run()
