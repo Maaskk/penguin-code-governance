@@ -54,6 +54,7 @@ def pilot(job, product, product_name, engagement, engagement_name, *,
         return send(*args)
     result["status"] = "incomplete"
     seen_tests, seen_imports = set(), set()
+    created_identity = {}
     try:
         # Validate every plan/destination before any writes. send_once also
         # checks destination immediately before its own durable reservation.
@@ -75,15 +76,21 @@ def pilot(job, product, product_name, engagement, engagement_name, *,
             require(iid not in seen_imports, "Repeated remote import history ID")
             seen_imports.add(iid)
             counts = checked["action_counts"]
+            identities = checked["action_identity_sha256"]
             # The import phase is deliberately strict: a fresh dedicated test
             # must have created exactly the accepted synthetic observations.
             if p["operation"] == "import":
-                require(tid not in seen_tests and counts["created"] == p["observations"],
+                require(tid not in seen_tests and counts["created"] == p["observations"]
+                        and counts["untouched"] == counts["closed"] == counts["reactivated"] == 0,
                         "Fresh test or expected created observations not established")
                 seen_tests.add(tid)
+                created_identity[tid] = identities["created"]
             else:
-                require(tid == p["test"] and counts["created"] == 0,
-                        "Reimport changed test or created unexpected observations")
+                require(tid == p["test"] and counts["created"] == counts["closed"] == counts["reactivated"] == 0
+                        and counts["untouched"] == p["observations"]
+                        and identities["untouched"] == created_identity[tid],
+                        "Reimport did not preserve the exact original finding identities")
+                step["finding_identity_preserved"] = True
             # Repeat exact plan against the same outbox and prove no POST.
             writes = result["remote_writes_attempted"]
             replay = send_once(outbox, base, token, job, plan, read_scope=scoped, send=post)

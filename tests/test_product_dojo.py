@@ -103,4 +103,21 @@ class ProductDojoTest(unittest.TestCase):
         self.send.assert_not_called()
 
 
+    def test_duplicate_action_identity_and_background_import_fail_closed(self):
+        plan=self.plan()
+        send_once(self.outbox,BASE,TOKEN,self.job,plan,read_scope=self.read,send=self.send)
+        row={"id":50,"test":30,"commit_hash":plan["payload"]["commit"],"type":"import",
+             "test_import_finding_action_set":[{"finding":1,"action":"N"},{"finding":1,"action":"N"}]}
+        result=reconcile(self.outbox,BASE,TOKEN,self.job,plan,read_scope=self.read,read_import=Mock(return_value=row))
+        self.assertEqual(result["status"],"manual_reconciliation_required")
+        self.assertFalse(result["retry_authorized"])
+        another=self.root/"background.sqlite"
+        send_once(another,BASE,TOKEN,self.job,plan,read_scope=self.read,
+                  send=Mock(return_value={"test_id":30,"engagement_id":20,"test_import_id":50,"background_import":True}))
+        reader=Mock()
+        result=reconcile(another,BASE,TOKEN,self.job,plan,read_scope=self.read,read_import=reader)
+        self.assertEqual(result["status"],"manual_reconciliation_required")
+        reader.assert_not_called()
+
+
 del Fixture

@@ -229,7 +229,8 @@ def reconcile(database,base,token,job,plan,*,read_scope=get_scope_record,read_im
     result={"job":key,"outbox_status":saved["status"],"status":"manual_reconciliation_required",
             "remote_writes":0,"retry_authorized":False,"review_required":True}
     ack=saved["response"]
-    if saved["status"]!="acknowledged_needs_reconciliation" or not ack or not positive(ack.get("test_import_id")):
+    if (saved["status"]!="acknowledged_needs_reconciliation" or not ack
+            or ack.get("background_import") is not False or not positive(ack.get("test_import_id"))):
         return dict(result,reason="no_bound_import_history",remote_reads=0)
     tid=ack["test_id"];iid=ack["test_import_id"]
     try:
@@ -241,13 +242,21 @@ def reconcile(database,base,token,job,plan,*,read_scope=get_scope_record,read_im
         actions=record["test_import_finding_action_set"]
         require(isinstance(actions,list) and len(actions)<=10000)
         counts=Counter()
+        identities={kind:[] for kind in ACTIONS.values()}
+        seen=set()
         for row in actions:
-            require(positive(row["finding"]) and row["action"] in ACTIONS)
-            counts[ACTIONS[row["action"]]]+=1
+            finding=row["finding"]
+            require(positive(finding) and finding not in seen and row["action"] in ACTIONS,
+                    "Repeated or invalid import finding action")
+            seen.add(finding)
+            action=ACTIONS[row["action"]]
+            counts[action]+=1
+            identities[action].append(finding)
         counts={v:counts[v] for v in ACTIONS.values()}
+        identity_digests={kind:digest(encode(sorted(ids))) for kind,ids in identities.items()}
         return dict(result,status="unexpected_lifecycle_actions" if counts["closed"] or counts["reactivated"]
                     else "bound_history_observed",test_id=tid,test_import_id=iid,action_counts=counts,
-                    remote_reads=scope["remote_reads"]+1,remote_metadata_not_artifact_attestation=True)
+                    action_identity_sha256=identity_digests,remote_reads=scope["remote_reads"]+1,remote_metadata_not_artifact_attestation=True)
     except Exception:
         return dict(result,reason="remote_history_unavailable_or_mismatch",remote_reads=None)
 

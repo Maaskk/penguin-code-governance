@@ -183,6 +183,7 @@ class DojoHTTPTest(unittest.TestCase):
         self.assertEqual(len(self.server.tests), 3)
         self.assertEqual(len(self.server.history), 6)
         self.assertTrue(all(s["replay_zero_writes"] for s in r["steps"]))
+        self.assertTrue(all(s["finding_identity_preserved"] for s in r["steps"] if s["operation"]=="reimport"))
         self.assertNotIn(TOKEN, str(r))
         repeated = self.run_pilot(reimport=True)
         self.assertEqual(repeated["status"], "synthetic_lifecycle_verified", repeated)

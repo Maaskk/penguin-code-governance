@@ -36,7 +36,9 @@ class PilotTest(unittest.TestCase):
         is_import = p["operation"] == "import"
         return {"status": "bound_history_observed", "test_id": i,
                 "test_import_id": i if is_import else i + 10,
-                "action_counts": {"created": int(is_import), "closed": 0, "reactivated": 0, "untouched": int(not is_import)}}
+                "action_counts": {"created": int(is_import), "closed": 0, "reactivated": 0, "untouched": int(not is_import)},
+                "action_identity_sha256": {"created": str(i) if is_import else "empty",
+                                           "untouched": "empty" if is_import else str(i)}}
 
     def run_pilot(self, **kw):
         defaults = dict(mode="execute", base="http://127.0.0.1:8080", token="fixture",
@@ -87,3 +89,16 @@ class PilotTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.run_pilot(consent=False)
         self.scope.assert_not_called()
+
+
+    def test_reimport_same_count_different_identity_stops(self):
+        original=self.reconcile
+        def mismatch(*args,**kwargs):
+            r=original(*args,**kwargs)
+            if args[4]["payload"]["operation"]=="reimport":
+                r["action_identity_sha256"]["untouched"]="different"
+            return r
+        with patch("app.dojo_pilot.reconcile",side_effect=mismatch):
+            result=self.run_pilot(reimport=True)
+        self.assertEqual(result["status"],"incomplete")
+        self.assertEqual(result["remote_writes_attempted"],4)

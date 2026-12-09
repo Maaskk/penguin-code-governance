@@ -26,3 +26,5 @@ plans against duplicate POST. No automatic deletion or closure.
 Expected result: three imports, three reimports, six reconciled history
 records, zero replay writes and zero private repository exports. No actual
 DefectDojo parser acceptance until this runs on the operator's instance.
+
+Reconciliation now rejects duplicate finding-action rows and background import acknowledgements. It records SHA-256 over sorted numeric finding identities per action, not raw finding contents. For each reimport, the exact originally created finding set must be observed as untouched, with no created, closed or reactivated findings. Equal counts alone no longer establish lifecycle success.
