@@ -115,7 +115,7 @@ def dojo_stage(directory,project,job):
     return result
 
 
-def cycle(folder,candidate,review_args,runtime_args,*,reuse=None,dojo=None,
+def cycle(folder,candidate,review_args,runtime_args,*,reuse=None,dojo=None,intelligence_candidate=None,
           gate_check=release_gate,review_check=snapshot,runtime_check=runtime_evidence,
           resource_check=inspect,live_check=dojo_stage,revision_check=revision):
     folder=private_dir(folder)
@@ -157,6 +157,17 @@ def cycle(folder,candidate,review_args,runtime_args,*,reuse=None,dojo=None,
             "selected_secret_coverage":review["selected_secret_execution"]["repository_coverage"]}
     result["dojo_resources"]={k:resources[k] for k in ("status","checks","docker_memory_bytes",
                                                        "host_free_bytes","docker_cpus") if k in resources}
+    if intelligence_candidate is not None:
+        def preview():
+            from benchmark.intelligence_preview import run
+            preview_folder=folder/"intelligence"
+            preview_folder.mkdir(mode=0o700)
+            return run(preview_folder,intelligence_candidate,candidate,consent=True)
+        intel,iok=stage("intelligence_preview",preview,{"verified_offline_preview"})
+        result["intelligence_preview"]={k:intel[k] for k in ("status","phase","tests_total","suites_passed","suites_total","dependencies") if k in intel}
+    else:
+        iok=True
+        result["stages"]["intelligence_preview"]={"status":"not_requested"}
     if dojo is None:
         result["stages"]["dojo_live"]={"status":"not_requested"}
     elif not ready or not dok:
@@ -170,6 +181,7 @@ def cycle(folder,candidate,review_args,runtime_args,*,reuse=None,dojo=None,
     if ready and result["revision_unchanged"]:
         result["status"]="verified_offline" if dojo is None else (
             "verified_with_live_dojo" if result.get("dojo_lifecycle_verified") else "live_dojo_pending")
+    result["requested_checks_complete"]=ready and result["revision_unchanged"] and iok and (dojo is None or result.get("dojo_lifecycle_verified") is True)
     result["limitations"]=["local_consistency_not_attestation","historical_runtime_reuse",
                            "no_production_cutover","no_automatic_human_decisions",
                            "no_private_dojo_exports"]
@@ -190,6 +202,8 @@ def main():
     p.add_argument("--runtime-receipt",type=Path,required=True)
     p.add_argument("--image-id",required=True)
     p.add_argument("--reuse-gate",type=Path)
+    p.add_argument("--intelligence-candidate")
+    p.add_argument("--authorize-intelligence-preview",action="store_true")
     p.add_argument("--authorize-private-read",action="store_true",required=True)
     p.add_argument("--dojo-directory",type=Path)
     p.add_argument("--dojo-project")
@@ -201,6 +215,8 @@ def main():
         choices=[bool(a.dojo_directory),bool(a.dojo_project),a.authorize_disposable_dojo,
                  a.allow_image_downloads]
         require(all(choices) or not any(choices),"All four explicit Dojo options required together")
+        require(bool(a.intelligence_candidate)==a.authorize_intelligence_preview,
+                "Exact intelligence candidate and explicit execution consent required together")
         with worker_environment():
             from benchmark.product_operational import STATE
             state=private_dir(STATE)
@@ -209,13 +225,13 @@ def main():
             print("Cycle evidence: "+str(folder),flush=True,file=sys.stderr)
             dojo=(a.dojo_directory,a.dojo_project,state/"product-operational-w3d16qzn/job") if all(choices) else None
             result=cycle(folder,candidate,(a.job,a.database,a.session,a.repo,a.number,a.head,a.review_id),
-                         (a.accepted_runtime_gate,a.runtime_receipt,a.image_id),reuse=a.reuse_gate,dojo=dojo)
+                         (a.accepted_runtime_gate,a.runtime_receipt,a.image_id),reuse=a.reuse_gate,dojo=dojo,intelligence_candidate=a.intelligence_candidate)
     except KeyboardInterrupt:
         result={"status":"cancelled","production_approved":False}
     except Exception as exc:
         result={"status":"incomplete","reason":type(exc).__name__,"production_approved":False}
     print(json.dumps(result,indent=2))
-    return 0 if result["status"] in ("verified_offline","verified_with_live_dojo") else 2
+    return 0 if result.get("requested_checks_complete") is True else 2
 
 
 if __name__=="__main__":
