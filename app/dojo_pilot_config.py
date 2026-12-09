@@ -10,23 +10,36 @@ import json
 import os
 from pathlib import Path
 import secrets
+import re
 
 from .dojo_config_guard import (audit,app_image,PROJECT,VERSION,UPSTREAM,
                                 POSTGRES,VALKEY,VOLUMES,DJANGO,require)
 from .workspace_recovery import private_dir
 
 
-def configuration(source,project,django,nginx,http_port,tls_port):
+def new_credentials():
+    return {"database":secrets.token_hex(24),"django":secrets.token_hex(32),
+            "aes":secrets.token_hex(16),"admin":secrets.token_hex(24),
+            "jira":secrets.token_hex(24)}
+
+
+def configuration(source,project,django,nginx,http_port,tls_port,*,credentials=None):
     require(PROJECT.fullmatch(project) is not None,"Dedicated project required")
     require(type(http_port) is int and type(tls_port) is int and
             1024<=http_port<=65535 and 1024<=tls_port<=65535 and http_port!=tls_port,
             "Distinct local ports required")
     django=app_image(django,"django")
     nginx=app_image(nginx,"nginx")
-    password=secrets.token_hex(24)
+    credentials=new_credentials() if credentials is None else credentials
+    require(isinstance(credentials,dict) and set(credentials)=={"database","django","aes","admin","jira"}
+            and all(isinstance(credentials[k],str) and re.fullmatch(r"[0-9a-f]{%d}"%n,credentials[k])
+                    for k,n in (("database",48),("django",64),("aes",32),("admin",48),("jira",48)))
+            and len(set(credentials.values()))==5,"Invalid generated pilot credentials")
+    password=credentials["database"]
     shared={"DD_DATABASE_URL":"postgresql://defectdojo:"+password+"@postgres:5432/defectdojo",
-            "DD_SECRET_KEY":secrets.token_hex(32),
-            "DD_CREDENTIAL_AES_256_KEY":secrets.token_hex(16),
+            "DD_SECRET_KEY":credentials["django"],
+            "DD_CREDENTIAL_AES_256_KEY":credentials["aes"],
+            "DD_TRACK_IMPORT_HISTORY":"True",
             "DD_DATABASE_READINESS_TIMEOUT":"30"}
     cache={"DD_CELERY_BROKER_URL":"redis://valkey:6379/0","DD_CACHE_URL":"redis://valkey:6379/1"}
     settings={"type":"bind","source":str(source/"docker/extra_settings"),
@@ -59,7 +72,8 @@ def configuration(source,project,django,nginx,http_port,tls_port):
     services["initializer"]=svc(django,depends_on=depends("postgres"),
         entrypoint=wait("/entrypoint-initializer.sh",False),
         environment=dict(shared,DD_ADMIN_USER="admin",DD_ADMIN_MAIL="admin@defectdojo.local",
-                         DD_ADMIN_FIRST_NAME="Admin",DD_ADMIN_LAST_NAME="User",DD_INITIALIZE="true"),
+                         DD_ADMIN_FIRST_NAME="Admin",DD_ADMIN_LAST_NAME="User",DD_INITIALIZE="true",
+                         DD_ADMIN_PASSWORD=credentials["admin"],DD_JIRA_WEBHOOK_SECRET=credentials["jira"]),
         volumes=[dict(settings)])
     services["postgres"]=svc(POSTGRES,environment={"PGDATA":"/var/lib/postgresql/data",
         "POSTGRES_DB":"defectdojo","POSTGRES_USER":"defectdojo","POSTGRES_PASSWORD":password},
@@ -70,6 +84,20 @@ def configuration(source,project,django,nginx,http_port,tls_port):
             "networks":{"default":{"name":project+"_default"}}}
 
 
+def validate_generated(config,source,project):
+    """Reconstruct the entire source template; no arbitrary executable options."""
+    services=config["services"]
+    initializer=services["initializer"]["environment"]
+    credentials={"database":services["postgres"]["environment"]["POSTGRES_PASSWORD"],
+                 "django":initializer["DD_SECRET_KEY"],"aes":initializer["DD_CREDENTIAL_AES_256_KEY"],
+                 "admin":initializer["DD_ADMIN_PASSWORD"],"jira":initializer["DD_JIRA_WEBHOOK_SECRET"]}
+    ports={p["target"]:int(p["published"]) for p in services["nginx"]["ports"]}
+    expected=configuration(source,project,services["uwsgi"]["image"],services["nginx"]["image"],
+                           ports[8080],ports[8443],credentials=credentials)
+    require(config==expected,"Generated source configuration differs")
+    return audit(config,source,project)
+
+
 def create(directory,project,django,nginx,http_port=18080,tls_port=18443):
     directory=Path(directory).absolute()
     directory=private_dir(directory.parent)/directory.name
@@ -78,7 +106,7 @@ def create(directory,project,django,nginx,http_port=18080,tls_port=18443):
     directory.mkdir(mode=0o700)
     settings=directory/"docker/extra_settings"
     settings.mkdir(mode=0o700,parents=True)
-    report=audit(config,directory,project)
+    report=validate_generated(config,directory,project)
     raw=(json.dumps(config,indent=2,sort_keys=True)+"\n").encode()
     fd=os.open(directory/"compose.json",os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)
     with os.fdopen(fd,"wb") as f:

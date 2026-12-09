@@ -45,3 +45,29 @@ class PilotConfigTest(unittest.TestCase):
             create(root/"ok",PROJECT,DJANGO_IMAGE,NGINX_IMAGE)
             with self.assertRaises(ValueError):
                 create(root/"ok",PROJECT,DJANGO_IMAGE,NGINX_IMAGE)
+
+
+    def test_generated_template_rejects_command_and_credential_drift(self):
+        from app.dojo_pilot_config import validate_generated
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)/"pilot"
+            create(root,PROJECT,DJANGO_IMAGE,NGINX_IMAGE)
+            doc=json.loads((root/"compose.json").read_text())
+            self.assertEqual(validate_generated(doc,root,PROJECT)["status"],"configuration_shape_verified")
+            env=doc["services"]["initializer"]["environment"]
+            self.assertEqual(len(env["DD_ADMIN_PASSWORD"]),48)
+            self.assertEqual(len(env["DD_JIRA_WEBHOOK_SECRET"]),48)
+            self.assertEqual(env["DD_TRACK_IMPORT_HISTORY"],"True")
+            doc["services"]["uwsgi"]["entrypoint"]=["unexpected"]
+            with self.assertRaises(ValueError):
+                validate_generated(doc,root,PROJECT)
+
+    def test_generated_template_rejects_inconsistent_database_credentials(self):
+        from app.dojo_pilot_config import validate_generated
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)/"pilot"
+            create(root,PROJECT,DJANGO_IMAGE,NGINX_IMAGE)
+            doc=json.loads((root/"compose.json").read_text())
+            doc["services"]["celeryworker"]["environment"]["DD_DATABASE_URL"]="postgresql://different@postgres:5432/defectdojo"
+            with self.assertRaises(ValueError):
+                validate_generated(doc,root,PROJECT)

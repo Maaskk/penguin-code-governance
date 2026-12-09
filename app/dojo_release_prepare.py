@@ -14,7 +14,7 @@ import urllib.request
 from datetime import datetime,timezone
 
 from .dojo_config_guard import VERSION,UPSTREAM,DIGEST,MAX_CONFIG,audit,require
-from .dojo_pilot_config import create
+from .dojo_pilot_config import create,validate_generated
 from .dojo_preflight import inspect,local_socket,run_command
 from .workspace_recovery import private_dir,private_file
 
@@ -77,6 +77,7 @@ def verify_rendered(directory,project,raw):
     directory=private_dir(directory)
     source=private_file(directory/"compose.json",MAX_CONFIG)
     expected=json.loads(source.read_bytes())
+    validate_generated(expected,directory,project)
     actual=json.loads(raw)
     report=audit(actual,directory,project)
     for name,service in expected["services"].items():
@@ -85,7 +86,8 @@ def verify_rendered(directory,project,raw):
                 and row.get("environment",{})==service.get("environment",{})
                 and row.get("entrypoint")==service.get("entrypoint")
                 and not row.get("command"),"Effective service settings differ")
-    require(not any((directory/"docker/extra_settings").iterdir()),"Expected empty additional settings")
+    settings=directory/"docker/extra_settings"
+    require(not settings.is_symlink() and not any(settings.iterdir()),"Expected empty additional settings")
     return report
 
 
