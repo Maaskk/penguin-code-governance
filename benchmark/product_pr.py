@@ -17,7 +17,7 @@ from app.benchmark_preflight import check_images
 from app.product_dojo import build_plan as dojo_plan
 from benchmark.product_operational import SUITES as OPERATIONAL,CACHE,STATE,CATALOG,SNAPSHOT,git
 
-SUITES=("test_pull_request","test_ci_status","test_product_dojo")+OPERATIONAL
+SUITES=("test_pr_remote","test_pull_request","test_ci_status","test_product_dojo")+OPERATIONAL
 REPO="synthetic/operational-fixture"
 BANDIT="sha256:0c7bd774cb0a745cb8e8279867ae283ff6c210a23bac8e7f75acfd14f1b3283d"
 SECRET="credential.txt"
