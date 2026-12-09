@@ -34,7 +34,7 @@ class PullRequestTest(unittest.TestCase):
         return metadata(REPO,self.revisions["baseline"],self.revisions["introduced"])
 
     def invoke(self,doc=None):
-        def capture(checkout,rev,paths,out,policy,cache,*,allow_absent):
+        def capture(checkout,rev,paths,out,policy,cache,*,allow_absent,synthetic=False):
             self.assertTrue(allow_absent)
             r=self.fake_scan(checkout,rev,paths,out,policy,cache,synthetic=True)
             r["secret_present_count"]=1
@@ -97,6 +97,9 @@ class PullRequestTest(unittest.TestCase):
         d,reports=load_completed(self.job,REPO,7,self.revisions["introduced"])
         self.assertEqual(d["reports"]["ordinary"]["cases"],1)
         self.assertEqual(d["reports"]["restricted"]["cases"],1)
+        self.assertEqual(d["selected_secret_execution"]["common_selected_paths"],1)
+        self.assertEqual(d["selected_secret_execution"]["head"]["reported_observations"],1)
+        self.assertFalse(d["selected_secret_execution"]["automatic_closure"])
         self.assertNotIn("PRIVATE",str(d))
         self.assertFalse(d["production_approved"])
         scans={s:copy.deepcopy(first["outputs"]["scan_"+s]) for s in ("base","head")}

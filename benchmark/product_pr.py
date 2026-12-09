@@ -7,6 +7,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import zipfile
 
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
@@ -17,7 +18,7 @@ from app.benchmark_preflight import check_images
 from app.product_dojo import build_plan as dojo_plan
 from benchmark.product_operational import SUITES as OPERATIONAL,CACHE,STATE,CATALOG,SNAPSHOT,git
 
-SUITES=("test_pr_remote","test_pull_request","test_ci_status","test_product_dojo")+OPERATIONAL
+SUITES=("test_pr_secret_scope","test_pr_remote","test_pull_request","test_ci_status","test_product_dojo")+OPERATIONAL
 REPO="synthetic/operational-fixture"
 BANDIT="sha256:0c7bd774cb0a745cb8e8279867ae283ff6c210a23bac8e7f75acfd14f1b3283d"
 SECRET="credential.txt"
@@ -43,8 +44,7 @@ def fixture(folder):
     git(folder,"checkout","--detach",common)
     (folder/"demo.py").write_text("import hashlib\ndef f(data):\n    return hashlib.md5(data)\n")
     (folder/"Example.java").write_text('class Example { String algorithm = "MD5"; }\n')
-    # Marker is deliberately synthetic. Default Gitleaks rules may or may not
-    # report it; this gate requires exclusion, not a custom-rule detection.
+    # Authored synthetic marker; live fixture explicitly uses the synthetic rule.
     (folder/SECRET).write_text(MARKER+"\n")
     head=commit(folder,"head introduces source candidates")
     r={"id":21,"full_name":REPO}
@@ -144,7 +144,7 @@ def main():
             job=out/"job";job.mkdir(mode=0o700)
             print("Scanning diverged PR fixture, exact merge base and head",flush=True)
             args=(job,checkout,doc,REPO,7,[SECRET],a.catalog,a.bandit_image_id,a.trivy_cache)
-            r=run(*args)
+            r=run(*args,synthetic=True)
             summary["pipeline"]={k:v for k,v in r.items() if k!="outputs"};save()
             require(r["status"]=="review_ready" and r["completed"]==list(STAGES),"PR workflow incomplete")
             d,reports=load_completed(job,REPO,7,doc["head"]["sha"])
@@ -152,6 +152,14 @@ def main():
             require(d["scope"]["base"]["secret_status"]=="selected_scope_absent" and d["scope"]["base"]["secret_present"]==0 and
                     d["scope"]["head"]["secret_status"]=="selected_scope_scanned" and d["scope"]["head"]["secret_present"]==1,
                     "Expected added secret-scope file")
+            restricted=reports["restricted"][0]
+            coverage=d["selected_secret_execution"]
+            require(d["synthetic_secret_policy"] is True and coverage["added_selected_paths"]==1 and
+                    coverage["base"]["reported_observations"]==0 and coverage["head"]["reported_observations"]==1 and
+                    coverage["repository_coverage"]=="not_established" and not coverage["automatic_closure"] and
+                    len(restricted["findings"])==1 and restricted["findings"][0]["file"]==SECRET and
+                    restricted["findings"][0]["state"]=="Baseline unavailable",
+                    "Synthetic restricted detection/coverage verification failed")
             ordinary=reports["ordinary"][0]
             require(all(v=="complete" for v in ordinary["tools"].values()),"Incomplete ordinary scan")
             for tool,rule in (("semgrep","review-md5"),("bandit","B324"),("pmd","WeakDigestLiteral")):
@@ -162,8 +170,14 @@ def main():
             require(all(x["file"] not in (SECRET,"base-only.txt") for x in ordinary["findings"]),"Incorrect scan input")
             require(all(MARKER.encode() not in p.read_bytes() for p in job.rglob("*.json") if p.is_file()),
                     "Marker leaked into JSON")
+            for archive in job.rglob("*.zip"):
+                with zipfile.ZipFile(archive) as z:
+                    require(all(MARKER.encode() not in z.read(name) for name in z.namelist()),"Marker leaked into bundle")
+            summary["secret_acceptance"]={"status":"verified","synthetic_rule":True,
+                "selected_base_absent":True,"selected_head_observations":1,"marker_absent_from_json_and_bundles":True,
+                "repository_coverage":"not_established","automatic_closure":False}
             summary["dossier"]=d;save()
-            replay=run(*args)
+            replay=run(*args,synthetic=True)
             require(replay["status"]=="review_ready" and not replay["executed_stages"] and
                     replay["new_scanner_invocations"]==0 and replay["outputs"]==r["outputs"],"PR replay failed")
             summary["replay"]={"status":"verified","new_scanner_invocations":0}
