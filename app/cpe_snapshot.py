@@ -166,6 +166,7 @@ def _ingest(
     batch_size=100,
     timeout=120,
     interrupt_after=None,
+    previous=None,
 ):
     """Replay from start, skip committed identical rows; publication uses exclusive link."""
     destination = Path(destination)
@@ -196,6 +197,39 @@ def _ingest(
             meta_sha256=hashlib.sha256(raw_meta).hexdigest(),
         )
     identity = dict(parser=PARSER, catalog_snapshot=catalog_snapshot, sources=manifests)
+    prior_manifest = None
+    if previous is not None:
+        previous = Path(previous)
+        require(
+            previous.is_file() and not previous.is_symlink(),
+            "Prior snapshot unavailable",
+        )
+        with closing(
+            sqlite3.connect(previous.resolve().as_uri() + "?mode=ro", uri=True)
+        ) as prior_db:
+            require(
+                prior_db.execute("PRAGMA integrity_check").fetchone() == ("ok",),
+                "Prior snapshot corrupt",
+            )
+            prior_manifest = json.loads(
+                prior_db.execute("SELECT body FROM manifest").fetchone()[0]
+            )
+        require(
+            prior_manifest.get("complete") is True
+            and prior_manifest["catalog_snapshot"] == catalog_snapshot,
+            "Prior catalog identity mismatch",
+        )
+        for kind, meta in manifests.items():
+            old = prior_manifest["sources"][kind]
+            require(
+                datetime.fromisoformat(meta["version"].replace("Z", "+00:00"))
+                >= datetime.fromisoformat(old["version"].replace("Z", "+00:00")),
+                "Feed version regression",
+            )
+            require(
+                meta["version"] != old["version"] or meta["sha256"] == old["sha256"],
+                "Changed content under unchanged feed version",
+            )
     binding = hashlib.sha256(encoded(identity).encode()).hexdigest()
     staging = destination.with_name(destination.name + ".partial")
     require(not staging.is_symlink(), "Unsafe staging path")
@@ -265,6 +299,12 @@ def _ingest(
                 sha_file(path) == manifests[kind]["compressed_sha256"],
                 "Source changed during import",
             )
+        if prior_manifest:
+            for kind, count in counts.items():
+                require(
+                    count["unique"] >= prior_manifest["counts"][kind]["unique"] * 0.8,
+                    "Unexpected source shrinkage exceeds 20 percent",
+                )
         identity.update(
             counts=counts, unresolved_links=unresolved, snapshot=binding, complete=True
         )

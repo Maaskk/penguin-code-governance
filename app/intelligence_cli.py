@@ -101,6 +101,7 @@ def main(argv=None):
         else:
             command.add_argument("--receipt", required=True)
     command = commands.add_parser("cpe-import")
+    command.add_argument("--previous")
     for name in (
         "dictionary",
         "dictionary-meta",
@@ -133,6 +134,7 @@ def main(argv=None):
                     "match": (Path(args.match), read_meta(args.match_meta)),
                 },
                 args.catalog_snapshot,
+                previous=args.previous,
             )
             print(encoded(dict(manifest=result, database_sha256=sha_file(args.output))))
             return 0

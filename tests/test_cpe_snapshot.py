@@ -52,6 +52,21 @@ def feeds(root, *, duplicate=False, conflict=False, orphan=False):
 
 
 class CpeSnapshotTest(unittest.TestCase):
+    def test_refresh_replay_and_source_version_guard(self):
+        data = feeds(self.root)
+        first = ingest(self.dest, data, "a" * 64)
+        second = ingest(self.root / "new.sqlite", data, "a" * 64, previous=self.dest)
+        self.assertEqual(first["snapshot"], second["snapshot"])
+        before = self.dest.read_bytes()
+        path, meta = data["dictionary"]
+        data["dictionary"] = (
+            path,
+            meta.replace(b"2026-01-01T00:00:00Z", b"2025-01-01T00:00:00Z"),
+        )
+        with self.assertRaises(ValueError):
+            ingest(self.root / "stale.sqlite", data, "a" * 64, previous=self.dest)
+        self.assertEqual(self.dest.read_bytes(), before)
+
     def test_record_validation_and_deprecation(self):
         body = dict(
             cpeNameId=ID,
