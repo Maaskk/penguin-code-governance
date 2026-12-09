@@ -157,6 +157,41 @@ def pinned_images(prefix,source,*,run=run_command):
     return result
 
 
+def decode_sequence(raw,count):
+    decoder=json.JSONDecoder()
+    result=[]
+    for _ in range(count):
+        raw=raw.lstrip()
+        value,end=decoder.raw_decode(raw)
+        result.append(value)
+        raw=raw[end:]
+    require(not raw.strip(),"Unexpected Docker inspect data")
+    return result
+
+
+def runtime_binding(prefix,directory,project,source,image_ids,*,run=run_command):
+    """Bind actual service IDs, image IDs, project labels and host ports."""
+    result={}
+    for service in sorted(SERVICES):
+        ident=run(compose(prefix,directory,project)+["ps","--all","--quiet",service])
+        require(re.fullmatch(r"[0-9a-f]{12,64}",ident),"Expected one dedicated service container")
+        raw=run(prefix+["inspect","--type","container","--format",
+            "{{json .Id}} {{json .Image}} {{json .Config.Labels}} {{json .HostConfig.PortBindings}} {{json .HostConfig.Privileged}} {{json .HostConfig.NetworkMode}}",ident])
+        cid,image,labels,ports,privileged,network=decode_sequence(raw,6)
+        require(re.fullmatch(r"[0-9a-f]{64}",cid) and cid.startswith(ident)
+                and image==image_ids[source["services"][service]["image"]]
+                and labels.get("com.docker.compose.project")==project
+                and labels.get("com.docker.compose.service")==service
+                and privileged is False and network==project+"_default",
+                "Runtime service identity differs")
+        expected={str(p["target"])+"/tcp":[{"HostIp":"127.0.0.1","HostPort":str(p["published"])}]
+                  for p in source["services"][service].get("ports",[])}
+        require((ports or {})==expected,"Runtime host port binding differs")
+        result[service]={"container_id":cid,"image_id":image}
+    require(len({v["container_id"] for v in result.values()})==7,"Duplicate container identities")
+    return result
+
+
 def parse_ps(raw,project):
     require(isinstance(raw,str) and 0<len(raw)<=16384,"Missing service inventory")
     if raw.lstrip().startswith("["):
@@ -271,6 +306,8 @@ def install(directory,project,*,consent=False,allow_downloads=False,
         step(command+["up","--detach","--no-build","--pull","never"],attempt/"up.log",1200)
         result["phase"]="http_readiness"
         result["runtime"]=running_ready(prefix,directory,project,source,run=run,probe=probe)
+        result["runtime_binding"]=runtime_binding(prefix,directory,project,source,
+                                                  result["pinned_image_ids"],run=run)
         result["phase"]="completed"
         result["status"]="local_pilot_running"
         result["limitations"]=["storage_estimate_not_volume_guarantee","registry_identity_not_signed_provenance",

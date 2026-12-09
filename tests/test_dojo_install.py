@@ -84,6 +84,7 @@ class InstallTest(unittest.TestCase):
              patch("app.dojo_install.render",side_effect=lambda d,p,**kw:(d/"effective.json").read_bytes()), \
              patch("app.dojo_install.assert_fresh"),patch("app.dojo_install.assert_ports"), \
              patch("app.dojo_install.pinned_images",return_value={"fixture":"sha256:"+"c"*64}), \
+             patch("app.dojo_install.runtime_binding",return_value={"fixture":"identity"}), \
              patch("app.dojo_install.running_ready",return_value={"services":states,"unauthenticated_api_status":401}):
             r=install(self.directory,PROJECT,consent=True,allow_downloads=True,step=step,
                       measure=lambda _:30*1024**3)
@@ -106,3 +107,27 @@ class InstallTest(unittest.TestCase):
         self.assertEqual(len(pinned_images(["docker"],source,run=run)),4)
         with self.assertRaises(ValueError):
             pinned_images(["docker"],source,run=lambda _:json.dumps("sha256:"+"c"*64)+' "linux" "arm64" []')
+
+
+    def test_running_container_binding_rejects_public_ports(self):
+        from app.dojo_install import runtime_binding
+        source=json.loads((self.directory/"compose.json").read_text())
+        image_ids={r["image"]:"sha256:"+"c"*64 for r in source["services"].values()}
+        names=sorted(SERVICES)
+        ids={name:("%064x"%(i+1)) for i,name in enumerate(names)}
+        public=False
+        def run(args):
+            if "ps" in args:
+                return ids[args[-1]]
+            name=next(k for k,v in ids.items() if v==args[-1])
+            ports={str(p["target"])+"/tcp":[{"HostIp":"0.0.0.0" if public else "127.0.0.1",
+                                           "HostPort":p["published"]}]
+                   for p in source["services"][name].get("ports",[])}
+            values=[ids[name],image_ids[source["services"][name]["image"]],
+                    {"com.docker.compose.project":PROJECT,"com.docker.compose.service":name},
+                    ports,False,PROJECT+"_default"]
+            return " ".join(json.dumps(v) for v in values)
+        self.assertEqual(len(runtime_binding(["docker"],self.directory,PROJECT,source,image_ids,run=run)),7)
+        public=True
+        with self.assertRaises(ValueError):
+            runtime_binding(["docker"],self.directory,PROJECT,source,image_ids,run=run)
