@@ -24,7 +24,7 @@ class ProductDojoTest(unittest.TestCase):
         self.rows={("products",10):{"id":10,"name":"Synthetic product"},
                    ("engagements",20):{"id":20,"product":10,"name":"Fixture engagement"},
                    ("tests",30):{"id":30,"engagement":20,"test_type":40},
-                   ("test_types",40):{"id":40,"name":"semgrep (SARIF)"}}
+                   ("test_types",40):{"id":40,"name":"semgrep Scan (SARIF)"}}
         self.read=Mock(side_effect=lambda base,token,kind,ident:self.rows[(kind,ident)])
         self.send=Mock(return_value={"test_id":30,"engagement_id":20,"test_import_id":50})
 
@@ -34,7 +34,7 @@ class ProductDojoTest(unittest.TestCase):
     def test_exact_fixture_and_no_raw_messages(self):
         plan=self.plan()
         p=plan["payload"]
-        self.assertEqual(p["expected_test_type"],"semgrep (SARIF)")
+        self.assertEqual(p["expected_test_type"],"semgrep Scan (SARIF)")
         self.assertEqual(p["fields"]["scan_type"],"SARIF")
         self.assertEqual(p["fields"]["close_old_findings"],"false")
         self.assertEqual(p["fields"]["do_not_reactivate"],"true")

@@ -67,9 +67,11 @@ def load_fixture(job,tool):
     require(plan["schema"]=="appsec.dojo-product-dry-run.v1" and plan["commit"]==body["commit"]
             and plan["report_binding"]==binding(report) and record in plan["files"]
             and read(exports/record["file"])==raw,"Export differs from accepted projection")
+    # The historic dry-run label is preserved above; the actual importer
+    # derives "{driver name} Scan (SARIF)" for these simple driver names.
     return {"repository":REPO,"commit":body["commit"],"receipt":ACCEPTED_RECEIPT,
             "report_binding":binding(report),"tool":tool,"artifact_sha256":record["sha256"],
-            "expected_test_type":record["expected_test_type"],"observations":count},raw
+            "expected_test_type":tool+" Scan (SARIF)","observations":count},raw
 
 
 def positive(n):
@@ -77,7 +79,7 @@ def positive(n):
 
 
 def name(s):
-    return isinstance(s,str) and 1<=len(s)<=160 and s.strip()==s and all(32<=ord(c)!=127 for c in s)
+    return isinstance(s,str) and 1<=len(s)<=160 and s.strip()==s and all(32<=ord(c)<127 for c in s)
 
 
 def build_plan(job,tool,product,product_name,engagement,engagement_name,operation="import",test=None):

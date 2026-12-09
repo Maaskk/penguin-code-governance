@@ -30,3 +30,7 @@ PR-triggered workflows are not inherently trusted; internal bundle consistency d
 
 ## Acceptance
 bash scripts/product_pr.sh --live-pr uses 25 regression suites and a fresh local divergent synthetic PR with selected secret path added on head, previously accepted pinned images and cached intelligence. It checks source observations, retained dependencies, limited secret scope, four-stage replay, atomic two-receipt admission, scoped API. No downloads, hosted calls, real GitHub writes or deployment. Without flag only regression suites. Fresh test is same-repo-shaped fixture, not actual remote CI; live GitHub PR execution/merge/release remains pending.
+
+### Cross-stage evidence binding
+
+Before sealing or loading a completed job, verify the exact evidence member set and streaming SHA-256 of every SARIF, exit-code and dependency artifact in each review ZIP against both immutable scan-stage manifests. A separately valid bundle with different evidence is not sufficient. This is local consistency, not remote attestation.

@@ -9,9 +9,12 @@ import json
 import os
 from pathlib import Path
 import sqlite3
+import hashlib
+import zipfile
 
 from .durable_workflow import advance,digest,encode
-from .operational_scan import scan_revision,checked_scan,policy_binding,require,environment
+from .operational_scan import scan_revision,checked_scan,policy_binding,require,environment,TOOLS
+from .dependency_inventory import FILES
 from .operational_pipeline import review_pair,checked_review,code_binding,new_json,verified_json
 from .product_runtime import private_db,hashfile
 from .vulnerability_catalog import Catalog
@@ -85,6 +88,37 @@ def dossier(contract,scans,entries,reviews):
                 "no_automatic_closure_or_merge"]}
 
 
+def bind_review_artifacts(root,scans,reviews):
+    """Verify that the reviewed bytes are exactly the recorded scan-stage bytes."""
+    for label,(report,_) in reviews.items():
+        tools=("gitleaks",) if label=="restricted" else TOOLS
+        require(set(report["tools"])==set(tools),"Unexpected review tool scope")
+        expected={}
+        for side,record in scans.items():
+            for tool in tools:
+                source="secret" if label=="restricted" else tool
+                for ext in ("sarif","exitcode"):
+                    name=source+"."+ext
+                    if name in record["artifacts"]:
+                        expected[f"evidence/{side}-{tool}.{ext}"]=record["artifacts"][name]
+        if label=="ordinary":
+            for kind,name in FILES.items():
+                source="trivy.native.json" if kind=="trivy" else name
+                for original,member in ((source,name),(str(Path(source).with_suffix(".exitcode")),str(Path(name).with_suffix(".exitcode")))):
+                    if original in scans["head"]["artifacts"]:
+                        expected["evidence/"+member]=scans["head"]["artifacts"][original]
+        with zipfile.ZipFile(root/"review_pr"/label/"bundle.zip") as archive:
+            names=archive.namelist()
+            require(len(names)==len(set(names)) and set(names)==set(expected)|{"report.json"},
+                    "Review artifact set differs from scan stages")
+            for member,checksum in expected.items():
+                h=hashlib.sha256()
+                with archive.open(member) as f:
+                    for chunk in iter(lambda:f.read(1024*1024),b""):
+                        h.update(chunk)
+                require(h.hexdigest()==checksum,"Review artifact differs from scan stage")
+
+
 def verify_outputs(root,contract,outputs):
     scans={s:scan_check(root,s,contract,outputs["scan_"+s]) for s in ("base","head") if "scan_"+s in outputs}
     reviews={}
@@ -95,6 +129,7 @@ def verify_outputs(root,contract,outputs):
             require(folder.is_dir() and not folder.is_symlink() and (folder/"bundle.zip").is_file() and not (folder/"bundle.zip").is_symlink(),"Invalid review bundle path")
         reviews=checked_review(root,"review_pr",outputs["review_pr"],contract["pr"]["repo"],contract["pr"]["head"])
         require(set(scans)=={"base","head"},"Incomplete scan stages")
+        bind_review_artifacts(root,scans,reviews)
     if "seal" in outputs:
         expected=dossier(contract,scans,outputs["review_pr"],reviews)
         require(verified_json(root/"dossier.json",outputs["seal"]["sha256"])==expected,"Dossier mismatch")

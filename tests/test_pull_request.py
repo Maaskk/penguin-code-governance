@@ -9,7 +9,7 @@ import unittest
 from unittest.mock import patch
 
 from app.pr_intake import normalize,bind
-from app.product_pr import run,load_completed,STAGES
+from app.product_pr import run,load_completed,STAGES,bind_review_artifacts
 from app.durable_workflow import encode,digest
 from app.product_runtime import hashfile
 from app.operational_scan import selected_tree,tree
@@ -99,6 +99,11 @@ class PullRequestTest(unittest.TestCase):
         self.assertEqual(d["reports"]["restricted"]["cases"],1)
         self.assertNotIn("PRIVATE",str(d))
         self.assertFalse(d["production_approved"])
+        scans={s:copy.deepcopy(first["outputs"]["scan_"+s]) for s in ("base","head")}
+        bind_review_artifacts(self.job,scans,reports)
+        scans["base"]["artifacts"]["semgrep.exitcode"]="0"*64
+        with self.assertRaisesRegex(ValueError,"differs from scan stage"):
+            bind_review_artifacts(self.job,scans,reports)
         with self.assertRaises(ValueError):
             load_completed(self.job,REPO,8,self.revisions["introduced"])
         with self.assertRaises(ValueError):
