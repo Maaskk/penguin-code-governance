@@ -71,3 +71,21 @@ class PilotConfigTest(unittest.TestCase):
             doc["services"]["celeryworker"]["environment"]["DD_DATABASE_URL"]="postgresql://different@postgres:5432/defectdojo"
             with self.assertRaises(ValueError):
                 validate_generated(doc,root,PROJECT)
+
+
+    def test_parent_alias_preserves_exact_source_template(self):
+        from app.dojo_pilot_config import validate_generated
+        with tempfile.TemporaryDirectory() as tmp:
+            parent=Path(tmp)/"real"
+            parent.mkdir(mode=0o700)
+            alias=Path(tmp)/"alias"
+            alias.symlink_to(parent,target_is_directory=True)
+            root=alias/"pilot"
+            create(root,PROJECT,DJANGO_IMAGE,NGINX_IMAGE)
+            doc=json.loads((root/"compose.json").read_text())
+            self.assertEqual(validate_generated(doc,root,PROJECT)["status"],
+                             "configuration_shape_verified")
+            self.assertEqual(doc["services"]["initializer"]["volumes"][0]["source"],
+                             str(parent.resolve()/"pilot/docker/extra_settings"))
+            self.assertEqual(validate_generated(doc,parent/"pilot",PROJECT)["status"],
+                             "configuration_shape_verified")

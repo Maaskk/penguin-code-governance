@@ -86,6 +86,7 @@ def configuration(source,project,django,nginx,http_port,tls_port,*,credentials=N
 
 def validate_generated(config,source,project):
     """Reconstruct the entire source template; no arbitrary executable options."""
+    source=private_dir(source)
     services=config["services"]
     initializer=services["initializer"]["environment"]
     credentials={"database":services["postgres"]["environment"]["POSTGRES_PASSWORD"],

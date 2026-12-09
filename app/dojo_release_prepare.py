@@ -94,7 +94,7 @@ def verify_rendered(directory,project,raw):
 def prepare(directory,project,*,consent=False,read=metadata,render_config=render,preflight=inspect):
     require(consent is True,"Explicit public registry metadata consent required")
     directory=Path(directory).absolute()
-    private_dir(directory.parent)
+    directory=private_dir(directory.parent)/directory.name
     require(not directory.exists() and not directory.is_symlink(),"New pilot directory required")
     resources=preflight(directory.parent)
     require(resources.get("architecture") in ("amd64","x86_64"),"AMD64 local Docker required")

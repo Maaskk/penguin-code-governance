@@ -256,7 +256,7 @@ class PullRequestTest(unittest.TestCase):
         args=(self.job,path,session,REPO,7,head,result["id"])
         with patch.object(store,"DB",path),patch.dict(os.environ,{}):
             target,_=prepare(*args,"reviewer","long-local-password-123")
-            self.assertEqual(target,session/"workspace.sqlite")
+            self.assertEqual(target,(session/"workspace.sqlite").resolve(strict=True))
             audit=check_session(*args)
             self.assertEqual(audit["status"],"verified")
             self.assertEqual(audit["session_human_events"],0)
