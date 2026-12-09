@@ -32,6 +32,7 @@ def main():
     suites = unittest.TestSuite()
     for pattern in (
         "test_cpe_snapshot.py",
+        "test_cpe_lookup.py",
         "test_cpe_documents.py",
         "test_dependency_assessment.py",
         "test_intelligence_cli.py",
