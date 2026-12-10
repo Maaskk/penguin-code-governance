@@ -28,7 +28,7 @@ def main():
             except httpx.TransportError:
                 time.sleep(.2)
         path = "/api/workspace/"+run+"/audit-jobs"
-        payload = {"profile":"public_java_rescan","inference":os.getenv("RC_INFERENCE","offline")}
+        payload = {"profile":os.getenv("RC_PROFILE","public_java_rescan"),"inference":os.getenv("RC_INFERENCE","offline")}
         def admit():
             r = client.post(path,json=payload)
             r.raise_for_status()
@@ -50,8 +50,10 @@ def main():
             raise RuntimeError("Fresh scanner did not succeed")
         key = record["report_id"]
         report = client.get("/api/report",params={"run":key}).raise_for_status().json()
-        if report["tools"]["codeql"] != "incomplete" or not report["codeql_diagnostics"]:
+        if payload["profile"]=="public_java_rescan" and (report["tools"]["codeql"] != "incomplete" or not report["codeql_diagnostics"]):
             raise RuntimeError("Lost CodeQL diagnostic evidence")
+        if payload["profile"]=="public_java_context" and scanners["codeql"]["issue"]:
+            raise RuntimeError(scanners["codeql"]["issue"])
         decision = {"expected_version":0,"status":"deferred","priority":"warning",
                     "reason":"Acceptance reviewer requested manual verification."}
         endpoint = "/api/runs/"+key+"/findings/"+report["reviews"][0]["id"]+"/decision"
@@ -66,7 +68,8 @@ def main():
                    "observations":len(report["findings"]),"review_groups":len(report["reviews"]),
                    "diagnostics":len(report["codeql_diagnostics"]),"reflection":reflection["status"],
                    "model_requests":reflection["model_requests"],"human_decisions_exercised":1,
-                   "automatic_decisions":0,"fresh_scanners":["semgrep","pmd"],"archived_scanners":["codeql"]}
+                   "automatic_decisions":0,"fresh_scanners":[t for t,v in scanners.items() if v["origin"]=="worker_execution"],
+                   "archived_scanners":[t for t,v in scanners.items() if v["origin"]=="admitted_artifact"]}
         (root/"receipt.json").write_text(json.dumps(receipt,indent=2))
         print(json.dumps(receipt))
 

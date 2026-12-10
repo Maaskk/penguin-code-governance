@@ -21,7 +21,7 @@ def public_snapshot(report):
             report.get("snapshot_scope") == "public_owasp_digest_cohort")
 
 
-def live_java(report, checkout, folder, check):
+def live_java(report, checkout, folder, check, *, context=False):
     if not public_snapshot(report):
         raise ValueError("Public snapshot required")
     source = GitEvidence(checkout, report["commit"])
@@ -75,6 +75,13 @@ def live_java(report, checkout, folder, check):
                                  policy_sha256=hashlib.sha256(policy.read_bytes()).hexdigest(),artifact=receipt)
     details["codeql"] = dict(origin="admitted_artifact",artifact=new["coverage"]["codeql"]["head"],
                              diagnostics=new["codeql_diagnostics"])
+    if context:
+        from .audit_codeql import scan
+        rows,receipt,notices,details["codeql"] = scan(source,paths,folder/"codeql",check)
+        new["findings"] = [r for r in new["findings"] if r["tool"]!="codeql"] + rows
+        new["coverage"]["codeql"] = {"head":receipt}
+        new["tools"]["codeql"] = "incomplete" if receipt["issues"] else "complete"
+        new["codeql_diagnostics"] = notices
     return new,dict(scanners=details,source_manifest=manifest)
 
 

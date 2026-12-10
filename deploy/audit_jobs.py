@@ -18,7 +18,7 @@ COLUMNS = "id,run,profile,inference,status,cursor,deadline,issue,report_id,versi
 
 class Admission(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    profile: Literal["admitted_evidence", "public_java_rescan"] = "admitted_evidence"
+    profile: Literal["admitted_evidence", "public_java_rescan", "public_java_context"] = "admitted_evidence"
     inference: Literal["hosted", "offline"] = "hosted"
 
 
@@ -66,7 +66,7 @@ def create(run: str, body: Admission, request: Request):
         report = authorized_report(db,run)
         if "gitleaks" in report["tools"]:
             raise HTTPException(422, "Restricted secret reports require the existing restricted workflow")
-        if body.profile == "public_java_rescan" and ((report["repo"],report["commit"]) != PUBLIC or
+        if body.profile != "admitted_evidence" and ((report["repo"],report["commit"]) != PUBLIC or
                 report.get("snapshot_scope") != "public_owasp_digest_cohort"):
             raise HTTPException(422, "Trusted public Java snapshot required")
         existing = db.execute("SELECT id FROM audit_jobs WHERE run=? AND profile=? AND inference=?",

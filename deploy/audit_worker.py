@@ -68,11 +68,11 @@ def process(job, root, checkout):
         started = time.time()
         new = None
         if stage == "collect":
-            if job["profile"] == "public_java_rescan":
+            if job["profile"] != "admitted_evidence":
                 if not checkout or restricted:
                     raise ValueError("Fresh public scan unavailable")
                 batch = Path(tempfile.mkdtemp(prefix="scan-",dir=folder))
-                new,body = engine.live_java(report,checkout,batch,check)
+                new,body = engine.live_java(report,checkout,batch,check,context=job["profile"]=="public_java_context")
                 body["artifact_directory"] = batch.name
             else:
                 body = {"scanners":{tool:{"origin":"admitted_artifact","status":status,
