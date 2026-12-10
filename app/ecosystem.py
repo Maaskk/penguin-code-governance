@@ -6,6 +6,8 @@ rows join the existing report; dependency evidence stays a separate companion.
 from collections import Counter
 import hashlib
 import json
+import os
+import stat
 from pathlib import Path
 import re
 import shutil
@@ -22,7 +24,7 @@ from .dependency_inventory import parse_sbom,bounded,string
 RELEASES={
     "syft":("anchore/syft","v1.57.2","Apache-2.0"),
     "checkov":("bridgecrew/checkov","3.4.14","Apache-2.0"),
-    "zizmor":("ghcr.io/zizmorcore/zizmor","v1.33.1","MIT"),
+    "zizmor":("ghcr.io/zizmorcore/zizmor","1.33.1","MIT"),
     "osv":("ghcr.io/google/osv-scanner","v2.7.1","Apache-2.0"),
     "conftest":("openpolicyagent/conftest","v0.71.1","Apache-2.0")}
 ROOT=Path(__file__).resolve().parent
@@ -59,7 +61,7 @@ def location(value,manifest):
         parsed=urlsplit(value)
         require(not parsed.netloc and not parsed.query and not parsed.fragment,"Unsupported URI")
         value=unquote(parsed.path)
-    value=value.removeprefix("/src/").removeprefix("./")
+    value=unquote(value).removeprefix("/src/").removeprefix("./")
     require(value in manifest,"Location outside admitted scope")
     return value
 
@@ -87,26 +89,82 @@ def staged(item,side,manifest,tool,src):
     require(actual=={p:manifest[p] for p in chosen},"Companion source differs")
     return actual
 
+def copy_output(source,destination):
+    fd=os.open(source,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)
+    with os.fdopen(fd,"rb") as stream:
+        meta=os.fstat(stream.fileno())
+        require(stat.S_ISREG(meta.st_mode) and meta.st_nlink==1 and 0<meta.st_size<=MAX_SARIF_BYTES,
+                "Invalid scanner output file")
+        raw=stream.read(MAX_SARIF_BYTES+1)
+        require(len(raw)<=MAX_SARIF_BYTES,"Scanner output exceeds limit")
+    with destination.open("xb") as f:
+        f.write(raw)
+
+def checkov_diagnostics(native,doc):
+    reports=native if isinstance(native,list) else [native]
+    require(bool(reports) and len(reports)<=32,"Checkov native report missing")
+    issues=set()
+    total=0
+    for report in reports:
+        summary=report["summary"]
+        for key in ("passed","failed","skipped","parsing_errors"):
+            require(type(summary[key]) is int and summary[key]>=0,"Invalid Checkov counts")
+        total+=summary["failed"]+summary["skipped"]
+        if summary["parsing_errors"]:
+            issues.add("scanner_parse_error")
+        if summary["skipped"]:
+            issues.add("scanner_suppression")
+    require(total==sum(len(run["results"]) for run in doc["runs"]),"Checkov native and SARIF counts differ")
+    if not any(x["summary"]["passed"]+x["summary"]["failed"]+x["summary"]["skipped"] for x in reports):
+        issues.add("no_checks_reported")
+    return issues
+
 def run_sarif(tool,image,src,manifest,dest,check):
     if not manifest:
         return [],{"sha256":None,"issues":["not_applicable_scope"],"results_read":0},None
-    args=(["-d","/src","--framework","terraform","kubernetes","dockerfile","--skip-download",
-           "--download-external-modules","false","--soft-fail","-o","sarif"] if tool=="checkov"
-          else ["--offline","--no-config","--format","sarif"]+["/src/"+p for p in sorted(manifest)])
-    code=capture(dest,image,args,[(src,"/src","ro")],check=check)
+    native=None
+    if tool=="checkov":
+        # Checkov 3.4.14 runner_registry emits files, not pure SARIF stdout.
+        # Separate private output from read-only immutable source.
+        with tempfile.TemporaryDirectory() as tmp:
+            out=Path(tmp)/"out";out.mkdir(mode=0o777);out.chmod(0o777)
+            log=dest.with_suffix(".stdout")
+            args=["-d","/src","--framework","terraform","kubernetes","dockerfile","--skip-download",
+                  "--download-external-modules","false","--soft-fail","--custom-tool-name","Checkov",
+                  "-o","sarif","-o","json","--output-file-path","/out/results.sarif,/out/results.json"]
+            code=capture(log,image,args,[(src,"/src","ro"),(out,"/out","rw")],check=check)
+            try:
+                copy_output(out/"results.sarif",dest)
+                native=dest.with_suffix(".native.json")
+                copy_output(out/"results.json",native)
+            except (OSError,ValueError):
+                rows,receipt=read_scan(dest)
+                receipt["issues"]=sorted(set(receipt["issues"])|{"native_output_missing"})
+                return [],receipt,code
+        dest.with_suffix(".exitcode").write_text(str(code)+"\n")
+    else:
+        args=["--offline","--no-config","--no-ignores","--format","sarif"]+["/src/"+p for p in sorted(manifest)]
+        code=capture(dest,image,args,[(src,"/src","ro")],check=check)
     rows,receipt=read_scan(dest)
     try:
         doc=read_json(dest)
         require(doc["version"]=="2.1.0" and doc["runs"] and all(
             run["tool"]["driver"]["name"].lower()==tool for run in doc["runs"]),"Unexpected SARIF driver")
+        if native is not None:
+            receipt["issues"]=sorted(set(receipt["issues"])|checkov_diagnostics(read_json(native),doc))
     except (KeyError,ValueError,TypeError,AttributeError):
-        receipt["issues"]=sorted(set(receipt["issues"])|{"unexpected_sarif_driver"})
+        receipt["issues"]=sorted(set(receipt["issues"])|{"invalid_companion_report"})
         return [],receipt,code
     kept=[]
     for row in rows:
         try:
+            ref=row["source_ref"].split("#/runs/")[1].split("/")
+            raw_result=doc["runs"][int(ref[0])]["results"][int(ref[2])]
+            if raw_result.get("suppressions"):
+                receipt["issues"]=sorted(set(receipt["issues"])|{"scanner_suppression"})
+                continue
             row=dict(row,file=location(row["file"],manifest))
-        except ValueError:
+        except (ValueError,KeyError,IndexError,TypeError):
             receipt["issues"]=sorted(set(receipt["issues"])|{"outside_input_scope"})
         else:
             kept.append(row)

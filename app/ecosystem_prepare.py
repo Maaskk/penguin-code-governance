@@ -13,6 +13,7 @@ import shutil
 import subprocess
 import time
 import urllib.request
+import zipfile
 
 from .ecosystem import RELEASES,validate
 from .operational_scan import environment,image_id,hashfile
@@ -44,24 +45,32 @@ def inspect_digest(repo,tag):
     require(image_id(pinned)==image_id(repo+":"+tag),"Image identity differs")
     return pinned
 
+def verify_database(path):
+    require(path.is_file() and not path.is_symlink() and 0<path.stat().st_size<=LIMIT,
+            "Invalid local database")
+    with zipfile.ZipFile(path) as z:
+        names=z.infolist()
+        require(0<len(names)<=200000 and any(n.filename.endswith(".json") for n in names),
+                "Invalid OSV archive contents")
+    return {"sha256":hashfile(path),"bytes":path.stat().st_size}
+
 def database(path):
     path.parent.mkdir(mode=0o700,parents=True)
-    opener=urllib.request.build_opener(urllib.request.ProxyHandler({}),NoRedirect())
-    deadline=time.monotonic()+600
-    size=0
-    with opener.open(URL,timeout=30) as response,path.open("xb") as f:
-        require(response.status==200,"Database download failed")
-        while True:
-            require(time.monotonic()<deadline,"Database download timed out")
-            chunk=response.read(1024*1024)
-            if not chunk:
-                break
-            size+=len(chunk)
-            require(size<=LIMIT,"Database exceeds budget")
-            f.write(chunk)
-    with path.open("rb") as f:
-        require(size>0 and f.read(4)==b"PK\x03\x04","Invalid database archive")
-    return {"sha256":hashfile(path),"bytes":size}
+    partial=path.with_suffix(".partial")
+    require(not partial.exists() and not path.exists(),"New database path required")
+    # System curl uses the OS trust store on macOS; never disable TLS.
+    # Only public fixed URL; no redirect, no credentials, no source file upload.
+    try:
+        cmd=["curl","-q","--fail","--silent","--show-error","--proto","=https",
+             "--connect-timeout","20","--max-time","600","--max-filesize",str(LIMIT),
+             "--output",str(partial),URL]
+        subprocess.run(cmd,env=environment(),stdout=subprocess.DEVNULL,timeout=620,check=True)
+        result=verify_database(partial)
+        partial.chmod(0o600)
+        partial.rename(path)
+        return result
+    finally:
+        partial.unlink(missing_ok=True)
 
 def prepare(root,allow_downloads=False,osv_cache=None):
     root.mkdir(mode=0o700)
@@ -94,12 +103,12 @@ def prepare(root,allow_downloads=False,osv_cache=None):
                 require(shutil.disk_usage(root).free>=10*1024**3,"Host disk budget insufficient")
                 cache_result=database(target)
             else:
-                require(target.is_file() and not target.is_symlink() and 0<target.stat().st_size<=LIMIT,
-                        "Invalid local database")
-                cache_result={"sha256":hashfile(target),"bytes":target.stat().st_size}
+                cache_result=verify_database(target)
             cache_result["status"]="available"
-        except (ValueError,OSError) as exc:
+        except (ValueError,OSError,zipfile.BadZipFile,subprocess.SubprocessError) as exc:
             cache_result={"status":"unavailable","reason":type(exc).__name__}
+            if isinstance(exc,subprocess.CalledProcessError):
+                cache_result["curl_exit_code"]=exc.returncode
     config={"images":images,"osv_cache":str(cache) if cache_result["status"]=="available" else None}
     if images:
         validate(config)
