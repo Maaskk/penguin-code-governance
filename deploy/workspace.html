@@ -139,7 +139,8 @@ function intelligencePanel(panel) {
               const recovery=evidence.selection.withdrawal_recovery;
               fields(card,[['Archive-proven absent withdrawal',recovery.verified_absent],
                 ['Explicit withdrawal preserved',recovery.explicit_withdrawal_preserved],
-                ['Retained archive SHA-256',recovery.archive_sha256]]);
+                ['Unavailable archive records',recovery.archive_unavailable ?? 0],
+                ['Retained archive SHA-256',(recovery.archive_sha256s || [recovery.archive_sha256]).join(', ')]]);
             }
             for(const [state,n] of Object.entries(evidence.selection.source_status_counts))
               element(card,'p','Source evidence: '+state.replaceAll('_',' ')+' · '+n);

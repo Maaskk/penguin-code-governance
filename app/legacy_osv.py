@@ -17,6 +17,7 @@ from .vulnerability_catalog import canonical,require
 from .cpe_snapshot import strict_pairs
 
 SOURCE="osv-bulk"
+ECOSYSTEMS=("PyPI","npm","Maven","Go","crates.io","NuGet","Packagist","RubyGems")
 URL="https://storage.googleapis.com/osv-vulnerabilities/all.zip"
 MAX_ARCHIVE=4*1024**3
 MAX_MEMBERS=2_000_000
@@ -24,16 +25,81 @@ MAX_RECORD=1024*1024
 HASH=re.compile(r"[a-f0-9]{64}")
 
 
-def source_digest(catalog):
+def source_digests(catalog):
+    expected={SOURCE:URL}
+    expected.update({"osv-ecosystem:"+name:
+                     "https://storage.googleapis.com/osv-vulnerabilities/"+name+"/all.zip"
+                     for name in ECOSYSTEMS})
+    found={}
     with closing(catalog.connect()) as db:
-        row=db.execute("SELECT body FROM sources WHERE name=?",(SOURCE,)).fetchone()
-        require(row is not None,"Legacy OSV source receipt missing")
-        meta=json.loads(row[0])
-        sha=meta.get("sha256")
-        require(meta.get("name")==SOURCE and meta.get("kind")=="osv" and meta.get("url")==URL
-                and isinstance(sha,str) and HASH.fullmatch(sha)
-                and meta.get("version")=="archive_sha256:"+sha,"Legacy OSV source receipt differs")
-        return sha
+        for name,body in db.execute("SELECT name,body FROM sources ORDER BY name"):
+            if name not in expected:
+                continue
+            meta=json.loads(body)
+            sha=meta.get("sha256")
+            require(meta.get("name")==name and meta.get("kind")=="osv" and meta.get("url")==expected[name]
+                    and isinstance(sha,str) and HASH.fullmatch(sha)
+                    and meta.get("version")=="archive_sha256:"+sha,"Legacy OSV source receipt differs")
+            found[name]=sha
+    return found
+
+
+def source_digest(catalog):
+    found=source_digests(catalog)
+    require(SOURCE in found,"Legacy global OSV source receipt missing")
+    return found[SOURCE]
+
+
+def candidate_digest(path):
+    from .product_runtime import hashfile
+    path=Path(path)
+    require(not path.is_symlink() and path.is_file() and 0<path.stat().st_size<=MAX_ARCHIVE,
+            "Retained OSV archive size/type")
+    return hashfile(path)
+
+
+def bind_archives(catalog,paths):
+    """Match supplied bytes to a known source receipt, never guess source from name."""
+    if isinstance(paths,(str,Path)):
+        paths=[paths]
+    require(isinstance(paths,(list,tuple)) and 0<len(paths)<=32,"Archive selection budget")
+    sources=source_digests(catalog)
+    require(sources,"No supported legacy OSV source receipts")
+    bindings={}
+    for path in paths:
+        path=Path(path).absolute()
+        sha=candidate_digest(path)
+        matches=[name for name,digest in sources.items() if digest==sha]
+        require(matches,"No matching OSV source receipt")
+        for name in matches:
+            bindings.setdefault(name,(path,sha))
+    return bindings
+
+
+def discover(catalog,root):
+    """Historical global and CERT-FR shard layouts; no network or broad disk search."""
+    from .workspace_recovery import private_dir
+    root=private_dir(root)
+    sources=source_digests(catalog)
+    candidates=sorted(set(root.glob("product-b2-intelligence-*/raw/osv-all.zip"))|
+                      set(root.glob("product-certfr-*/raw/osv-*.zip")))
+    require(len(candidates)<=64,"Retained archive discovery budget")
+    matched={}
+    for path in candidates:
+        if path.is_symlink() or path.parent.is_symlink() or path.parent.parent.is_symlink():
+            continue
+        if not path.is_file() or not 0<path.stat().st_size<=MAX_ARCHIVE:
+            continue
+        sha=candidate_digest(path)
+        if sha in sources.values():
+            matched.setdefault(sha,path)
+    paths=list(matched.values())
+    report={"catalog_osv_sources":sorted(sources),
+            "candidate_archive_files":len(candidates),
+            "matched_sources":sorted(name for name,sha in sources.items() if sha in matched),
+            "missing_sources":sorted(name for name,sha in sources.items() if sha not in matched),
+            "matched_archive_files":len(paths),"downloads":0}
+    return paths,report
 
 
 def file_identity(st):
@@ -41,7 +107,8 @@ def file_identity(st):
 
 
 class RetainedArchive:
-    def __init__(self,path,expected):
+    def __init__(self,path,expected,*,source=SOURCE):
+        self.source=source
         self.path=Path(path).absolute()
         self.expected=expected
         self.stream=self.zip=None
@@ -95,7 +162,7 @@ class RetainedArchive:
 
     def recover(self,row):
         body=row["record"]
-        if row["source"]!=SOURCE or row["format"]!="osv" or body.get("withdrawn")!="":
+        if row["source"]!=self.source or row["format"]!="osv" or body.get("withdrawn")!="":
             return row,"not_candidate"
         raw_hash=body.get("record_sha256")
         require(isinstance(raw_hash,str) and HASH.fullmatch(raw_hash),"Missing imported OSV record digest")

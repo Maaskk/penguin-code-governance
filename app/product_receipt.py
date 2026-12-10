@@ -140,11 +140,18 @@ def validate_selection(value,count):
             and (value["index_status"]=="available" or value["alias_candidates"]==0))
     if "withdrawal_recovery" in value:
         recovery=value["withdrawal_recovery"]
-        require(isinstance(recovery,dict) and set(recovery)=={"policy","archive_sha256","verified_absent","explicit_withdrawal_preserved"}
-                and recovery["policy"]=="verified_absent_withdrawal_v1"
-                and isinstance(recovery["archive_sha256"],str) and HASH.fullmatch(recovery["archive_sha256"])
-                and all(type(recovery[k]) is int and 0<=recovery[k]<=count for k in ("verified_absent","explicit_withdrawal_preserved"))
-                and recovery["verified_absent"]+recovery["explicit_withdrawal_preserved"]<=count)
+        require(isinstance(recovery,dict) and recovery.get("policy")=="verified_absent_withdrawal_v1")
+        common={"policy","verified_absent","explicit_withdrawal_preserved"}
+        if set(recovery)==common|{"archive_sha256"}:
+            hashes=[recovery["archive_sha256"]]; missing=0
+        else:
+            require(set(recovery)==common|{"archive_sha256s","archive_unavailable"})
+            hashes=recovery["archive_sha256s"]; missing=recovery["archive_unavailable"]
+        require(isinstance(hashes,list) and len(hashes)<=32 and all(isinstance(x,str) and HASH.fullmatch(x) for x in hashes)
+                and len(set(hashes))==len(hashes)
+                and all(type(n) is int and 0<=n<=count for n in (recovery["verified_absent"],recovery["explicit_withdrawal_preserved"],missing))
+                and recovery["verified_absent"]+recovery["explicit_withdrawal_preserved"]+missing<=count
+                and (bool(hashes)==bool(recovery["verified_absent"]+recovery["explicit_withdrawal_preserved"])))
     states=value["source_status_counts"]
     require(isinstance(states,dict) and set(states)<={"affected_range_match","evaluated_nonmatch","unknown","inactive_record"}
             and all(type(n) is int and 0<n<=100 for n in states.values())

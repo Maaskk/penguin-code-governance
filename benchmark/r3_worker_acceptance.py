@@ -72,6 +72,7 @@ def replay(folder,operational,catalog,*,aliases=False,osv_archive=None):
                      "accepted_alias_records":sum(x.get("selection",{}).get("accepted_alias_records",0) for x in completed),
                      "source_status_counts":dict(sum((Counter(x.get("selection",{}).get("source_status_counts",{})) for x in completed),Counter())),
                      "archive_proven_absent_withdrawals":sum(x.get("selection",{}).get("withdrawal_recovery",{}).get("verified_absent",0) for x in completed),
+                     "withdrawal_archives_unavailable":sum(x.get("selection",{}).get("withdrawal_recovery",{}).get("archive_unavailable",0) for x in completed),
                      "explicit_withdrawals_preserved":sum(x.get("selection",{}).get("withdrawal_recovery",{}).get("explicit_withdrawal_preserved",0) for x in completed),
                      "reason_counts":dict(sum((Counter(x["reason_counts"]) for x in completed),Counter())),
                      "a4_evidence_matched":True,"product_receipt_v1_valid":True,"product_receipt_v2_valid":True,
@@ -219,22 +220,9 @@ def workspace_replay(folder,operational,receipts,*,baseline_docs=None):
 
 
 def discover_archive(catalog):
-    """Only look for the historical bulk importer output, never download a feed."""
-    from app.legacy_osv import source_digest,MAX_ARCHIVE
+    from app.legacy_osv import discover
     from app.vulnerability_catalog import Catalog
-    from app.product_runtime import hashfile
-    expected=source_digest(Catalog(catalog))
-    root=private_dir(Path.home()/".penguin-experiments")
-    paths=sorted(root.glob("product-b2-intelligence-*/raw/osv-all.zip"))
-    require(len(paths)<=32,"Retained archive discovery budget")
-    matches=[]
-    for path in paths:
-        if path.is_symlink() or path.parent.is_symlink() or path.parent.parent.is_symlink():
-            continue
-        if path.is_file() and 0<path.stat().st_size<=MAX_ARCHIVE and hashfile(path)==expected:
-            matches.append(path)
-    require(matches,"No digest-matching retained OSV archive; no normalization performed")
-    return matches[0]
+    return discover(Catalog(catalog),Path.home()/".penguin-experiments")
 
 
 def accept(folder,python,operational,catalog,*,alias_baseline=None,osv_archive=None):
@@ -275,7 +263,7 @@ def accept(folder,python,operational,catalog,*,alias_baseline=None,osv_archive=N
         result["suites_total"]=len(rows)
         result["suites"]=rows
         result["failed_suites"]=[x["suite"] for x in rows if not x["passed"]]
-        if result["tests_total"]!=150 or result["failed_suites"]:
+        if result["tests_total"]!=152 or result["failed_suites"]:
             result["replay"]={"status":"blocked"}
             return result
         output=folder/"replay";output.mkdir(mode=0o700)
@@ -285,7 +273,7 @@ def accept(folder,python,operational,catalog,*,alias_baseline=None,osv_archive=N
                                "--replay-output",str(output),"--operational",str(Path(operational).absolute()),
                                "--catalog",str(Path(catalog).absolute()),"--authorize-r3-worker"]+
                               (["--alias-baseline",str(Path(alias_baseline).absolute())] if alias_baseline is not None else [])+
-                              (["--osv-archive",str(Path(osv_archive).absolute())] if osv_archive is not None else []),
+                              ([arg for path in osv_archive for arg in ("--osv-archive",str(Path(path).absolute()))] if osv_archive is not None else []),
                               cwd=stage,env=env,stdout=stream,stderr=subprocess.STDOUT,
                               stdin=subprocess.DEVNULL,timeout=1800,check=False).returncode
         if rc:
@@ -319,8 +307,8 @@ def main():
     p.add_argument("--catalog",type=Path,required=True)
     p.add_argument("--replay-output",type=Path)
     archives=p.add_mutually_exclusive_group()
-    archives.add_argument("--osv-archive",type=Path,help="Retained OSV archive; no downloads")
-    archives.add_argument("--discover-osv-archive",action="store_true",help="Locate exact historical bulk archive by source digest")
+    archives.add_argument("--osv-archive",type=Path,action="append",help="Retained OSV archive; repeat for shards; no downloads")
+    archives.add_argument("--discover-osv-archive",action="store_true",help="Locate exact historical global and ecosystem archives by source digest")
     p.add_argument("--alias-baseline",type=Path,help="Accepted exact-ID R3 checkpoint; enables one-hop alias assessment")
     p.add_argument("--authorize-r3-worker",action="store_true",required=True)
     a=p.parse_args()
@@ -342,10 +330,16 @@ def main():
         if a.discover_osv_archive:
             print("CHECK retained OSV archive",file=sys.stderr,flush=True)
             try:
-                archive=discover_archive(a.catalog)
+                archive,discovery=discover_archive(a.catalog)
+                print(json.dumps({"archive_discovery":discovery}),file=sys.stderr,flush=True)
+                if not archive:
+                    persist(folder,"receipt",{"status":"incomplete","phase":"retained_osv_discovery",
+                        "reason":"no_matching_archives","archive_discovery":discovery,"output":str(folder),"production_approved":False})
+                    print(json.dumps(read_doc(folder/"receipt.json"),indent=2))
+                    return 2
             except Exception as exc:
                 persist(folder,"receipt",{"status":"incomplete","phase":"retained_osv_discovery",
-                    "reason":type(exc).__name__,"output":str(folder),"production_approved":False})
+                    "reason":type(exc).__name__,"locations":failure(exc)["locations"],"output":str(folder),"production_approved":False})
                 print(json.dumps(read_doc(folder/"receipt.json"),indent=2))
                 return 2
         require(archive is None or a.alias_baseline is not None,"Retained archive requires alias baseline")

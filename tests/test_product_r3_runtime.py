@@ -221,3 +221,63 @@ class ProductR3RuntimeTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 archive.recover(row)
             self.assertEqual(archive.recover(dict(row,source="osv:other"))[1],"not_candidate")
+
+
+    def test_discover_and_bind_global_and_ecosystem_archives(self):
+        import hashlib
+        import zipfile
+        from app.legacy_osv import discover,bind_archives,SOURCE,URL
+        from app.vulnerability_catalog import Catalog
+        root=self.f.root
+        global_dir=root/"product-b2-intelligence-fixture/raw"
+        shard_dir=root/"product-certfr-fixture/raw"
+        global_dir.mkdir(parents=True);shard_dir.mkdir(parents=True)
+        paths=[global_dir/"osv-all.zip",shard_dir/"osv-PyPI.zip"]
+        shard="osv-ecosystem:PyPI"
+        urls=[URL,"https://storage.googleapis.com/osv-vulnerabilities/PyPI/all.zip"]
+        with closing(sqlite3.connect(self.f.catalog)) as db,db:
+            for path,name,url in zip(paths,(SOURCE,shard),urls):
+                with zipfile.ZipFile(path,"w") as z:
+                    z.writestr("GHSA-fixture.json",json.dumps({"id":"GHSA-fixture","source":name}))
+                sha=hashlib.sha256(path.read_bytes()).hexdigest()
+                db.execute("INSERT INTO sources VALUES(?,?)",(name,json.dumps(
+                    {"name":name,"kind":"osv","url":url,"sha256":sha,"version":"archive_sha256:"+sha})))
+        catalog=Catalog(self.f.catalog)
+        found,summary=discover(catalog,root)
+        self.assertEqual(set(found),set(paths))
+        self.assertEqual(set(summary["matched_sources"]),{SOURCE,shard})
+        self.assertEqual(summary["missing_sources"],[])
+        self.assertEqual(set(bind_archives(catalog,found)),{SOURCE,shard})
+        paths[0].unlink()
+        found,summary=discover(catalog,root)
+        self.assertEqual(found,[paths[1]])
+        self.assertEqual(summary["missing_sources"],[SOURCE])
+        self.assertEqual(set(bind_archives(catalog,found)),{shard})
+        paths[1].write_bytes(b"changed")
+        found,summary=discover(catalog,root)
+        self.assertEqual(found,[])
+        self.assertEqual(summary["matched_sources"],[])
+        with self.assertRaises(ValueError):
+            bind_archives(catalog,[paths[1]])
+
+    def test_shard_archive_recovery_requires_matching_source(self):
+        import hashlib
+        import zipfile
+        from app.legacy_osv import RetainedArchive
+        from app.vulnerability_catalog import canonical
+        source="osv-ecosystem:PyPI"
+        raw={"id":"GHSA-fixture","affected":[{"package":{"ecosystem":"PyPI","name":"urllib3"}}],
+             "aliases":["CVE-2020-1234"],"modified":"2026-01-01T00:00:00Z"}
+        path=self.f.root/"shard.zip"
+        with zipfile.ZipFile(path,"w") as z:
+            z.writestr(raw["id"]+".json",json.dumps(raw))
+        body=dict(id=raw["id"],withdrawn="",affected_retained=True,affected=raw["affected"],
+                  affected_packages=raw["affected"],aliases=raw["aliases"],modified=raw["modified"],
+                  record_sha256=hashlib.sha256(canonical(raw).encode()).hexdigest())
+        row={"id":raw["id"],"source":source,"format":"osv","record":body,"provenance":{}}
+        with RetainedArchive(path,hashlib.sha256(path.read_bytes()).hexdigest(),source=source) as archive:
+            recovered,status=archive.recover(row)
+            self.assertEqual(status,"verified_absent")
+            self.assertNotIn("withdrawn",recovered["record"])
+            self.assertIn("withdrawn",row["record"])
+            self.assertEqual(archive.recover(dict(row,source="osv-ecosystem:npm"))[1],"not_candidate")

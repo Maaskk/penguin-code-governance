@@ -211,8 +211,9 @@ def run(bundle,catalog_path,database,repository,commit,*,checkout=None,max_cases
     snapshot=catalog.sources()["snapshot"]
     catalog_hash=hashfile(catalog_path)
     if osv_archive is not None:
-        from .legacy_osv import source_digest
-        intel["retained_osv_archive_sha256"]=source_digest(catalog)
+        from .legacy_osv import bind_archives
+        osv_archive=bind_archives(catalog,osv_archive)
+        intel["retained_osv_archives"]={name:value[1] for name,value in osv_archive.items()}
     source=GitEvidence(checkout,commit) if checkout is not None else None
     restricted=restricted_files(report)
     secret_hash=None
@@ -369,7 +370,7 @@ def main():
     p.add_argument("--model")
     p.add_argument("--authorize-r3-intelligence",action="store_true")
     p.add_argument("--authorize-osv-aliases",action="store_true")
-    p.add_argument("--osv-archive",type=Path,help="Exact retained OSV bulk archive")
+    p.add_argument("--osv-archive",type=Path,action="append",help="Exact retained OSV archive; repeat for shards")
     p.add_argument("--as-of",help="Explicit evidence cutoff, never inferred")
     p.add_argument("--output",type=Path,required=True)
     p.add_argument("--receipt-output",type=Path)

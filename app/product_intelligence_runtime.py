@@ -4,7 +4,7 @@ Only exact native-observation links from verified bundles. No network,
 source transfer, inferred mapping, raw advisory output, or reviewer decision.
 """
 from collections import Counter
-from contextlib import nullcontext
+from contextlib import ExitStack
 from importlib.metadata import version
 from pathlib import Path
 import re
@@ -74,11 +74,8 @@ def assess_cases(report,selected,restricted,catalog,snapshot,physical,config,*,o
         tasks.append((key,component,ident))
     if not tasks:
         return result
-    archive_context=nullcontext(None)
-    if osv_archive is not None:
-        from .legacy_osv import RetainedArchive
-        archive_context=RetainedArchive(osv_archive,config["retained_osv_archive_sha256"])
-    with CatalogBatch(Path(catalog),snapshot,expected_sha256=physical) as batch, archive_context as archive:
+    opened={}
+    with CatalogBatch(Path(catalog),snapshot,expected_sha256=physical) as batch, ExitStack() as stack:
         for key,component,ident in tasks:
             selection=None
             if config["selection"]=="source_declared_osv_aliases_v1":
@@ -97,17 +94,33 @@ def assess_cases(report,selected,restricted,catalog,snapshot,physical,config,*,o
                     continue
                 selectors=[{"kind":kind,"id":record_id,"source":source} for kind,record_id,source in found]
                 records=batch.records(selectors)
-            if archive is not None:
+            if osv_archive is not None:
+                from .legacy_osv import RetainedArchive
                 outcomes=Counter()
-                recovered=[]
+                recovered=[]; used=set()
                 for record in records:
+                    source=record["source"]
+                    if record["format"]!="osv" or record["record"].get("withdrawn")!="":
+                        recovered.append(record)
+                        continue
+                    if source not in osv_archive:
+                        recovered.append(record)
+                        outcomes["archive_unavailable"]+=1
+                        continue
+                    if source not in opened:
+                        path,sha=osv_archive[source]
+                        require(sha==config["retained_osv_archives"][source],"Archive contract differs")
+                        opened[source]=stack.enter_context(RetainedArchive(path,sha,source=source))
+                    archive=opened[source]
                     value,state=archive.recover(record)
                     recovered.append(value)
+                    used.add(archive.expected)
                     outcomes[state]+=1
                 records=recovered
                 selection["withdrawal_recovery"]={"policy":"verified_absent_withdrawal_v1",
-                    "archive_sha256":archive.expected,"verified_absent":outcomes["verified_absent"],
-                    "explicit_withdrawal_preserved":outcomes["explicit_withdrawal_preserved"]}
+                    "archive_sha256s":sorted(used),"verified_absent":outcomes["verified_absent"],
+                    "explicit_withdrawal_preserved":outcomes["explicit_withdrawal_preserved"],
+                    "archive_unavailable":outcomes["archive_unavailable"]}
             scope={"repository":report["repo"],"revision":report["commit"],
                    "inventory_sha256":digest(encoded(inv).encode()),"component_ref":component["source_ref"]}
             inputs=prepare_inputs({"admitted_report":report,"scope":scope,"snapshot":snapshot,
