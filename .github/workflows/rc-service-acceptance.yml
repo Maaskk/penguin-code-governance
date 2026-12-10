@@ -5,6 +5,7 @@ on:
     paths:
       - app/dtrack_fixture.py
       - benchmark/rc_dtrack_live.py
+      - benchmark/rc_dtrack_inside.py
       - benchmark/rc_deployment_smoke.py
       - deploy/**
       - .github/workflows/rc-service-acceptance.yml

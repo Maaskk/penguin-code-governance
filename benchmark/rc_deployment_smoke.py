@@ -4,6 +4,7 @@ This verifies server packaging, named accounts, host worker and durable
 job/readback behavior. It does not claim a new scanner execution.
 """
 import argparse
+from contextlib import closing
 import json
 import os
 from pathlib import Path
@@ -74,7 +75,7 @@ def run(root,revision):
         raise ValueError("Loopback server failed to become ready")
     try:
         name,client=start()
-        with client:
+        with closing(client):
             endpoint="/api/workspace/"+run_id+"/audit-jobs"
             body={"profile":"admitted_evidence","inference":"offline"}
             require(client.post(endpoint,json=body,auth=("viewer",password)).status_code==403,"Viewer admission")
@@ -97,7 +98,7 @@ def run(root,revision):
             require(client.post(decision_url,json=decision).status_code==409,"Stale review accepted")
         docker("rm","-f",name)
         _,client=start()
-        with client:
+        with closing(client):
             require(client.get(url).raise_for_status().json()==state,"Job state changed after replacement")
             require(client.get(url+"/trace").raise_for_status().json()==trace,"Trace changed after replacement")
             result=client.get("/api/report",params={"run":state["report_id"]}).raise_for_status().json()
