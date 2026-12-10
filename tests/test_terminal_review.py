@@ -174,3 +174,28 @@ class TerminalReviewTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 enrich(None,None,None,None,None,None,None,None)
             read.assert_not_called()
+
+
+    def test_enrichment_acceptance_blocks_copy_on_failed_gate(self):
+        from benchmark.enrichment_acceptance import run
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            publish=Mock()
+            doc=run(root,"a"*40,root,(),
+                    historical_check=Mock(return_value={"status":"verified_unchanged_deployment_payload"}),
+                    gate_check=Mock(return_value={"status":"incomplete"}),enrich_check=publish)
+            self.assertEqual(doc["review"]["status"],"blocked")
+            self.assertEqual(doc["status"],"incomplete")
+            publish.assert_not_called()
+
+    def test_enrichment_acceptance_blocks_wrong_review_identity(self):
+        from benchmark.enrichment_acceptance import run
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            publish=Mock()
+            doc=run(root,"a"*40,root,("head","other"),
+                    historical_check=Mock(return_value={"status":"verified_unchanged_deployment_payload",
+                        "workspace_review_id":"expected","head":"head"}),
+                    gate_check=Mock(return_value={"status":"verified"}),enrich_check=publish)
+            self.assertEqual(doc["review"]["status"],"incomplete")
+            publish.assert_not_called()

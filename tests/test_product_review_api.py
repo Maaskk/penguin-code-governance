@@ -112,3 +112,50 @@ class ProductReviewAPI(unittest.TestCase):
                 old=self.api.get(old_path,auth=("reader",self.password)).json()
                 self.assertEqual(old["items"][0]["cases"][0]["observations"],["weak_digest_literal_only"])
                 self.assertEqual(self.api.get(path,auth=("other",self.password)).status_code,404)
+
+
+    def test_enriched_copy_preserves_original_and_exposes_both_receipts(self):
+        from copy import deepcopy
+        from benchmark.semantic_fixture import fixture,EXPECTED
+        from benchmark.enriched_review import append_receipt,PUBLISHER
+        from app.workspace_recovery import backup,restore,file_identity
+        from pr_store import table,currentness_table
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp); root.chmod(0o700)
+            doc=fixture(root,"team/repo")
+            report,current=doc["report"],doc["envelope"]
+            key=store.publish(report)
+            old=deepcopy(current)
+            old["receipt"]["runtime_sha256"]="a"*64
+            for row in old["receipt"]["cases"]:
+                row.update(semantic_status="not_routed",observations=[],citation_ids=[])
+            old["sha256"]=digest(old["receipt"])
+            path="/api/workspace/"+key+"/product-reviews"
+            other_key,other_report=self.fixture()
+            with patch.dict(os.environ,REVIEW_ENGINE_PUBLISHERS="writer"):
+                self.assertEqual(self.post(path,old).status_code,200)
+                self.assertEqual(self.post("/api/workspace/"+other_key+"/product-reviews",
+                                          self.receipt_payload(other_report)).status_code,200)
+            with store.database() as db:
+                table(db);currentness_table(db)
+            source=store.DB
+            source.chmod(0o600)
+            original=file_identity(source)
+            checkpoint=root/"backup";backup(source,checkpoint)
+            target=root/"enriched.sqlite";restore(checkpoint,target)
+            append_receipt(target,key,report,current,set())
+            self.assertEqual(file_identity(source),original)
+            self.assertEqual(self.api.get(path,auth=("reader",self.password)).json()["total"],1)
+            with patch.object(store,"DB",target):
+                view=self.api.get(path,auth=("reader",self.password)).json()
+                self.assertEqual(view["total"],2)
+                self.assertEqual(view["items"][0]["publisher"],PUBLISHER)
+                self.assertEqual(view["items"][0]["receipt_sha256"],current["sha256"])
+                self.assertEqual(view["items"][1]["receipt_sha256"],old["sha256"])
+                self.assertEqual({v for row in view["items"][0]["cases"] for v in row["observations"]},EXPECTED)
+                self.assertEqual(self.api.get(path,auth=("other",self.password)).status_code,404)
+            before=file_identity(target)
+            with self.assertRaises(ValueError):
+                append_receipt(target,key,report,current,set())
+            self.assertEqual(file_identity(target),before)
+            self.assertEqual(file_identity(source),original)
