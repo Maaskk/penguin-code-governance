@@ -115,9 +115,16 @@ def run(client,project,revision,out,authorize=False,sleep=time.sleep):
             sleep(2)
         else:
             raise ValueError("BOM processing exceeded poll budget")
-        after=scope(client,project,revision)
-        require(bool(after.get("lastBomImport")),"Import not observed")
-        readback=components(client,project)
+        # Event token completion alone does not guarantee visibility of the
+        # committed component projection. Bounded read-only convergence.
+        for _ in range(30):
+            after=scope(client,project,revision)
+            readback=components(client,project)
+            if after.get("lastBomImport") and readback:
+                break
+            sleep(2)
+        else:
+            raise ValueError("Import readback did not converge")
         require(len(readback)==1,"Unexpected component count")
         row=readback[0]
         require(all(row.get(k)==COMPONENT[k] for k in ("name","version","purl")),
@@ -129,7 +136,7 @@ def run(client,project,revision,out,authorize=False,sleep=time.sleep):
             safe={k:metrics[k] for k in allowed if type(metrics.get(k)) is int and metrics[k]>=0}
             risk={"status":"readback" if safe.get("components")==1 else "not_ready","counts":safe,
                   "advisory_freshness":"not_verified"}
-        except (ValueError,OSError,http.client.HTTPException):
+        except (ValueError,OSError,http.client.HTTPException,TypeError,AttributeError):
             risk={"status":"unavailable","advisory_freshness":"not_verified"}
         result=dict(contract,status="verified_synthetic_bom_readback",component=observed,metrics=risk,
                     requests_sent=1,production_approved=False,automatic_decisions=0,

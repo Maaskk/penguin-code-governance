@@ -1,0 +1,45 @@
+name: RC service interoperability and deployment
+on:
+  push:
+    branches: [ossama/rc-backend-recovery]
+    paths:
+      - app/dtrack_fixture.py
+      - benchmark/rc_dtrack_live.py
+      - benchmark/rc_deployment_smoke.py
+      - deploy/**
+      - .github/workflows/rc-service-acceptance.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  service:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [deployment, dependency-track]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - name: Install pinned test dependencies
+        run: python -m pip --isolated install --index-url https://pypi.org/simple -r requirements-course.txt -r requirements-intelligence.txt fastapi==0.115.12 httpx==0.28.1 uvicorn==0.34.3
+      - name: Exercise actual isolated service
+        env:
+          PROFILE: ${{ matrix.profile }}
+          APPSEC_HOSTED_OPT_IN: 'no'
+        run: |
+          set -euo pipefail
+          umask 077
+          root="$(mktemp -d)"
+          trap 'sudo rm -rf "$root"' EXIT
+          if [[ "$PROFILE" == deployment ]]; then
+            py="$(command -v python)"
+            sudo env PATH="$PATH" "$py" -m benchmark.rc_deployment_smoke --revision "$GITHUB_SHA" --output "$root/deployment"
+          else
+            python -m benchmark.rc_dtrack_live --revision "$GITHUB_SHA" --output "$root/dtrack"
+          fi
