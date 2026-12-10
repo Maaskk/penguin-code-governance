@@ -1,0 +1,138 @@
+{
+  "$defs": {
+    "Observation": {
+      "additionalProperties": false,
+      "properties": {
+        "scanner": {
+          "pattern": "^[a-zA-Z0-9_.:-]{1,80}$",
+          "title": "Scanner",
+          "type": "string"
+        },
+        "level": {
+          "enum": [
+            "warning",
+            "error",
+            "note"
+          ],
+          "title": "Level",
+          "type": "string"
+        },
+        "ref": {
+          "pattern": "^[a-zA-Z0-9_.:-]{1,80}$",
+          "title": "Ref",
+          "type": "string"
+        }
+      },
+      "required": [
+        "scanner",
+        "level",
+        "ref"
+      ],
+      "title": "Observation",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "course.report.v1",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "case": {
+      "pattern": "^[a-zA-Z0-9_.:-]{1,80}$",
+      "title": "Case",
+      "type": "string"
+    },
+    "revision": {
+      "pattern": "^[0-9a-f]{40}$",
+      "title": "Revision",
+      "type": "string"
+    },
+    "observations": {
+      "items": {
+        "$ref": "#/$defs/Observation"
+      },
+      "maxItems": 8,
+      "title": "Observations",
+      "type": "array"
+    },
+    "citations": {
+      "items": {
+        "pattern": "^[a-zA-Z0-9_.:-]{1,80}$",
+        "type": "string"
+      },
+      "maxItems": 8,
+      "title": "Citations",
+      "type": "array"
+    },
+    "mapping": {
+      "anyOf": [
+        {
+          "pattern": "^[a-zA-Z0-9_.:-]{1,80}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Mapping"
+    },
+    "abstention_reason": {
+      "anyOf": [
+        {
+          "pattern": "^[a-zA-Z0-9_.:-]{1,80}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Abstention Reason"
+    },
+    "decision": {
+      "anyOf": [
+        {
+          "enum": [
+            "closed",
+            "confirmed"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Decision"
+    },
+    "review_required": {
+      "title": "Review Required",
+      "type": "boolean"
+    },
+    "explanation": {
+      "maxLength": 600,
+      "title": "Explanation",
+      "type": "string"
+    },
+    "uncertainty": {
+      "maxLength": 300,
+      "title": "Uncertainty",
+      "type": "string"
+    }
+  },
+  "required": [
+    "schema_version",
+    "case",
+    "revision",
+    "observations",
+    "citations",
+    "mapping",
+    "abstention_reason",
+    "decision",
+    "review_required",
+    "explanation",
+    "uncertainty"
+  ],
+  "title": "Report",
+  "type": "object"
+}

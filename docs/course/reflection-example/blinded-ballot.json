@@ -1,0 +1,47 @@
+{
+  "A": {
+    "schema_version": "course.report.v1",
+    "case": "demo-hash",
+    "revision": "0123456789abcdef0123456789abcdef01234567",
+    "observations": [
+      {
+        "scanner": "semgrep",
+        "level": "error",
+        "ref": "scan.a.1"
+      }
+    ],
+    "citations": [],
+    "mapping": "ASVS.demo",
+    "abstention_reason": null,
+    "decision": "confirmed",
+    "review_required": false,
+    "explanation": "Flagged by one tool.",
+    "uncertainty": ""
+  },
+  "B": {
+    "schema_version": "course.report.v1",
+    "case": "demo-hash",
+    "revision": "0123456789abcdef0123456789abcdef01234567",
+    "observations": [
+      {
+        "scanner": "semgrep",
+        "level": "error",
+        "ref": "scan.a.1"
+      },
+      {
+        "scanner": "pmd",
+        "level": "warning",
+        "ref": "scan.b.1"
+      }
+    ],
+    "citations": [
+      "source.1"
+    ],
+    "mapping": null,
+    "abstention_reason": "purpose_unresolved",
+    "decision": null,
+    "review_required": true,
+    "explanation": "The two authored observations report different levels for the same candidate.",
+    "uncertainty": "The cited observation does not establish a cryptographic purpose. A reviewer must verify applicability."
+  }
+}

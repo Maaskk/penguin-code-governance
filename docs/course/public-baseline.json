@@ -1,0 +1,441 @@
+{
+  "asvs_unknown": 8,
+  "automatic_decisions": 0,
+  "cases": 8,
+  "commit": "cf1a3e951c25e07dee587d5d6f5474f22f81928c",
+  "model_requests": 0,
+  "production_approved": false,
+  "review_required": true,
+  "rows": [
+    {
+      "V1": {
+        "assessment": "scanner_claim_only",
+        "case": "973c886c8c7c7011eccd9855",
+        "disagreement": true,
+        "priority": "error",
+        "review_required": true,
+        "scanner_observations": [
+          {
+            "location_index": 0,
+            "rule": "weak-java-digest",
+            "severity": "error",
+            "source_ref": "fa81c7c8d6424cfd7b2ec86361cfd516eea6c70a60a2c4306214ab2eeb2c39b4#/runs/0/results/5",
+            "tool": "semgrep"
+          },
+          {
+            "location_index": 0,
+            "rule": "WeakDigestLiteral",
+            "severity": "warning",
+            "source_ref": "651f13881b4c8bc7e448ef37d000e368ee728fd3b6ca415e36a07a8a859d41de#/runs/0/results/0",
+            "tool": "pmd"
+          }
+        ]
+      },
+      "V2": {
+        "applicability": "insufficient_evidence",
+        "asvs_requirement": "v5.0.0-11.4.1",
+        "case": "973c886c8c7c7011eccd9855",
+        "citation_ids": [],
+        "decision": null,
+        "observations": [],
+        "open_question": "Does the digest serve a cryptographic security property?",
+        "priority": "error",
+        "requirement_source": "https://github.com/OWASP/ASVS/blob/5cf9b032440be53ce345ab3c130fda46ba1ce7a2/5.0/en/0x20-V11-Cryptography.md#L66",
+        "requirement_source_sha256": "a64f3f2dc6f53565dfba66e40fd336b50eab6cdb530c2791f62db8b58202bacf",
+        "review_required": true,
+        "scanner_disagreement": true,
+        "security_purpose": "unresolved",
+        "source_evidence_status": "insufficient_evidence"
+      },
+      "case": "973c886c8c7c7011eccd9855",
+      "external_feedback": {
+        "citations": [],
+        "observations": [],
+        "review_required": true,
+        "status": "insufficient_evidence",
+        "tool": "syntax.java.digest"
+      },
+      "feedback_sha256": "62b6fc6535e39d9957eb0e5f4e75248944ea055c6d5b07b64519b7d4c8890b27",
+      "file": "src/main/java/org/owasp/benchmark/testcode/BenchmarkTest00046.java",
+      "line": 50,
+      "replay_verified": true
+    },
+    {
+      "V1": {
+        "assessment": "scanner_claim_only",
+        "case": "ff686b6cfcdb8bd8cb08b6fb",
+        "disagreement": true,
+        "priority": "error",
+        "review_required": true,
+        "scanner_observations": [
+          {
+            "location_index": 0,
+            "rule": "weak-java-digest",
+            "severity": "error",
+            "source_ref": "fa81c7c8d6424cfd7b2ec86361cfd516eea6c70a60a2c4306214ab2eeb2c39b4#/runs/0/results/9",
+            "tool": "semgrep"
+          },
+          {
+            "location_index": 0,
+            "rule": "WeakDigestLiteral",
+            "severity": "warning",
+            "source_ref": "651f13881b4c8bc7e448ef37d000e368ee728fd3b6ca415e36a07a8a859d41de#/runs/0/results/1",
+            "tool": "pmd"
+          }
+        ]
+      },
+      "V2": {
+        "applicability": "insufficient_evidence",
+        "asvs_requirement": "v5.0.0-11.4.1",
+        "case": "ff686b6cfcdb8bd8cb08b6fb",
+        "citation_ids": [],
+        "decision": null,
+        "observations": [],
+        "open_question": "Does the digest serve a cryptographic security property?",
+        "priority": "error",
+        "requirement_source": "https://github.com/OWASP/ASVS/blob/5cf9b032440be53ce345ab3c130fda46ba1ce7a2/5.0/en/0x20-V11-Cryptography.md#L66",
+        "requirement_source_sha256": "a64f3f2dc6f53565dfba66e40fd336b50eab6cdb530c2791f62db8b58202bacf",
+        "review_required": true,
+        "scanner_disagreement": true,
+        "security_purpose": "unresolved",
+        "source_evidence_status": "insufficient_evidence"
+      },
+      "case": "ff686b6cfcdb8bd8cb08b6fb",
+      "external_feedback": {
+        "citations": [],
+        "observations": [],
+        "review_required": true,
+        "status": "insufficient_evidence",
+        "tool": "syntax.java.digest"
+      },
+      "feedback_sha256": "62b6fc6535e39d9957eb0e5f4e75248944ea055c6d5b07b64519b7d4c8890b27",
+      "file": "src/main/java/org/owasp/benchmark/testcode/BenchmarkTest00070.java",
+      "line": 74,
+      "replay_verified": true
+    },
+    {
+      "V1": {
+        "assessment": "scanner_claim_only",
+        "case": "dedeb1449369013dcd0c1c3b",
+        "disagreement": true,
+        "priority": "error",
+        "review_required": true,
+        "scanner_observations": [
+          {
+            "location_index": 0,
+            "rule": "weak-java-digest",
+            "severity": "error",
+            "source_ref": "fa81c7c8d6424cfd7b2ec86361cfd516eea6c70a60a2c4306214ab2eeb2c39b4#/runs/0/results/12",
+            "tool": "semgrep"
+          },
+          {
+            "location_index": 0,
+            "rule": "WeakDigestLiteral",
+            "severity": "warning",
+            "source_ref": "651f13881b4c8bc7e448ef37d000e368ee728fd3b6ca415e36a07a8a859d41de#/runs/0/results/2",
+            "tool": "pmd"
+          }
+        ]
+      },
+      "V2": {
+        "applicability": "insufficient_evidence",
+        "asvs_requirement": "v5.0.0-11.4.1",
+        "case": "dedeb1449369013dcd0c1c3b",
+        "citation_ids": [],
+        "decision": null,
+        "observations": [],
+        "open_question": "Does the digest serve a cryptographic security property?",
+        "priority": "error",
+        "requirement_source": "https://github.com/OWASP/ASVS/blob/5cf9b032440be53ce345ab3c130fda46ba1ce7a2/5.0/en/0x20-V11-Cryptography.md#L66",
+        "requirement_source_sha256": "a64f3f2dc6f53565dfba66e40fd336b50eab6cdb530c2791f62db8b58202bacf",
+        "review_required": true,
+        "scanner_disagreement": true,
+        "security_purpose": "unresolved",
+        "source_evidence_status": "insufficient_evidence"
+      },
+      "case": "dedeb1449369013dcd0c1c3b",
+      "external_feedback": {
+        "citations": [],
+        "observations": [],
+        "review_required": true,
+        "status": "insufficient_evidence",
+        "tool": "syntax.java.digest"
+      },
+      "feedback_sha256": "62b6fc6535e39d9957eb0e5f4e75248944ea055c6d5b07b64519b7d4c8890b27",
+      "file": "src/main/java/org/owasp/benchmark/testcode/BenchmarkTest00071.java",
+      "line": 74,
+      "replay_verified": true
+    },
+    {
+      "V1": {
+        "assessment": "scanner_claim_only",
+        "case": "3234c28f88e851b9f056e0cb",
+        "disagreement": true,
+        "priority": "error",
+        "review_required": true,
+        "scanner_observations": [
+          {
+            "location_index": 0,
+            "rule": "weak-java-digest",
+            "severity": "error",
+            "source_ref": "fa81c7c8d6424cfd7b2ec86361cfd516eea6c70a60a2c4306214ab2eeb2c39b4#/runs/0/results/17",
+            "tool": "semgrep"
+          },
+          {
+            "location_index": 0,
+            "rule": "WeakDigestLiteral",
+            "severity": "warning",
+            "source_ref": "651f13881b4c8bc7e448ef37d000e368ee728fd3b6ca415e36a07a8a859d41de#/runs/0/results/3",
+            "tool": "pmd"
+          }
+        ]
+      },
+      "V2": {
+        "applicability": "insufficient_evidence",
+        "asvs_requirement": "v5.0.0-11.4.1",
+        "case": "3234c28f88e851b9f056e0cb",
+        "citation_ids": [],
+        "decision": null,
+        "observations": [],
+        "open_question": "Does the digest serve a cryptographic security property?",
+        "priority": "error",
+        "requirement_source": "https://github.com/OWASP/ASVS/blob/5cf9b032440be53ce345ab3c130fda46ba1ce7a2/5.0/en/0x20-V11-Cryptography.md#L66",
+        "requirement_source_sha256": "a64f3f2dc6f53565dfba66e40fd336b50eab6cdb530c2791f62db8b58202bacf",
+        "review_required": true,
+        "scanner_disagreement": true,
+        "security_purpose": "unresolved",
+        "source_evidence_status": "insufficient_evidence"
+      },
+      "case": "3234c28f88e851b9f056e0cb",
+      "external_feedback": {
+        "citations": [],
+        "observations": [],
+        "review_required": true,
+        "status": "insufficient_evidence",
+        "tool": "syntax.java.digest"
+      },
+      "feedback_sha256": "62b6fc6535e39d9957eb0e5f4e75248944ea055c6d5b07b64519b7d4c8890b27",
+      "file": "src/main/java/org/owasp/benchmark/testcode/BenchmarkTest00073.java",
+      "line": 88,
+      "replay_verified": true
+    },
+    {
+      "V1": {
+        "assessment": "scanner_claim_only",
+        "case": "d4f54e442b887cae536a07db",
+        "disagreement": true,
+        "priority": "error",
+        "review_required": true,
+        "scanner_observations": [
+          {
+            "location_index": 0,
+            "rule": "weak-java-digest",
+            "severity": "error",
+            "source_ref": "fa81c7c8d6424cfd7b2ec86361cfd516eea6c70a60a2c4306214ab2eeb2c39b4#/runs/0/results/22",
+            "tool": "semgrep"
+          },
+          {
+            "location_index": 0,
+            "rule": "WeakDigestLiteral",
+            "severity": "warning",
+            "source_ref": "651f13881b4c8bc7e448ef37d000e368ee728fd3b6ca415e36a07a8a859d41de#/runs/0/results/4",
+            "tool": "pmd"
+          }
+        ]
+      },
+      "V2": {
+        "applicability": "insufficient_evidence",
+        "asvs_requirement": "v5.0.0-11.4.1",
+        "case": "d4f54e442b887cae536a07db",
+        "citation_ids": [],
+        "decision": null,
+        "observations": [],
+        "open_question": "Does the digest serve a cryptographic security property?",
+        "priority": "error",
+        "requirement_source": "https://github.com/OWASP/ASVS/blob/5cf9b032440be53ce345ab3c130fda46ba1ce7a2/5.0/en/0x20-V11-Cryptography.md#L66",
+        "requirement_source_sha256": "a64f3f2dc6f53565dfba66e40fd336b50eab6cdb530c2791f62db8b58202bacf",
+        "review_required": true,
+        "scanner_disagreement": true,
+        "security_purpose": "unresolved",
+        "source_evidence_status": "insufficient_evidence"
+      },
+      "case": "d4f54e442b887cae536a07db",
+      "external_feedback": {
+        "citations": [],
+        "observations": [],
+        "review_required": true,
+        "status": "insufficient_evidence",
+        "tool": "syntax.java.digest"
+      },
+      "feedback_sha256": "62b6fc6535e39d9957eb0e5f4e75248944ea055c6d5b07b64519b7d4c8890b27",
+      "file": "src/main/java/org/owasp/benchmark/testcode/BenchmarkTest00141.java",
+      "line": 64,
+      "replay_verified": true
+    },
+    {
+      "V1": {
+        "assessment": "scanner_claim_only",
+        "case": "2e83ff9930a45e967a78cafc",
+        "disagreement": true,
+        "priority": "error",
+        "review_required": true,
+        "scanner_observations": [
+          {
+            "location_index": 0,
+            "rule": "weak-java-digest",
+            "severity": "error",
+            "source_ref": "fa81c7c8d6424cfd7b2ec86361cfd516eea6c70a60a2c4306214ab2eeb2c39b4#/runs/0/results/23",
+            "tool": "semgrep"
+          },
+          {
+            "location_index": 0,
+            "rule": "WeakDigestLiteral",
+            "severity": "warning",
+            "source_ref": "651f13881b4c8bc7e448ef37d000e368ee728fd3b6ca415e36a07a8a859d41de#/runs/0/results/5",
+            "tool": "pmd"
+          }
+        ]
+      },
+      "V2": {
+        "applicability": "insufficient_evidence",
+        "asvs_requirement": "v5.0.0-11.4.1",
+        "case": "2e83ff9930a45e967a78cafc",
+        "citation_ids": [],
+        "decision": null,
+        "observations": [],
+        "open_question": "Does the digest serve a cryptographic security property?",
+        "priority": "error",
+        "requirement_source": "https://github.com/OWASP/ASVS/blob/5cf9b032440be53ce345ab3c130fda46ba1ce7a2/5.0/en/0x20-V11-Cryptography.md#L66",
+        "requirement_source_sha256": "a64f3f2dc6f53565dfba66e40fd336b50eab6cdb530c2791f62db8b58202bacf",
+        "review_required": true,
+        "scanner_disagreement": true,
+        "security_purpose": "unresolved",
+        "source_evidence_status": "insufficient_evidence"
+      },
+      "case": "2e83ff9930a45e967a78cafc",
+      "external_feedback": {
+        "citations": [],
+        "observations": [],
+        "review_required": true,
+        "status": "insufficient_evidence",
+        "tool": "syntax.java.digest"
+      },
+      "feedback_sha256": "62b6fc6535e39d9957eb0e5f4e75248944ea055c6d5b07b64519b7d4c8890b27",
+      "file": "src/main/java/org/owasp/benchmark/testcode/BenchmarkTest00141.java",
+      "line": 66,
+      "replay_verified": true
+    },
+    {
+      "V1": {
+        "assessment": "scanner_claim_only",
+        "case": "f76bec8ab2269d66070f00ae",
+        "disagreement": true,
+        "priority": "error",
+        "review_required": true,
+        "scanner_observations": [
+          {
+            "location_index": 0,
+            "rule": "weak-java-digest",
+            "severity": "error",
+            "source_ref": "fa81c7c8d6424cfd7b2ec86361cfd516eea6c70a60a2c4306214ab2eeb2c39b4#/runs/0/results/28",
+            "tool": "semgrep"
+          },
+          {
+            "location_index": 0,
+            "rule": "WeakDigestLiteral",
+            "severity": "warning",
+            "source_ref": "651f13881b4c8bc7e448ef37d000e368ee728fd3b6ca415e36a07a8a859d41de#/runs/0/results/6",
+            "tool": "pmd"
+          }
+        ]
+      },
+      "V2": {
+        "applicability": "insufficient_evidence",
+        "asvs_requirement": "v5.0.0-11.4.1",
+        "case": "f76bec8ab2269d66070f00ae",
+        "citation_ids": [],
+        "decision": null,
+        "observations": [],
+        "open_question": "Does the digest serve a cryptographic security property?",
+        "priority": "error",
+        "requirement_source": "https://github.com/OWASP/ASVS/blob/5cf9b032440be53ce345ab3c130fda46ba1ce7a2/5.0/en/0x20-V11-Cryptography.md#L66",
+        "requirement_source_sha256": "a64f3f2dc6f53565dfba66e40fd336b50eab6cdb530c2791f62db8b58202bacf",
+        "review_required": true,
+        "scanner_disagreement": true,
+        "security_purpose": "unresolved",
+        "source_evidence_status": "insufficient_evidence"
+      },
+      "case": "f76bec8ab2269d66070f00ae",
+      "external_feedback": {
+        "citations": [],
+        "observations": [],
+        "review_required": true,
+        "status": "insufficient_evidence",
+        "tool": "syntax.java.digest"
+      },
+      "feedback_sha256": "62b6fc6535e39d9957eb0e5f4e75248944ea055c6d5b07b64519b7d4c8890b27",
+      "file": "src/main/java/org/owasp/benchmark/testcode/BenchmarkTest00223.java",
+      "line": 74,
+      "replay_verified": true
+    },
+    {
+      "V1": {
+        "assessment": "scanner_claim_only",
+        "case": "848fb5f93de5b803b6a46790",
+        "disagreement": true,
+        "priority": "error",
+        "review_required": true,
+        "scanner_observations": [
+          {
+            "location_index": 0,
+            "rule": "weak-java-digest",
+            "severity": "error",
+            "source_ref": "fa81c7c8d6424cfd7b2ec86361cfd516eea6c70a60a2c4306214ab2eeb2c39b4#/runs/0/results/29",
+            "tool": "semgrep"
+          },
+          {
+            "location_index": 0,
+            "rule": "WeakDigestLiteral",
+            "severity": "warning",
+            "source_ref": "651f13881b4c8bc7e448ef37d000e368ee728fd3b6ca415e36a07a8a859d41de#/runs/0/results/7",
+            "tool": "pmd"
+          }
+        ]
+      },
+      "V2": {
+        "applicability": "insufficient_evidence",
+        "asvs_requirement": "v5.0.0-11.4.1",
+        "case": "848fb5f93de5b803b6a46790",
+        "citation_ids": [],
+        "decision": null,
+        "observations": [],
+        "open_question": "Does the digest serve a cryptographic security property?",
+        "priority": "error",
+        "requirement_source": "https://github.com/OWASP/ASVS/blob/5cf9b032440be53ce345ab3c130fda46ba1ce7a2/5.0/en/0x20-V11-Cryptography.md#L66",
+        "requirement_source_sha256": "a64f3f2dc6f53565dfba66e40fd336b50eab6cdb530c2791f62db8b58202bacf",
+        "review_required": true,
+        "scanner_disagreement": true,
+        "security_purpose": "unresolved",
+        "source_evidence_status": "insufficient_evidence"
+      },
+      "case": "848fb5f93de5b803b6a46790",
+      "external_feedback": {
+        "citations": [],
+        "observations": [],
+        "review_required": true,
+        "status": "insufficient_evidence",
+        "tool": "syntax.java.digest"
+      },
+      "feedback_sha256": "62b6fc6535e39d9957eb0e5f4e75248944ea055c6d5b07b64519b7d4c8890b27",
+      "file": "src/main/java/org/owasp/benchmark/testcode/BenchmarkTest00223.java",
+      "line": 76,
+      "replay_verified": true
+    }
+  ],
+  "scanner_observations": 16,
+  "schema": "appsec.sast-feedback-baseline.v1",
+  "severity_disagreements": 8,
+  "source_evidence_counts": {
+    "insufficient_evidence": 8
+  }
+}

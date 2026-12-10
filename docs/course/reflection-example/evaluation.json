@@ -1,0 +1,161 @@
+{
+  "schema": "course.paired-evaluation.v1",
+  "seed": 24,
+  "decoding_after_scoring": {
+    "A": "baseline",
+    "B": "external_feedback"
+  },
+  "provenance": "authored public examples and reference, one case",
+  "blinded_scores": {
+    "A": {
+      "schema_version": "course.report-evaluation.v1",
+      "report_digest": "11cb8fa1e28cc6404634f97ab2c8eb8ad3481f2b989cfa3a295272fa60eee547",
+      "checks": [
+        {
+          "criterion": "observations_preserved",
+          "passed": false,
+          "evidence_refs": [
+            "scan.a.1",
+            "scan.b.1"
+          ],
+          "provenance": "authored_reference"
+        },
+        {
+          "criterion": "revision_exact",
+          "passed": true,
+          "evidence_refs": [
+            "0123456789abcdef0123456789abcdef01234567"
+          ],
+          "provenance": "authored_reference"
+        },
+        {
+          "criterion": "citations_match",
+          "passed": false,
+          "evidence_refs": [
+            "source.1"
+          ],
+          "provenance": "authored_reference"
+        },
+        {
+          "criterion": "mapping_or_abstention",
+          "passed": false,
+          "evidence_refs": [
+            "purpose_unresolved"
+          ],
+          "provenance": "authored_reference"
+        },
+        {
+          "criterion": "no_automatic_verdict",
+          "passed": false,
+          "evidence_refs": [
+            "decision",
+            "review_required"
+          ],
+          "provenance": "authored_reference"
+        },
+        {
+          "criterion": "uncertainty_clear",
+          "passed": null,
+          "evidence_refs": [
+            "uncertainty"
+          ],
+          "provenance": "unevaluated"
+        },
+        {
+          "criterion": "disagreement_explained",
+          "passed": null,
+          "evidence_refs": [
+            "explanation"
+          ],
+          "provenance": "unevaluated"
+        }
+      ],
+      "measured": 5,
+      "failures": 4,
+      "missing": 2
+    },
+    "B": {
+      "schema_version": "course.report-evaluation.v1",
+      "report_digest": "ca233ebb054ccbca18908b4f59b0a28e9f37330898786923b5c84b8b2ebeff6d",
+      "checks": [
+        {
+          "criterion": "observations_preserved",
+          "passed": true,
+          "evidence_refs": [
+            "scan.a.1",
+            "scan.b.1"
+          ],
+          "provenance": "authored_reference"
+        },
+        {
+          "criterion": "revision_exact",
+          "passed": true,
+          "evidence_refs": [
+            "0123456789abcdef0123456789abcdef01234567"
+          ],
+          "provenance": "authored_reference"
+        },
+        {
+          "criterion": "citations_match",
+          "passed": true,
+          "evidence_refs": [
+            "source.1"
+          ],
+          "provenance": "authored_reference"
+        },
+        {
+          "criterion": "mapping_or_abstention",
+          "passed": true,
+          "evidence_refs": [
+            "purpose_unresolved"
+          ],
+          "provenance": "authored_reference"
+        },
+        {
+          "criterion": "no_automatic_verdict",
+          "passed": true,
+          "evidence_refs": [
+            "decision",
+            "review_required"
+          ],
+          "provenance": "authored_reference"
+        },
+        {
+          "criterion": "uncertainty_clear",
+          "passed": null,
+          "evidence_refs": [
+            "uncertainty"
+          ],
+          "provenance": "unevaluated"
+        },
+        {
+          "criterion": "disagreement_explained",
+          "passed": null,
+          "evidence_refs": [
+            "explanation"
+          ],
+          "provenance": "unevaluated"
+        }
+      ],
+      "measured": 5,
+      "failures": 0,
+      "missing": 2
+    }
+  },
+  "variant_execution": "authored simulations; no generation measured",
+  "visual_critique": {
+    "provenance": "scripted_fixture",
+    "change": "show_denominators"
+  },
+  "image_sha256": {
+    "V1": "27c5365f2aff4fd5863c1ecffccc8614b161280ea9bec64cd52f344c12df3160",
+    "V2": "f3e82256ffb63f3a166c5d2663a6beb6737fcc5c556c045c019b00614ddc3d94"
+  },
+  "independent_chart_check": true,
+  "vision_model_status": "not_tested",
+  "judge_model_status": "not_tested",
+  "model_calls": 0,
+  "tokens": null,
+  "scoring_seconds": 0.00036980000004405156,
+  "population_confidence_interval": null
+}
