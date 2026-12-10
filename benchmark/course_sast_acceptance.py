@@ -3,6 +3,7 @@ import argparse
 from concurrent.futures import ThreadPoolExecutor
 import json
 import os
+import shutil
 from pathlib import Path
 import tempfile
 from time import monotonic
@@ -15,10 +16,11 @@ from app.source_evidence import GitEvidence
 from app.course_sast import run,hosted,require,expected,DESC,MODEL_STAGES,MULTI,course_config
 from app import provider_gateway as gateway
 from app.trusted_pr import worker_environment
-from app.workspace_recovery import private_dir,file_identity
+from app.workspace_recovery import private_dir,private_file,file_identity
 from benchmark.sast_feedback_baseline import load_report,PIN
 from benchmark.product_cycle import read_doc,persist,revision
 from benchmark.next_acceptance import failure
+from app.product_receipt import digest
 
 ENV_KEYS=tuple(gateway.KEYS.values())+tuple(gateway.CONFIRM.values())+(
     "APPSEC_HOSTED_OPT_IN","APPSEC_PUBLIC_BENCHMARK_CONSENT","APPSEC_ALIBABA_WORKSPACE_ID","SSL_CERT_FILE","SSL_CERT_DIR")
@@ -44,6 +46,27 @@ def parallel_check(rows,probe):
     return {"cases":len(rows),"workers":2,"sequential_ms":round(one*1000),"parallel_ms":round(two*1000),
             "speedup":round(one/two,3) if two else None,"identical":True,"single_timing":True}
 
+REUSABLE=("plan","zero_shot","few_shot")
+
+def continuation_prefix(prior,out):
+    require(prior["schema"]=="appsec.course-sast-acceptance.v1"
+            and prior["status"]=="model_sequence_incomplete"
+            and prior["engine_commit"]=="5f6164557f4fc008bde8ab9a8f6b70c5361cd592"
+            and prior["durable_replay_verified"] is True
+            and prior["historical_evidence_unchanged"] is True,"Expected accepted prior checkpoint")
+    require(out["status"]=="review_ready" and out["outputs"]["verify"]==prior["workflow"],
+            "Prior workflow summary differs")
+    outputs=out["outputs"]; attempts=prior["workflow"]["provider_attempts"]
+    require([x["stage"] for x in attempts]==list(REUSABLE)+["critic"]
+            and prior["workflow"]["accepted_model_responses"]==3
+            and all(outputs[s]["status"]=="accepted" and outputs[s]["attempted"] is True for s in REUSABLE)
+            and outputs["feedback"]["status"]=="executed"
+            and outputs["critic"]["status"]=="failed_or_uncertain"
+            and outputs["critic"].get("http_status")==429
+            and outputs["revision"]=={"status":"skipped"},"Expected completed prefix and explicit rate-limit failure")
+    return {s:outputs[s] for s in REUSABLE}
+
+
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("checkout",type=Path)
@@ -51,10 +74,16 @@ def main():
     p.add_argument("--authorize-hosted",action="store_true")
     p.add_argument("--multi-provider",action="store_true")
     p.add_argument("--skip-parallel",action="store_true")
+    p.add_argument("--continue-from",type=Path,help="Explicit new job using verified accepted prefix from rate-limited run")
+    p.add_argument("--critic-provider",choices=("OpenRouter","Groq"),default="OpenRouter")
     a=p.parse_args()
     if a.multi_provider and not a.authorize_hosted:
         p.error("Multi-provider requires explicit hosted authorization")
-    routes=MULTI if a.multi_provider else {s:"Groq" for s in MODEL_STAGES}
+    if (a.continue_from or a.critic_provider!="OpenRouter") and not (a.authorize_hosted and a.multi_provider):
+        p.error("Continuation and critic override require hosted multi-provider mode")
+    routes=dict(MULTI) if a.multi_provider else {s:"Groq" for s in MODEL_STAGES}
+    if a.multi_provider:
+        routes["critic"]=a.critic_provider
     os.umask(0o077)
     folder=Path(tempfile.mkdtemp(prefix="course-sast-",dir=private_dir(Path.home()/".penguin-experiments")))
     print("Evidence: "+str(folder),flush=True)
@@ -68,9 +97,13 @@ def main():
             result["phase"]="provider_preflight"
             result["provider_readiness"]={cfg["provider"]:gateway.readiness(cfg) for cfg in configs.values()}
             require(all(v=="ready" for v in result["provider_readiness"].values()),"Provider preflight incomplete")
+        prefix={}
         def choose(*args):
+            if args[1] in prefix:
+                return dict(prefix[args[1]])
             with patch.dict(os.environ,credentials):
                 return hosted(*args)
+        prior_configs={s:course_config(p) for s,p in MULTI.items()} if a.continue_from else None
         with worker_environment():
             result["engine_commit"]=revision()
             result["phase"]="baseline"
@@ -86,6 +119,28 @@ def main():
                 signal=probe(row)
                 require(signal==row["external_feedback"],"Source feedback differs")
                 return signal
+            prior_files={}
+            if a.continue_from:
+                result["phase"]="verify_previous_workflow"
+                previous=private_dir(a.continue_from)
+                for name in ("receipt.json","workflow.json","workflow.sqlite"):
+                    p=private_file(previous/name,8*1024*1024)
+                    require(p.stat().st_nlink==1,"Independent historical artifact required")
+                    prior_files[p]=file_identity(p)
+                prior=read_doc(previous/"receipt.json")
+                saved=read_doc(previous/"workflow.json")
+                prefix=continuation_prefix(prior,saved)
+                copied=folder/"prior-replay.sqlite"
+                shutil.copyfile(previous/"workflow.sqlite",copied)
+                def deny(*_):
+                    raise AssertionError("Historical provider call prohibited")
+                require(run(copied,row,check_source,mode="hosted",configs=prior_configs,chooser=deny)==saved,
+                        "Historical durable workflow replay differs")
+                require(all(file_identity(p)==v for p,v in prior_files.items()),"Historical evidence changed")
+                result["continuation"]={"prior_receipt_sha256":digest(prior),"prior_workflow_sha256":digest(saved),
+                    "reused_stages":list(prefix),"reused_model_responses":len(prefix),
+                    "reused_reported_tokens":sum(v["total_tokens"] for v in prefix.values()),
+                    "critic_provider":routes["critic"],"prior_failed_http_status":429}
             if not a.skip_parallel:
                 result["phase"]="parallel"
                 print("CHECK sequential versus two-worker source inspection",flush=True)
@@ -98,11 +153,16 @@ def main():
                 result["model_requests"]=None
             out=run(*args,**opts); persist(folder,"workflow",out)
             require(out["status"]=="review_ready","Course workflow incomplete")
-            verified=out["outputs"]["verify"]; result.update(workflow=verified,model_requests=verified["model_requests"])
+            verified=out["outputs"]["verify"]; result.update(workflow=verified,model_requests=verified["model_requests"]-len(prefix))
+            if prefix:
+                result["continuation"]["new_reported_tokens"]=verified["reported_tokens"]-sum(v["total_tokens"] for v in prefix.values())
+                result["continuation"]["new_provider_attempts"]=[x for x in verified["provider_attempts"] if x["stage"] not in prefix]
+                require(0<=result["model_requests"]<=2,"Continuation request budget exceeded")
             def forbidden(*_):
                 raise AssertionError("Model replay prohibited")
             require(run(*args,**dict(opts,chooser=forbidden))==out,"Replay differs")
-            require(file_identity(path)==identity and revision()==result["engine_commit"],"Historical inputs changed")
+            require(file_identity(path)==identity and revision()==result["engine_commit"]
+                    and all(file_identity(p)==v for p,v in prior_files.items()),"Historical inputs changed")
             result["durable_replay_verified"]=True; result["historical_evidence_unchanged"]=True
             with (folder/"ASVS-evidence.md").open("x",encoding="utf-8") as f:
                 f.write(markdown(row,PIN))

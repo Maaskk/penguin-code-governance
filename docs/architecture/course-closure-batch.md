@@ -57,3 +57,15 @@ or 4096 MB / two threads, with 1024 MB additional available-memory reserve.
 The CLI's RAM option is a target, not a hard OS memory limit. Use a separate
 cgroup-limited process on the shared VPS. Low-memory runs may be incomplete.
 No other services, containers, or volumes are deleted or stopped.
+
+## Explicit continuation after OpenRouter HTTP 429
+The 5f61645 VPS checkpoint has three accepted responses (Groq planning,
+Gemini zero/few-shot), 1336 reported tokens and two verified tool executions.
+Use --continue-from with that private checkpoint and --authorize-hosted
+--multi-provider. The new job replays a copy of the completed prior SQLite
+workflow without provider requests, checks receipt bindings and historical
+file identity, then reuses the three accepted model decisions. It recomputes
+local evidence. It attempts only critic and revision, with no automatic retry.
+--critic-provider Groq is an explicit alternative, not an OpenRouter success.
+Top-level model_requests counts new attempts; workflow totals include the
+reused three responses. Original failure and prior receipt remain unchanged.

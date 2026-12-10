@@ -87,3 +87,18 @@ class CourseSastTest(unittest.TestCase):
         self.assertEqual(result["value"],x)
         self.assertEqual(result["completion_tokens"],42)
         self.assertNotIn("opaque-not-retained",json.dumps(result))
+
+    def test_rate_limited_prefix(self):
+        from benchmark.course_sast_acceptance import continuation_prefix, REUSABLE
+        summary={"accepted_model_responses":3,"provider_attempts":[{"stage":s} for s in (*REUSABLE,"critic")]}
+        prior={"schema":"appsec.course-sast-acceptance.v1","status":"model_sequence_incomplete",
+               "engine_commit":"5f6164557f4fc008bde8ab9a8f6b70c5361cd592","durable_replay_verified":True,
+               "historical_evidence_unchanged":True,"workflow":summary}
+        outputs={s:{"status":"accepted","attempted":True} for s in REUSABLE}
+        outputs.update(feedback={"status":"executed"},critic={"status":"failed_or_uncertain","http_status":429},
+                       revision={"status":"skipped"},verify=summary)
+        out={"status":"review_ready","outputs":outputs}
+        self.assertEqual(tuple(continuation_prefix(prior,out)),REUSABLE)
+        outputs["critic"]["http_status"]=500
+        with self.assertRaises(ValueError):
+            continuation_prefix(prior,out)
