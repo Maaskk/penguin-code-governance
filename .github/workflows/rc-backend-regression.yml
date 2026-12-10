@@ -1,0 +1,37 @@
+name: RC backend regression
+on:
+  push:
+    branches: [ossama/rc-backend-recovery]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ['3.10', '3.12']
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Install pinned test dependencies
+        run: |
+          python -m pip --isolated install --index-url https://pypi.org/simple \
+            -r requirements-course.txt -r requirements-intelligence.txt -r requirements-telemetry.txt \
+            fastapi==0.115.12 httpx==0.28.1 uvicorn==0.34.3
+      - name: Run focused regression suites (no hosted requests)
+        env:
+          APPSEC_HOSTED_OPT_IN: 'no'
+        run: |
+          set -euo pipefail
+          python -m unittest discover -s tests -p 'test_rc_*.py' -v
+          for suite in test_operational_pipeline test_native_sast_tools test_course_sast test_course_evidence_report test_review test_product_dojo test_ci_status; do
+            test -f "tests/$suite.py"
+            python -m unittest discover -s tests -p "$suite.py" -v
+          done
