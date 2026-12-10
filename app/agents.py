@@ -58,7 +58,7 @@ def audit(report):
         signature = [report["repo"], report["commit"], location, sorted((e["tool"],e["rule"],e["severity"]) for e in evidence)]
         key = hashlib.sha256(json.dumps(signature).encode()).hexdigest()[:24]
         reviews.append(dict(id=key,file=file,line=line,family=family,evidence=evidence,priority=priority,
-                            needs_review=needs_review or ambiguous,asvs_topic="ASVS v5.0.0-11.4.1" if family=="hash-policy" else None))
+                            needs_review=needs_review or ambiguous or report.get("snapshot_scope")=="public_owasp_digest_cohort",asvs_topic="ASVS v5.0.0-11.4.1" if family=="hash-policy" else None))
         metadata = summarize(evidence)
         if metadata:
             reviews[-1]["taxonomy"] = metadata
@@ -87,6 +87,8 @@ def markdown(report):
         lines.extend(["", f"## {review['file']}:{review['line']}", "Priority: " + review["priority"]])
         for row in review["evidence"]:
             lines.append(f"* {row['tool']} ({row['rule']}): {row['severity']}, {row['state']}")
+            if row.get("source_citation_id"):
+                lines.append("  Source citation: "+row["source_citation_id"])
         if review.get("correlation") == "ambiguous_same_line":
             lines.append("Multiple observations share this location. Their relationship needs review.")
         if review["asvs_topic"]:

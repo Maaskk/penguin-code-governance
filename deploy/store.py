@@ -38,7 +38,7 @@ def database():
         conn.close()
 
 
-def publish(data, sequence=0, pipeline=None, *, db=None):
+def publish(data, sequence=0, pipeline=None, *, db=None, public_snapshot=False):
     # A trusted local importer may supply its own transaction to admit a pair atomically.
     fields = ("title","repo","commit")
     if any(not isinstance(data.get(k),str) or len(data[k]) > 256 for k in fields):
@@ -48,10 +48,28 @@ def publish(data, sequence=0, pipeline=None, *, db=None):
         raise ValueError("Invalid scanner status")
     if "gitleaks" in tools and (tools != {"gitleaks":"incomplete"} or "coverage" not in data or "dependency_inventory" in data):
         raise ValueError("Restricted secret report must remain separate and incomplete")
+    if public_snapshot:
+        if (data.get("snapshot_scope")!="public_owasp_digest_cohort" or data["repo"]!="OWASP-Benchmark/BenchmarkJava"
+                or data["commit"]!="cf1a3e951c25e07dee587d5d6f5474f22f81928c"
+                or set(tools)!={"semgrep","pmd","codeql"} or pipeline is not None or sequence!=0
+                or "dependency_inventory" in data or "coverage" not in data):
+            raise ValueError("Only the trusted local public snapshot is admitted")
+        notices=data.get("codeql_diagnostics")
+        if not isinstance(notices,list) or len(notices)>128 or any(
+                not isinstance(n,dict) or set(n)!={"run","kind","level","message","truncated"}
+                or type(n["run"]) is not int or n["run"]<0 or n["kind"] not in ("toolExecutionNotifications","toolConfigurationNotifications")
+                or n["level"] not in ("warning","error") or not isinstance(n["message"],str) or len(n["message"])>2048
+                or type(n["truncated"]) is not bool for n in notices):
+            raise ValueError("Invalid public scanner diagnostics")
+    elif "snapshot_scope" in data:
+        raise ValueError("Public snapshot requires explicit local admission")
     rows=data["findings"]
     if not isinstance(rows,list) or len(rows)>10000:
         raise ValueError("Invalid findings")
     for row in rows:
+        if public_snapshot and (row.get("state")!="Snapshot" or (row.get("tool")=="codeql" and
+                not re.fullmatch(r"[a-f0-9]{64}",str(row.get("source_citation_id",""))))):
+            raise ValueError("Snapshot evidence binding required")
         if row.get("tool")=="gitleaks":
             if "coverage" not in data or tools["gitleaks"]!="incomplete":
                 raise ValueError("Restricted secret scan requires limited coverage")
@@ -68,7 +86,7 @@ def publish(data, sequence=0, pipeline=None, *, db=None):
         if not isinstance(coverage, dict) or set(coverage) != set(tools):
             raise ValueError("Invalid coverage tools")
         for tool, sides in coverage.items():
-            if not isinstance(sides, dict) or set(sides) != {"base", "head"}:
+            if not isinstance(sides, dict) or set(sides) != ({"head"} if public_snapshot else {"base", "head"}):
                 raise ValueError("Invalid comparison sides")
             partial = False
             for receipt in sides.values():
@@ -100,7 +118,12 @@ def publish(data, sequence=0, pipeline=None, *, db=None):
             if identity in seen_refs:
                 raise ValueError("Repeated raw observation")
             seen_refs.add(identity)
-    report=audit({k:data[k] for k in (*fields,"tools","findings")})
+    body={k:data[k] for k in (*fields,"tools","findings")}
+    if public_snapshot:
+        body.update(snapshot_scope=data["snapshot_scope"],codeql_diagnostics=notices,review_required=True,
+                    automatic_decisions=0,production_approved=False,
+                    note="Reduced public OWASP snapshot; no base comparison. Scanner claims require review; incomplete coverage is preserved.")
+    report=audit(body)
     if "coverage" in data:
         report["coverage"] = coverage
     if "dependency_inventory" in data:

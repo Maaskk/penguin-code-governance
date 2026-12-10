@@ -13,8 +13,8 @@ summary{cursor:pointer}#detail details li{margin-block:8px}#detail details li co
 #summary details code,.cards dd {overflow-wrap:anywhere}
 </style>
 <a class="skip" href="#findings-heading">Skip to findings</a>
-<nav class="rail" aria-label="Workspace"><div class="brand-mark" aria-label="Team Penguin">p</div><a class="active" href="#findings-heading" aria-label="Findings workspace" title="Findings workspace">&#9638;</a><a href="#summary" aria-label="Scanner coverage" title="Scanner coverage">&#9673;</a><span class="rail-bottom">TEAM PENGUIN</span></nav>
-<header><strong>penguin<span style="color:#c34e22">.</span></strong><span class="muted">/</span><span>Review workspace</span><div class="top-right"><span class="avatar" title="Review workspace">PR</span></div></header>
+<nav class="rail" aria-label="Workspace"><div class="brand-mark" aria-label="AppSec">A</div><a class="active" href="#findings-heading" aria-label="Findings workspace" title="Findings workspace">&#9638;</a><a href="#summary" aria-label="Scanner coverage" title="Scanner coverage">&#9673;</a><span class="rail-bottom">APPSEC REVIEW</span></nav>
+<header><strong>AppSec<span style="color:#c34e22">.</span></strong><span class="muted">/</span><span>Review workspace</span><div class="top-right"><span class="avatar" title="Review workspace">PR</span></div></header>
 <main><div class="hero"><div><small class="eyebrow" id="repo"></small><h1 id="title"></h1><code id="commit"></code></div><div class="hero-actions"><button id="export" type="button">Export report &#8599;</button></div></div>
 <div class="metrics" id="metrics" aria-label="Report overview"></div><div class="summary" id="summary" aria-label="Scanner coverage"></div>
 <div class="work"><section class="list" aria-labelledby="findings-heading">
@@ -60,10 +60,19 @@ function init(report) {
       }
     }
   }
+  if (report.snapshot_scope === 'public_owasp_digest_cohort') {
+    add(el('summary'), 'span', 'Public snapshot · no base comparison', 'tag');
+    const panel = add(el('summary'), 'details', '');
+    add(panel, 'summary', 'Scanner diagnostics (' + (report.codeql_diagnostics || []).length + ')');
+    for (const n of report.codeql_diagnostics || []) add(panel, 'p', n.level + ' · ' + n.message);
+    const trace = add(el('summary'), 'details', '');
+    add(trace, 'summary', 'Four-agent pipeline');
+    for (const step of report.trace || []) add(trace, 'p', step.agent + ' · ' + JSON.stringify(step));
+  }
   el('foot').textContent = report.note || 'Original scanner evidence is preserved for review.';
   el('export').addEventListener('click', () => {
     const url = URL.createObjectURL(new Blob([JSON.stringify(report, null, 2)], {type:'application/json'}));
-    const link = add(document.body, 'a', ''); link.href = url; link.download = 'penguin-report.json'; link.click(); link.remove();
+    const link = add(document.body, 'a', ''); link.href = url; link.download = 'appsec-report.json'; link.click(); link.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   });
 function reviewActions(parent,r){
@@ -182,6 +191,7 @@ if(report.run_id){
     if (group.decision) add(detail, 'p', 'Reviewer-adjudicated severity: ' + group.decision.priority);
     else if (group.priority) add(detail, 'p', 'Suggested priority: ' + group.priority + ' · awaiting reviewer adjudication');
     if (group.family) add(detail, 'p', 'Rule family: ' + group.family, 'muted');
+    if (group.needs_review && !group.decision && !differs(group)) add(detail, 'p', 'Human review required · scanner claim is not a verified vulnerability.', 'conflict-notice');
     if (differs(group)) add(detail, 'p', 'Review requested \u00b7 scanner severities differ. Compare the original evidence before deciding on this finding.', 'conflict-notice');
     const cards = add(detail, 'div', '', 'cards');
     for (const row of group.items) {
@@ -191,6 +201,7 @@ if(report.run_id){
         add(fields, 'dt', label); const field = add(fields, 'dd', value ?? 'Not provided');
         if (label === 'Original severity' || label === 'Normalized scanner severity') { field.className = 'severity-value'; field.dataset.level = row.severity; }
       }
+      if (row.source_citation_id) { add(fields, 'dt', 'Verified source location citation'); add(fields, 'dd', row.source_citation_id); }
       if (row.source_ref) {
         add(fields, 'dt', 'Raw SARIF reference');
         add(fields, 'dd', row.source_ref);

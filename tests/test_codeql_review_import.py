@@ -24,6 +24,8 @@ class CodeQLReviewImportTest(unittest.TestCase):
         self.assertEqual(result["review_groups"],2)
         self.assertEqual(result["severity_disagreement_groups"],1)
         self.assertEqual(report["tools"]["codeql"],"incomplete")
+        self.assertEqual(result["human_review_groups"],2)
+        self.assertEqual(len(report["trace"][2]["review_queue"]),2)
         self.assertEqual(result["automatic_decisions"],0)
         self.assertFalse(next(g for g in report["reviews"] if g["family"]=="codeql/java/xss")["asvs_topic"])
 

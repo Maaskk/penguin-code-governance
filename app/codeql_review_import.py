@@ -85,6 +85,7 @@ def combined_report(original,rows,parsed,notices):
             "tools":dict(original["tools"],codeql="incomplete" if parsed["issues"] else "complete"),
             "findings":[dict(r) for r in original["findings"]]+[dict(r) for r in rows],
             "coverage":{"codeql":{"head":parsed}},
+            "snapshot_scope":"public_owasp_digest_cohort",
             "codeql_diagnostics":notices,"review_required":True,"automatic_decisions":0,
             "production_approved":False,
             "note":"Reduced public cohort. Original scanner observations, not verified vulnerabilities. "
@@ -99,4 +100,5 @@ def summarize(report):
             "groups_by_family":dict(Counter(r["family"] for r in report["reviews"])),
             "severity_disagreement_groups":sum(len({x["severity"] for x in g["evidence"]})>1 for g in report["reviews"]),
             "coverage":report["tools"],"codeql_diagnostic_count":len(report["codeql_diagnostics"]),
+            "human_review_groups":sum(g["needs_review"] for g in report["reviews"]),
             "automatic_decisions":0,"review_required":True,"production_approved":False}
