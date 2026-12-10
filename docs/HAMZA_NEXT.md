@@ -43,3 +43,14 @@ Resume `hamza/r3-intelligence-readiness` in D:\Downloads\Penguin\workspaces\peng
 No paid services, frontend, production or private-report work is authorized by this slice.
 
 Review [draft PR #9](https://github.com/Maaskk/penguin-code-governance/pull/9). Current-base 161f11c conflict check passed, but operational adoption requires the platform-owned new preview and independent acceptance.
+
+
+## Active R4 continuation · 2026-12-10
+
+Resume `hamza/r4-intelligence-evidence` in the separate D: worktree penguin-r4-intelligence. Read docs/HAMZA_R4_HANDOVER.md and docs/architecture/intelligence-evidence-r4.md. R3/PR #9 and original evidence are preserved.
+
+1. Independently review R4's draft PR targeting `hamza/r3-intelligence-readiness`, not active integration/main. Do not merge or deploy; owner acceptance is pending.
+2. Coordinate future platform-owned authentication, reference resolution and A3/A4 orchestration separately. Pure tool evidence is not proof of agent execution or authorization.
+3. Preserve R3 receipt/policy semantics and store companions alongside them. Never upgrade old lossy projections or turn source absence/nonmatch into safety.
+4. Official multi-member checksum/header semantics and archive authorization remain outside this offline package. No live full-feed or private-report work is authorized.
+5. Reproduce using `python scripts/intelligence_r4_acceptance.py --output NEW_PRIVATE_DIRECTORY` with private POSIX TMPDIR/output and existing pinned libraries. Linux/WSL passed; R4 macOS/native Windows and operational integration remain untested.
