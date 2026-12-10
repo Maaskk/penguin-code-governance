@@ -48,7 +48,7 @@ class AuditJobs(unittest.TestCase):
         url = self.url+"/"+a["id"]
         self.assertEqual(self.request("GET",url,"other").status_code,404)
         self.assertEqual(self.request("POST",self.url,"two",json={}).status_code,403)
-        for invalid in ({"shell":"ls"},{"profile":"../../etc"},{"profile":"public_java_rescan"},{"profile":"enrolled_pair","inference":"hosted"}):
+        for invalid in ({"shell":"ls"},{"profile":"../../etc"},{"profile":"public_java_rescan"},{"profile":"enrolled_pair","inference":"hosted"},{"profile":"enrolled_full","inference":"hosted"}):
             self.assertEqual(self.request("POST",self.url,json=invalid).status_code,422)
         audit_worker.drain(self.root/"worker")
         self.assertEqual(self.request("GET",url).json()["status"],"review_ready")

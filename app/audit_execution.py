@@ -5,7 +5,9 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from . import agents, course_sast, provider_gateway
+from . import agents, course_sast, provider_gateway, native_sast_tools
+from .course_evidence_report import reconcile
+from .sast_feedback_baseline import revise
 from .operational_scan import capture, image_id, PMD, SEMGREP, ROOT
 from .review import read_scan
 from .source_evidence import GitEvidence
@@ -102,6 +104,7 @@ def investigate(report, checkout, folder, inference, check, restricted, *, local
     if local and not public:
         source = GitEvidence(local,report["commit"])
     result = []
+    native = {"status":"not_attempted","model_requests":0}
     model = {"status":"no_eligible_case","model_requests":0}
     routes = {}
     if public and inference=="hosted":
@@ -124,7 +127,15 @@ def investigate(report, checkout, folder, inference, check, restricted, *, local
             return inspect_case(source,case,source_anchor(source,case,restricted))
         signal = probe()
         entry.update(source_status=signal["status"],tool=signal["tool"],
+                     observations=signal["observations"],
                      citations=[c["id"] for c in signal["citations"]])
+        if source is not None and case["file"] not in restricted and all(r["tool"]=="codeql" for r in case["evidence"]):
+            try:
+                citation=source.lookup(case["file"],case["line"],case["line"])
+                if source.verify(citation):
+                    entry.update(source_status="verified_location_not_semantics",citations=[citation["id"]])
+            except ValueError:
+                pass
         result.append(entry)
         if (model["status"]!="no_eligible_case" or case["family"]!="hash-policy"
             or levels!={"warning","error"} or {r["tool"] for r in case["evidence"]}!={"semgrep","pmd"}
@@ -136,12 +147,43 @@ def investigate(report, checkout, folder, inference, check, restricted, *, local
         def dispatch(cfg,stage,path,raw):
             check()
             return course_sast.hosted(cfg,stage,path,raw)
+        if "Groq" in ready:
+            def native_dispatch(cfg,raw,used,ids,turn,require_initial):
+                check()
+                return native_sast_tools.hosted(cfg,raw,used,ids,turn,require_initial)
+            binding=hashlib.sha256(json.dumps({"repo":report["repo"],"commit":report["commit"],
+                "case":case["id"],"signal":signal},sort_keys=True).encode()).hexdigest()
+            native_workflow=native_sast_tools.run(folder/"native-tools.sqlite",binding,probe,
+                            chooser=native_dispatch,mode="hosted",require_initial=True)
+            if native_workflow["status"]!="review_ready":
+                raise ValueError("Uncertain native tool workflow; reconcile before further dispatch")
+            native_outputs=native_workflow["outputs"]
+            verified=native_outputs["A4_verify"]
+            native={"status":"verified_native_loop" if verified["final_stop"] else "incomplete_native_loop",
+                    "case":case["id"],"stages":native_outputs,
+                    "model_requests":verified["model_requests"],
+                    "final_stop":verified["final_stop"]}
+        check()
         workflow = course_sast.run(folder/"reflection.sqlite",{"V1":initial(review)},probe,
                                    mode="hosted",configs=configs,chooser=dispatch)
-        model = {"status":workflow["status"],"case":case["id"],"stages":workflow["outputs"],
-                 "model_requests":sum(v.get("attempted") is True for v in workflow["outputs"].values()),
+        if workflow["status"]!="review_ready":
+            raise ValueError("Uncertain reflection workflow; reconcile before further dispatch")
+        outputs=workflow["outputs"]
+        verification=outputs["verify"]
+        model = {"status":verification["status"],"case":case["id"],"stages":outputs,
+                 "model_requests":verification["model_requests"],
                  "routes":{s:{"provider":c["provider"],"model":c["model"]} for s,c in configs.items()}}
-    return {"agent":"Évaluateur-Sévérité","assessments":result,"reflection":model,"readiness":routes}
+        if verification["status"]=="verified_course_workflow":
+            independent=probe()
+            if independent!=signal:
+                raise ValueError("Independent source replay differs")
+            row={"case":review["id"],"file":case["file"],"line":case["line"],
+                 "V1":initial(review),"V2":revise(initial(review),independent),
+                 "external_feedback":independent}
+            model["reconciled"]=reconcile(row,outputs)
+    return {"agent":"Évaluateur-Sévérité","assessments":result,"reflection":model,"readiness":routes,
+            "native_tools":native,"model_requests":model["model_requests"]+native["model_requests"],
+            "hosted_request_limit":8,"hosted_case_limit":1}
 
 
 def write_up(report, investigation):
@@ -149,6 +191,9 @@ def write_up(report, investigation):
             "mapped":[{"case":r["id"],"assessment":r["asvs_assessment"]} for r in report["reviews"]
                       if r.get("asvs_assessment")],"human_review_cases":len(report["reviews"]),
             "reflection_status":investigation["reflection"]["status"],
+            "native_tool_status":investigation["native_tools"]["status"],
+            "model_requests":investigation["model_requests"],
+            "reconciled_assessment":investigation["reflection"].get("reconciled"),
             "source_checks":[{"case":x["id"],"status":x["source_status"],"citations":x["citations"]}
                              for x in investigation["assessments"]],
             "model_proposal":investigation["reflection"].get("stages",{}).get("revision",{}).get("value"),

@@ -67,7 +67,7 @@ def main():
         receipt = {"job":job,"run":key,"status":record["status"],"coverage":report["tools"],
                    "observations":len(report["findings"]),"review_groups":len(report["reviews"]),
                    "diagnostics":len(report["codeql_diagnostics"]),"reflection":reflection["status"],
-                   "model_requests":reflection["model_requests"],"human_decisions_exercised":1,
+                   "model_requests":trace["investigate"]["model_requests"],"native_tools":trace["investigate"]["native_tools"]["status"],"human_decisions_exercised":1,
                    "automatic_decisions":0,"fresh_scanners":[t for t,v in scanners.items() if v["origin"]=="worker_execution"],
                    "archived_scanners":[t for t,v in scanners.items() if v["origin"]=="admitted_artifact"]}
         (root/"receipt.json").write_text(json.dumps(receipt,indent=2))
