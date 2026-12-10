@@ -19,8 +19,11 @@ from catalog_api import router as catalog_router
 from product_review_api import router as product_review_router
 from pr_api import router as pr_review_router
 
+from audit_jobs import router as audit_router
+
 app=FastAPI(title="Security review workspace")
 app.include_router(router)
+app.include_router(audit_router)
 app.include_router(integration_router)
 app.include_router(catalog_router)
 app.include_router(product_review_router)
