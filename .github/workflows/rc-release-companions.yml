@@ -32,6 +32,10 @@ jobs:
         run: |
           set -euo pipefail
           umask 077
+          if [[ "$TOOL" == spotbugs ]]; then
+            : "${JAVA_HOME_17_X64:?Java 17 runner toolchain required}"
+            export PATH="$JAVA_HOME_17_X64/bin:$PATH"
+          fi
           root="$(mktemp -d)"
           trap 'rm -rf "$root"' EXIT
           python -m app.release_companions "$TOOL" --revision "$GITHUB_SHA" --output "$root/fixture"

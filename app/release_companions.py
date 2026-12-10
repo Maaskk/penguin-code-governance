@@ -106,6 +106,11 @@ def parse_spotbugs(path,source):
     return findings
 
 def spotbugs(out):
+    vm=subprocess.run(["java","-version"],env=environment(),capture_output=True,check=True,timeout=15)
+    compiler=subprocess.run(["javac","-version"],env=environment(),capture_output=True,check=True,timeout=15)
+    require(re.search(rb'version "17[.]',vm.stderr+vm.stdout) and
+            re.search(rb'javac 17[.]',compiler.stdout+compiler.stderr),
+            "Java 17 runtime and compiler required for this pinned fixture")
     archive=out/"findsecbugs-cli.zip"
     fetch("findsecbugs",archive)
     jars,plugin=unpack_jars(archive,out/"lib")
@@ -132,7 +137,7 @@ def spotbugs(out):
     require(code==0,"SpotBugs invocation failed, exit "+str(code))
     findings=parse_spotbugs(report,JAVA)
     return {"status":"verified_fixture","spotbugs":"4.9.3","findsecbugs":"1.14.0",
-            "archive_sha256":sha(archive),"source_sha256":sha(source),
+            "java_major":17,"archive_sha256":sha(archive),"source_sha256":sha(source),
             "class_sha256":sha(classes/"DigestFixture.class"),"artifact_sha256":sha(report),
             "observations":findings,"target_executions":0,"scope":"authored_bytecode_only","review_required":True}
 
