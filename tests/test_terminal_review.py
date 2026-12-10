@@ -105,3 +105,32 @@ class TerminalReviewTest(unittest.TestCase):
         self.assertEqual(result["case_counts"],{"ambiguous_route":1})
         self.assertEqual(result["cases"][0]["historical_semantic_status"],"product_evidence_unavailable")
         self.assertIsNone(result["cases"][0]["current_route"])
+
+
+    def test_semantic_replay_checks_selected_blob_before_investigation(self):
+        from benchmark.semantic_replay import investigate
+        case={"id":"a","kind":"scanner_finding","file":"fixture.py","line":1,
+              "evidence":[{"tool":"bandit","rule":"B105","file":"fixture.py"}]}
+        report={"commit":"b"*40}
+        receipt={"cases":[{"id":"a","semantic_status":"not_routed"}]}
+        anchor=Mock(return_value={"status":"verified_location_not_semantics",
+                                  "citation":{"sha256":"c"*64,"commit":report["commit"]}})
+        verifier=Mock()
+        with patch("benchmark.semantic_replay.correlate",return_value=[case]):
+            with self.assertRaises(ValueError):
+                investigate(report,receipt,None,{"fixture.py":"d"*64},set(),anchor=anchor,inspect=verifier)
+            verifier.assert_not_called()
+            r=investigate(report,receipt,None,{},set(),anchor=anchor,inspect=verifier)
+            self.assertEqual(r["current_counts"],{"outside_selected_source":1})
+            r=investigate(report,receipt,None,{"fixture.py":"c"*64},{"fixture.py"},anchor=anchor,inspect=verifier)
+            self.assertEqual(r["current_counts"],{"restricted":1})
+            self.assertEqual(r["attempted_routes"],0)
+        self.assertEqual(anchor.call_count,1)
+        verifier.assert_not_called()
+
+    def test_semantic_replay_no_consent_no_workspace_read(self):
+        from benchmark.semantic_replay import replay
+        with patch("benchmark.semantic_replay.snapshot") as read:
+            with self.assertRaises(ValueError):
+                replay(None,None,None,None,None,None,None)
+            read.assert_not_called()

@@ -207,7 +207,12 @@ def docker_stages(raw):
     """
     if len(raw)>256*1024 or b"\0" in raw or b"\r" in raw.replace(b"\r\n",b""):
         return None
-    lines=raw.decode("utf-8").splitlines()
+    text=raw.decode("utf-8").replace("\r\n","\n")
+    if any(ord(c)<32 and c not in "\t\n" or ord(c)==127 for c in text):
+        return None
+    lines=text.split("\n")
+    if lines[-1]=="":
+        lines.pop()
     if not 0<len(lines)<=2000:
         return None
     stages=[]; pending=None
@@ -289,7 +294,7 @@ def docker_observation(raw,line,route):
             obs="docker_stage_healthcheck_missing"
         elif values[-1].upper()=="NONE":
             obs="docker_stage_healthcheck_disabled"
-        elif re.search(r"(?:^|\s)CMD(?:\s|$)",values[-1],re.I):
+        elif re.match(r"^(?:--[a-z-]+=[^\s]+\s+)*CMD\s+\S",values[-1],re.I):
             obs="docker_stage_healthcheck_declared"
         else:
             return None

@@ -88,3 +88,82 @@ class ProductInvestigationTest(unittest.TestCase):
             self.assertEqual({c["start"] for c in r["citations"]},{4,5})
             self.assertTrue(all(c["commit"]==rev for c in r["citations"]))
             self.assertNotIn("select",str(r))
+
+
+    def test_urlopen_named_call_and_literal_scheme_without_values(self):
+        for code,line,expected in (
+            ("from urllib.request import urlopen as fetch\nfetch(url)\n",2,"urlopen_named_call"),
+            ("import urllib.request as req\nreq.urlopen('https://fixture.invalid/private')\n",2,"urlopen_literal_http_scheme"),
+            ("import urllib.request\nurllib.request.urlopen('file:///private/path')\n",2,"urlopen_literal_other_scheme"),
+            ("urllib.request.urlopen(url=target)\n",1,"urlopen_named_call")):
+            with self.subTest(line=line,expected=expected):
+                r=python_observation(code.encode(),line,"urlopen")
+                self.assertEqual(r,(expected,line,line))
+                self.assertNotIn("fixture.invalid",str(r))
+                self.assertNotIn("/private/path",str(r))
+        self.assertIsNone(python_observation(b"other.urlopen(url)\n",1,"urlopen"))
+        self.assertIsNone(python_observation(b"urllib.request.urlopen(a); urllib.request.urlopen(b)\n",1,"urlopen"))
+
+    def test_password_like_literal_only_and_ambiguity(self):
+        for code in ("password = 'SYNTHETIC VALUE'","obj.api_token = 'SYNTHETIC VALUE'",
+                     "config['passwd'] = 'SYNTHETIC VALUE'",
+                     "config = {'password': 'SYNTHETIC VALUE'}",
+                     "if password == 'SYNTHETIC VALUE': pass",
+                     "password: str = 'SYNTHETIC VALUE'"):
+            self.assertEqual(python_observation(code.encode(),1,"password_literal"),
+                             ("password_like_literal",1,1))
+        for code in ("ordinary = 'SYNTHETIC VALUE'","password = os.getenv('PASSWORD')",
+                     "password = ''","password = 'one'; token = 'two'"):
+            self.assertIsNone(python_observation(code.encode(),1,"password_literal"))
+
+    def test_docker_stage_declarations_and_inheritance_not_inferred(self):
+        from app.product_investigation import docker_observation
+        for text,route,expected in (
+            ("FROM base\nRUN echo ok\n","docker_user","docker_stage_user_missing"),
+            ("FROM base\nUSER 0:100\n","docker_user","docker_stage_root_user"),
+            ("FROM base\nUSER 65534\n","docker_user","docker_stage_numeric_nonroot_user"),
+            ("FROM base\nUSER $APP_USER\n","docker_user","docker_stage_named_or_dynamic_user"),
+            ("FROM base\nRUN echo ok\n","docker_healthcheck","docker_stage_healthcheck_missing"),
+            ("FROM base\nHEALTHCHECK NONE\n","docker_healthcheck","docker_stage_healthcheck_disabled"),
+            ("FROM base\nHEALTHCHECK --interval=30s CMD true\n","docker_healthcheck","docker_stage_healthcheck_declared")):
+            self.assertEqual(docker_observation(text.encode(),0,route),(expected,1,2))
+        raw=b"FROM base AS first\nUSER 123\nFROM first\nRUN echo ok\n"
+        self.assertIsNone(docker_observation(raw,0,"docker_user"))
+        self.assertEqual(docker_observation(raw,2,"docker_user"),("docker_stage_numeric_nonroot_user",1,2))
+        self.assertEqual(docker_observation(raw,4,"docker_user"),("docker_stage_user_missing",3,4))
+
+    def test_docker_abstains_on_unsupported_syntax_or_range(self):
+        from app.product_investigation import docker_observation
+        for raw in (b"# escape=\x60\nFROM base\nUSER root\n",
+                    b"FROM base\nRUN <<EOF\nUSER root\nEOF\n",
+                    b"FROM base\nONBUILD USER root\n",b"FROM base\nRUN a \\\n# comment\n b\n",
+                    b"FROM base\nHEALTHCHECK nonsense CMD true\n"):
+            self.assertIsNone(docker_observation(raw,0,"docker_healthcheck"))
+        self.assertIsNone(docker_observation(b"FROM base\n"+b"RUN true\n"*80,0,"docker_user"))
+
+    def test_docker_source_anchor_uses_exact_stage_and_restriction(self):
+        from app.product_investigation import route_for
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)/"repo";init(root)
+            path="Dockerfile.scanners"
+            rev=commit(root,{path:"FROM base\nRUN echo ok\n"})
+            (root/path).write_text("FROM base\nUSER 1000\n")
+            src=GitEvidence(root,rev)
+            case={"id":"fixture","kind":"scanner_finding","file":path,"line":0,
+                  "evidence":[{"tool":"trivy-iac","rule":"DS-0002"}]}
+            self.assertEqual(route_for(case),("dockerfile","docker_user"))
+            r=inspect_case(src,case,source_anchor(src,case,set()))
+            self.assertEqual(r["observations"],["docker_stage_user_missing"])
+            self.assertEqual([(c["start"],c["end"]) for c in r["citations"]],[(1,2)])
+            self.assertNotIn("echo ok",str(r))
+            with patch.object(src,"lookup",side_effect=AssertionError("restricted")):
+                self.assertEqual(inspect_case(src,case,source_anchor(src,case,{path}))["status"],"restricted")
+            case["evidence"][0]["rule"]="UNREVIEWED"
+            self.assertIsNone(route_for(case))
+
+    def test_new_observations_and_guidance_vocabulary_consistent(self):
+        from app.product_investigation import OBSERVATIONS,DOCKER_RULES,PY_RULES
+        from app.product_receipt import OBSERVATIONS as ACCEPTED_OBSERVATIONS
+        from app.product_governance import GUIDANCE
+        self.assertEqual(OBSERVATIONS,ACCEPTED_OBSERVATIONS)
+        self.assertTrue((set(DOCKER_RULES.values())|set(PY_RULES.values()))<=set(GUIDANCE))
