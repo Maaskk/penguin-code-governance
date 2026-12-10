@@ -17,6 +17,7 @@ from unittest.mock import patch
 
 from app.durable_workflow import digest,encode
 from app.product_receipt import visible
+from app.product_governance import GUIDANCE
 from app.trusted_pr import worker_environment
 from app.workspace_recovery import private_dir,private_file,connect_read,file_identity
 from benchmark.local_review import check_session,guarded,require
@@ -26,6 +27,56 @@ from benchmark.release_rehearsal import ROOT
 CASE=re.compile(r"[0-9a-f]{24}|manual-[0-9a-f]{32}")
 KINDS={"submitted","decision","assignment","status","comment","evidence_request","evidence_response"}
 STATUSES={"open","investigating","awaiting_evidence","reviewed"}
+
+
+def triage_queue(summaries,receipt):
+    """Join product evidence to its actual human decision target.
+
+    Dependency-only product cases need not have a legacy workspace case.
+    Never invent a target or promote a scanner observation to a verdict.
+    """
+    targets={r["id"]:r for r in summaries}
+    rows=[]
+    matched=set()
+    for row in receipt["cases"]:
+        legacy=row["legacy_case"]
+        target=targets.get(legacy)
+        require(legacy is None or target is not None,"Product review references missing workspace case")
+        if legacy is not None:
+            matched.add(legacy)
+        restricted=row["semantic_status"]=="restricted"
+        code=row["guidance"]
+        require(code in GUIDANCE,"Unknown verification guidance")
+        rows.append({"product_case":row["id"],"decision_target":legacy if not restricted else None,
+                     "target_version":target["version"] if target is not None and not restricted else None,
+                     "human_decision":target["human_decision"] if target is not None and not restricted else "not_assessed",
+                     "kind":row["kind"],"scanner_priority":None if restricted else row["priority"],
+                     "semantic_status":row["semantic_status"],
+                     "observations":[] if restricted else row["observations"],
+                     "source_citations":0 if restricted else len(row["citation_ids"]),
+                     "catalog_references":0 if restricted else len(row["catalog_receipts"]),
+                     "attention":"restricted" if restricted else row["attention"],
+                     "guidance_code":code,"verification_guidance":GUIDANCE[code],
+                     "applicability":"not_assessed","review_required":True})
+    # No product receipt does not imply no vulnerability. Keep manual and
+    # budget-deferred scanner cases visible without manufacturing semantic proof.
+    for target in summaries:
+        if target["id"] in matched:
+            continue
+        rows.append({"product_case":None,"decision_target":target["id"],
+                     "target_version":target["version"],"human_decision":target["human_decision"],
+                     "kind":"manual" if target["origin"]=="manual" else "scanner_finding",
+                     "scanner_priority":target["scanner_priority"],"semantic_status":"product_evidence_unavailable",
+                     "observations":[],"source_citations":0,"catalog_references":0,
+                     "attention":"scanner_priority_review","guidance_code":"generic",
+                     "verification_guidance":GUIDANCE["generic"],"applicability":"not_assessed",
+                     "review_required":True})
+    priority={"CRITICAL":0,"HIGH":1,"ERROR":1,"MEDIUM":2,"WARNING":2,
+              "LOW":3,"NOTE":3,"INFO":4,"NONE":4,"UNKNOWN":5}
+    return sorted(rows,key=lambda r:(r["human_decision"] in ("confirmed","dismissed"),
+                 r["attention"]!="known_exploitation_reference",
+                 priority.get(str(r["scanner_priority"]).upper(),5),
+                 r["product_case"] or r["decision_target"] or ""))
 
 
 def inventory(db,audit,repo,head,actor):
@@ -85,6 +136,7 @@ def inventory(db,audit,repo,head,actor):
             "current_decision_counts":dict(Counter(x["human_decision"] for x in summaries)),
             "semantic_status_counts":dict(Counter(x["semantic_status"] for x in receipt["cases"])),
             "cases":summaries if label=="ordinary" else [],
+            "triage_queue":triage_queue(summaries,receipt) if label=="ordinary" else [],
             "product_review_metadata":[{k:r[k] for k in ("id","legacy_case","kind","priority",
                  "semantic_status","guidance","attention","applicability")} for r in receipt["cases"]]
                  if label=="ordinary" else []}

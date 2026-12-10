@@ -267,6 +267,8 @@ class PullRequestTest(unittest.TestCase):
             initial=snapshot(*args)
             self.assertEqual(initial["status"],"verified_read_only")
             self.assertEqual(initial["session_human_events"],0)
+            self.assertTrue(initial["reports"]["ordinary"]["triage_queue"])
+            self.assertTrue(all(r["applicability"]=="not_assessed" for r in initial["reports"]["ordinary"]["triage_queue"]))
             fid=initial["reports"]["ordinary"]["cases"][0]["id"]
             doc={"case":fid,"expected_version":0,"status":"deferred","priority":"warning",
                  "reason":"SYNTHETIC FIXTURE: exercise terminal decision only"}
@@ -281,6 +283,8 @@ class PullRequestTest(unittest.TestCase):
             self.assertEqual(reviewed["decision_event_counts"],{"deferred":1})
             self.assertNotIn(doc["reason"],str(reviewed))
             self.assertEqual(reviewed["reports"]["ordinary"]["current_decision_counts"]["deferred"],1)
+            self.assertTrue(any(r["decision_target"]==fid and r["human_decision"]=="deferred"
+                                and r["target_version"]==1 for r in reviewed["reports"]["ordinary"]["triage_queue"]))
             after=file_identity(target)
             with self.assertRaises(ValueError):
                 record(*args,doc,"reviewer","new-local-password-456",consent=True)

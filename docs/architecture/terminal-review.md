@@ -17,3 +17,5 @@ existing in-process API, never raw SQL insertion. Reject stale versions,
 wrong credentials and restricted cases. A failed or uncertain result must
 be audited before any further write. Source DB remains unchanged; session
 events persist. No human decisions are fabricated by an automated gate.
+
+The terminal snapshot now includes a triage queue joining validated product receipt evidence with actual human decision targets and expected versions. Standalone dependency observations without a legacy case do not receive invented decision IDs. Manual and budget-deferred cases remain visible, restricted evidence/decision targets are redacted. Fixed governance guidance, semantic observations and citation/reference counts are provided, with applicability unassessed. No raw scanner messages, paths, snippets, notes, model claims or automated decisions. Optional post_integration review stage takes complete explicit PR/session scope and consent.

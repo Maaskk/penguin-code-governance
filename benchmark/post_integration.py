@@ -22,6 +22,7 @@ from benchmark.intelligence_preview import (materialize,verify_archive,validate_
 from benchmark.followup_acceptance import CANDIDATE,ENGINE
 from benchmark.product_cycle import persist,read_doc,release_gate,revision
 from benchmark.release_rehearsal import ROOT,git,blob
+from benchmark.terminal_review import snapshot
 
 MAX_OUTPUT=2*1024*1024
 WRAPPER="benchmark/intelligence_bundle_matrix.py"
@@ -78,8 +79,8 @@ def synthetic_assessment(folder,python,operational,catalog,candidate):
 
 
 def run(folder,candidate,followup,dojo_directory,dojo_project,operational,catalog,python,*,
-        authorize_token=False,gate_check=release_gate,preview_check=verify_preview,
-        dojo_check=audit,matrix_check=synthetic_assessment):
+        authorize_token=False,review_args=None,gate_check=release_gate,preview_check=verify_preview,
+        dojo_check=audit,matrix_check=synthetic_assessment,review_check=snapshot):
     folder=private_dir(folder)
     result={"schema":"appsec.post-integration.v1","status":"incomplete","engine_commit":candidate,
             "output":str(folder),"production_approved":False,"browser_required":False,
@@ -95,6 +96,17 @@ def run(folder,candidate,followup,dojo_directory,dojo_project,operational,catalo
         return value
     gate=check("gate",lambda:gate_check(folder,candidate))
     preview=check("preview",lambda:preview_check(followup))
+    if review_args is not None:
+        def review():
+            doc=review_check(*review_args)
+            ordinary=doc["reports"]["ordinary"]
+            return {"status":doc["status"],"workspace_review_id":doc["workspace_review_id"],
+                    "session_human_events":doc["session_human_events"],
+                    "ordinary_scanner_cases":ordinary["workspace_scanner_cases"],
+                    "current_decision_counts":ordinary["current_decision_counts"],
+                    "triage_queue":ordinary["triage_queue"],"source_unchanged":doc["source_unchanged"],
+                    "session_unchanged":doc["session_unchanged"]}
+        check("review",review)
     dojo=check("dojo",lambda:dojo_check(dojo_directory,dojo_project,Path(operational)/"job",runtime=True,
                                         authorize_token=authorize_token))
     if preview["status"]=="verified_historical_preview":
@@ -106,7 +118,8 @@ def run(folder,candidate,followup,dojo_directory,dojo_project,operational,catalo
     result["platform_gate_verified"]=gate["status"]=="verified"
     result["live_dojo_receipt_verified"]=dojo["status"]=="verified"
     result["positive_dependency_assessment_verified"]=matrix["status"]=="verified_nonempty_assessment"
-    if all(result[k] for k in ("platform_gate_verified","live_dojo_receipt_verified","positive_dependency_assessment_verified")):
+    review_ok=review_args is None or result["review"]["status"]=="verified_read_only"
+    if review_ok and all(result[k] for k in ("platform_gate_verified","live_dojo_receipt_verified","positive_dependency_assessment_verified")):
         result["status"]="verified"
     elif result["platform_gate_verified"] and result["live_dojo_receipt_verified"]:
         result["status"]="intelligence_pending"
@@ -125,16 +138,29 @@ def main():
     p.add_argument("--dojo-project",required=True)
     p.add_argument("--authorize-synthetic-assessment",action="store_true",required=True)
     p.add_argument("--authorize-local-admin-token",action="store_true")
+    for name in ("review-job","review-database","review-session"):
+        p.add_argument("--"+name,type=Path)
+    p.add_argument("--review-repo")
+    p.add_argument("--review-number",type=int)
+    p.add_argument("--review-head")
+    p.add_argument("--review-id")
+    p.add_argument("--authorize-private-review",action="store_true")
     a=p.parse_args()
     os.umask(0o077)
     try:
+        review_args=(a.review_job,a.review_database,a.review_session,a.review_repo,a.review_number,
+                     a.review_head,a.review_id)
+        require((all(x is not None for x in review_args) and a.authorize_private_review)
+                or (all(x is None for x in review_args) and not a.authorize_private_review),
+                "Complete private review scope and explicit authorization required")
         with worker_environment():
             state=private_dir(a.followup.absolute().parent)
             candidate=revision()
             folder=Path(tempfile.mkdtemp(prefix="post-integration-",dir=state))
             print("Evidence: "+str(folder),flush=True,file=sys.stderr)
             result=run(folder,candidate,a.followup,a.dojo_directory,a.dojo_project,a.operational,a.catalog,a.python,
-                       authorize_token=a.authorize_local_admin_token)
+                       authorize_token=a.authorize_local_admin_token,
+                       review_args=review_args if a.authorize_private_review else None)
     except KeyboardInterrupt:
         result={"status":"cancelled","production_approved":False}
     except Exception as exc:

@@ -29,3 +29,45 @@ class TerminalReviewTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 record(None,None,None,None,None,None,None,{},"user","password")
             audit.assert_not_called()
+
+
+    def test_triage_joins_real_target_and_keeps_dependency_only_unassessed(self):
+        from benchmark.terminal_review import triage_queue
+        a={"id":"a"*24,"origin":"scanner","version":2,"human_decision":"deferred",
+           "scanner_priority":"warning"}
+        b={"id":"b"*24,"origin":"manual","version":1,"human_decision":"pending",
+           "scanner_priority":None}
+        row={"id":"c"*24,"legacy_case":a["id"],"semantic_status":"syntactic_observation",
+             "kind":"scanner_finding","priority":"warning","guidance":"digest",
+             "observations":["weak_digest_named_call"],"citation_ids":["fixture-citation"],
+             "catalog_receipts":[],"attention":"scanner_priority_review"}
+        dep=dict(row,id="d"*24,legacy_case=None,semantic_status="insufficient_evidence",
+                 kind="dependency_observation",priority="HIGH",guidance="dependency",
+                 observations=[],citation_ids=[],attention="known_exploitation_reference")
+        result=triage_queue([a,b],{"cases":[row,dep]})
+        self.assertEqual(result[0]["product_case"],dep["id"])
+        self.assertIsNone(result[0]["decision_target"])
+        self.assertEqual(result[0]["human_decision"],"not_assessed")
+        mapped=next(r for r in result if r["decision_target"]==a["id"])
+        self.assertEqual(mapped["target_version"],2)
+        self.assertEqual(mapped["human_decision"],"deferred")
+        self.assertEqual(mapped["source_citations"],1)
+        self.assertEqual(mapped["applicability"],"not_assessed")
+        self.assertTrue(all(r["review_required"] for r in result))
+        self.assertEqual(next(r for r in result if r["decision_target"]==b["id"])["kind"],"manual")
+
+    def test_triage_restricted_evidence_redacted_and_orphan_target_denied(self):
+        from benchmark.terminal_review import triage_queue
+        target={"id":"a"*24,"origin":"scanner","version":0,"human_decision":"pending",
+                "scanner_priority":"error"}
+        row={"id":"b"*24,"legacy_case":target["id"],"semantic_status":"restricted",
+             "kind":"scanner_finding","priority":"error","guidance":"secret",
+             "observations":["PRIVATE"],"citation_ids":["PRIVATE"],"catalog_receipts":["PRIVATE"],
+             "attention":"known_exploitation_reference"}
+        r=triage_queue([target],{"cases":[row]})
+        self.assertEqual(len(r),1)
+        self.assertIsNone(r[0]["decision_target"])
+        self.assertEqual(r[0]["source_citations"],0)
+        self.assertNotIn("PRIVATE",str(r))
+        with self.assertRaises(ValueError):
+            triage_queue([],{"cases":[row]})
