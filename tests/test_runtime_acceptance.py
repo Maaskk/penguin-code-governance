@@ -124,3 +124,27 @@ class RuntimeAcceptanceTest(unittest.TestCase):
         data["smoke"]["image_id"]="sha256:"+"d"*64
         with self.assertRaises(ValueError):
             run()
+
+
+    def test_current_build_context_and_label_bind_candidate(self):
+        from unittest.mock import Mock
+        candidate="b"*40
+        sources=["deploy/"+n for n in sorted(REQUIRED)]
+        dockerfile=("FROM python:3.12-slim\nCOPY "+" ".join(sources)+" ./\n").encode()
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            with patch("benchmark.runtime_acceptance.blob",side_effect=lambda r,c,p:
+                       dockerfile if p=="deploy/Dockerfile" else p.encode()) as read:
+                build_context(root/"context",root,commit=candidate)
+            self.assertTrue(all(c.args[1]==candidate for c in read.call_args_list))
+            cmd=build_command(["docker"],root/"context",root/"iid",commit=candidate)
+            self.assertIn("org.opencontainers.image.revision="+candidate,cmd)
+            self.assertNotIn("--tag",cmd)
+
+    def test_current_runtime_consent_precedes_gate_or_docker(self):
+        from benchmark.semantic_acceptance import current_runtime
+        from unittest.mock import Mock
+        docker=Mock()
+        with self.assertRaises(ValueError):
+            current_runtime(None,None,"a"*40,docker=docker)
+        docker.assert_not_called()

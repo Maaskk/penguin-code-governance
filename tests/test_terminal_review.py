@@ -134,3 +134,20 @@ class TerminalReviewTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 replay(None,None,None,None,None,None,None)
             read.assert_not_called()
+
+
+    def test_semantic_acceptance_replay_independent_of_failed_gate(self):
+        from benchmark.semantic_acceptance import run
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            replay=Mock(return_value={"status":"verified_read_only_replay"})
+            runtime=Mock()
+            r=run(root,"a"*40,root,root,root,(),build=True,
+                historical_check=Mock(return_value={"status":"verified_historical_resolution"}),
+                post_check=Mock(return_value={"status":"verified_historical_post_integration"}),
+                preview_check=Mock(return_value={"status":"verified_historical_preview"}),
+                gate_check=Mock(return_value={"status":"incomplete"}),replay_check=replay,runtime_check=runtime)
+            replay.assert_called_once_with(consent=True)
+            runtime.assert_not_called()
+            self.assertEqual(r["runtime"]["status"],"blocked")
+            self.assertEqual(r["status"],"incomplete")

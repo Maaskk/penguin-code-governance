@@ -50,14 +50,15 @@ def accepted_input(gate):
     return gate,source,hashlib.sha256(raw).hexdigest()
 
 
-def build_context(destination,root=ROOT):
+def build_context(destination,root=ROOT,*,commit=ACCEPTED):
     destination=Path(destination)
     destination.mkdir(mode=0o700)
-    dockerfile=blob(root,ACCEPTED,"deploy/Dockerfile")
+    require(isinstance(commit,str) and re.fullmatch(r"[0-9a-f]{40}",commit),"Exact build revision required")
+    dockerfile=blob(root,commit,"deploy/Dockerfile")
     paths=copy_sources(dockerfile.decode("utf-8"))
     files={"deploy/Dockerfile":dockerfile}
     for path in paths:
-        files[path]=blob(root,ACCEPTED,path)
+        files[path]=blob(root,commit,path)
     require(sum(map(len,files.values()))<=MAX_TOTAL,"Build context exceeds budget")
     for name,data in files.items():
         p=destination/name
@@ -80,9 +81,10 @@ def docker_prefix():
     return ["docker","--host",endpoint]
 
 
-def build_command(prefix,context,iid):
+def build_command(prefix,context,iid,*,commit=ACCEPTED):
+    require(isinstance(commit,str) and re.fullmatch(r"[0-9a-f]{40}",commit),"Exact build revision required")
     return prefix+["build","--pull=false","--iidfile",str(iid),
-                  "--label","org.opencontainers.image.revision="+ACCEPTED,
+                  "--label","org.opencontainers.image.revision="+commit,
                   "--file",str(context/"deploy/Dockerfile"),str(context)]
 
 
