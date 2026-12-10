@@ -112,6 +112,54 @@ def trace(run: str, job: str):
             raise HTTPException(409,"Audit checkpoint integrity failure") from exc
 
 
+
+@router.get("/{job}/integrations")
+def integration_status(run: str, job: str):
+    """Read-only status from the exact authorized audit checkpoint.
+
+    This is neither a new scan nor a claim that an external service is
+    installed. Never expose credentials, host paths or raw tool output.
+    """
+    with database() as db:
+        schema(db)
+        authorized_report(db,run)
+        record=select_job(db,run,job)
+        try:
+            saved=steps(db,record)
+            report=authorized_report(db,record["report_id"] or run)
+            if saved and digest(report)!=saved["collect"]["report_sha"]:
+                raise ValueError("Report changed")
+        except ValueError as exc:
+            raise HTTPException(409,"Audit checkpoint integrity failure") from exc
+        collect=saved.get("collect",{})
+        companions=collect.get("ecosystem",{}).get("tools",{})
+        scanners=[{"tool":tool,"status":status,"kind":"scanner",
+                   "observations":sum(x["tool"]==tool for x in report["findings"])}
+                  for tool,status in sorted(report["tools"].items())]
+        if "restricted_scanner" in collect:
+            scanners.append({"tool":"gitleaks","status":"selected_scope_only","kind":"restricted_scanner",
+                             "observations":collect["restricted_scanner"]["observations"]})
+        extra=[]
+        for tool in ("syft","osv","checkov","zizmor","conftest"):
+            row=companions.get(tool,{})
+            item={"tool":tool,"kind":"companion","status":row.get("status","not_requested")}
+            if type(row.get("observations")) is int:
+                item["observations"]=row["observations"]
+            elif isinstance(row.get("observations"),list):
+                item["observations"]=len(row["observations"])
+            if isinstance(row.get("components"),list):
+                item["components"]=len(row["components"])
+            if tool=="conftest" and row.get("decision") in ("allow","deny","review"):
+                item["decision"]=row["decision"]
+            extra.append(item)
+        # Do not present separate release-fixture results as per-job actions.
+        external=[{"tool":tool,"status":"operator_profile_only","kind":"external"}
+                  for tool in ("defectdojo","dependency-track","spotbugs-findsecbugs","cosign-in-toto","zap")]
+        external.append({"tool":"scopeforge","status":"interface_unspecified","kind":"external"})
+        return {"job":job,"status":record["status"],"revision":report["commit"],
+                "scanners":scanners,"companions":extra,"external":external,
+                "review_required":True,"production_approved":False}
+
 @router.post("/{job}/{action}")
 def control(run: str, job: str, action: Literal["cancel","recover"], expected_version: int, request: Request):
     require_reviewer(request)

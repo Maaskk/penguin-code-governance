@@ -57,10 +57,16 @@ class AuditJobs(unittest.TestCase):
         self.assertEqual(trace["investigate"]["reflection"]["status"],"private_egress_disabled")
         self.assertEqual(trace["report"]["coverage"],{"bandit":"incomplete"})
         self.assertEqual(trace["report"]["automatic_decisions"],0)
+        view=self.request("GET",url+"/integrations","two").raise_for_status().json()
+        self.assertEqual(view["scanners"],[{"tool":"bandit","status":"incomplete","kind":"scanner","observations":1}])
+        self.assertTrue(all(x["status"]=="not_requested" for x in view["companions"]))
+        self.assertFalse(view["production_approved"])
+        self.assertEqual(self.request("GET",url+"/integrations","other").status_code,404)
         with store.database() as db:
             self.assertEqual(db.execute("SELECT count(*) FROM events").fetchone()[0],0)
             db.execute("UPDATE audit_steps SET body='{}' WHERE position=0")
         self.assertEqual(self.request("GET",url+"/trace").status_code,409)
+        self.assertEqual(self.request("GET",url+"/integrations").status_code,409)
 
     def test_cancellation_and_interruption(self):
         job = self.create()
