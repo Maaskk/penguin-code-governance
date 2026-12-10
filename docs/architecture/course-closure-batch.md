@@ -69,3 +69,13 @@ local evidence. It attempts only critic and revision, with no automatic retry.
 --critic-provider Groq is an explicit alternative, not an OpenRouter success.
 Top-level model_requests counts new attempts; workflow totals include the
 reused three responses. Original failure and prior receipt remain unchanged.
+
+## Final-stage continuation
+The e924bb9 checkpoint accepted the Groq critic after replaying the first three
+responses, then Alibaba returned HTTP 403. An explicit continuation from that
+checkpoint revalidates its saved durable workflow and reuses four accepted
+responses. --critic-provider Groq --revision-provider Gemini requests only
+one new model stage. Original OpenRouter 429 and Alibaba 403 remain failures,
+not successful calls. Score available assessments and critic even if the last
+provider fails; no missing revision score is invented. The two-provider
+completion is a course workflow demonstration, not four-provider acceptance.

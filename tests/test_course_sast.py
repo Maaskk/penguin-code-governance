@@ -102,3 +102,34 @@ class CourseSastTest(unittest.TestCase):
         outputs["critic"]["http_status"]=500
         with self.assertRaises(ValueError):
             continuation_prefix(prior,out)
+
+    def test_forbidden_revision_prefix(self):
+        from benchmark.course_sast_acceptance import continuation_prefix, REUSABLE, prior_routes
+        stages=REUSABLE+("critic",)
+        summary={"accepted_model_responses":4,"provider_attempts":[{"stage":s} for s in (*stages,"revision")]}
+        prior={"schema":"appsec.course-sast-acceptance.v1","status":"model_sequence_incomplete",
+               "engine_commit":"e924bb94935c897d0d7a5074efc0f2b439544b17","durable_replay_verified":True,
+               "historical_evidence_unchanged":True,"workflow":summary,
+               "continuation":{"reused_stages":list(REUSABLE),"critic_provider":"Groq","prior_failed_http_status":429}}
+        outputs={s:{"status":"accepted","attempted":True} for s in stages}
+        outputs.update(feedback={"status":"executed"},revision={"status":"failed_or_uncertain","http_status":403},verify=summary)
+        out={"status":"review_ready","outputs":outputs}
+        self.assertEqual(prior_routes(prior)["critic"],"Groq")
+        self.assertEqual(tuple(continuation_prefix(prior,out)),stages)
+        outputs["critic"]["attempted"]=False
+        with self.assertRaises(ValueError):
+            continuation_prefix(prior,out)
+
+    def test_partial_objective_evaluation(self):
+        from benchmark.course_sast_acceptance import partial_evaluation
+        with tempfile.TemporaryDirectory() as t:
+            def blocked(cfg,stage,path,raw):
+                if stage=="revision":
+                    return {"status":"not_attempted","attempted":False,"request_sha256":None}
+                return scripted(cfg,stage,path,raw)
+            result=run(Path(t)/"job.sqlite",ROW,source,mode="scripted_fixture",configs=configs(),chooser=blocked)
+            evaluation=partial_evaluation(ROW,result["outputs"])
+            self.assertEqual(evaluation["scores"]["zero_shot_pre"]["passed"],8)
+            self.assertEqual(evaluation["scores"]["zero_shot_post"]["passed"],6)
+            self.assertNotIn("revision_post",evaluation["scores"])
+            self.assertEqual(evaluation["critic"]["correct"],2)
