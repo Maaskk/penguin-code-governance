@@ -1,5 +1,6 @@
 """Run with PYTHONPATH=deploy:app python -m deploy.audit_worker from a trusted checkout."""
 import argparse
+from contextlib import nullcontext
 import fcntl
 import json
 import os
@@ -41,7 +42,7 @@ def finish_failure(job, state, issue):
                    (state,issue,job["id"]))
 
 
-def process(job, root, checkout, registry):
+def process(job, root, checkout, registry, telemetry=None):
     def check():
         with store.database() as db:
             current = queue.select_job(db,job["run"],job["id"])
@@ -82,76 +83,77 @@ def process(job, root, checkout, registry):
         except ValueError:
             finish_failure(job,"failed","checkpoint_integrity")
             return
-        started = time.time()
-        new = None
-        secret_new = None
-        if stage == "collect":
-            if job["profile"].startswith("enrolled_"):
-                item = enrollment(registry,report)
-                with store.database() as db:
-                    restricted |= store.secret_paths(dict(report,commit=item["base"]),db)
-                batch = Path(tempfile.mkdtemp(prefix="scan-",dir=folder))
-                if job["profile"]=="enrolled_full":
-                    new,secret_new,body=scan_full_pair(item,batch,check,restricted)
-                else:
-                    new,body=scan_pair(item,batch,check,restricted)
-                body["enrollment_sha256"] = queue.digest(item)
-                body["artifact_directory"] = batch.name
-            elif job["profile"] != "admitted_evidence":
-                if not checkout or restricted:
-                    raise ValueError("Fresh public scan unavailable")
-                batch = Path(tempfile.mkdtemp(prefix="scan-",dir=folder))
-                new,body = engine.live_java(report,checkout,batch,check,context=job["profile"]=="public_java_context")
-                body["artifact_directory"] = batch.name
-            else:
-                body = {"scanners":{tool:{"origin":"admitted_artifact","status":status,
-                        "coverage":report.get("coverage",{}).get(tool)} for tool,status in report["tools"].items()},
-                        "diagnostics":report.get("codeql_diagnostics",[])}
-            body["agent"] = "Lanceur-Analyseurs"
-        elif stage == "correlate":
-            body = engine.grouping(report)
-        elif stage == "investigate":
-            if engine.grouping(report) != {k:v for k,v in outputs["correlate"].items()
-                                           if k not in ("duration_ms","started_at")}:
-                raise ValueError("Correlation handoff differs")
-            local = None
-            if job["profile"].startswith("enrolled_"):
-                item = enrollment(registry,report)
-                if queue.digest(item) != outputs["collect"].get("enrollment_sha256"):
-                    raise ValueError("Enrollment changed since collection")
-                with store.database() as db:
-                    restricted |= store.secret_paths(dict(report,commit=item["base"]),db)
-                if job["profile"]=="enrolled_full":
-                    restricted |= set(item["full_scan"]["secret_paths"])
-                local = item["checkout"]
-            body = engine.investigate(report,checkout,folder,job["inference"],check,restricted,local=local)
-        else:
-            body = engine.write_up(report,outputs["investigate"])
-        check()
-        body.update(started_at=started,duration_ms=round((time.time()-started)*1000))
-        with store.database() as db:
-            db.execute("BEGIN IMMEDIATE")
-            current = queue.select_job(db,job["run"],job["id"])
-            if current["status"] != "running" or current["version"] != job["version"]:
-                raise Stopped()
+        with (telemetry.stage(job["id"],stage) if telemetry else nullcontext()):
+            started = time.time()
+            new = None
+            secret_new = None
             if stage == "collect":
-                if secret_new is not None:
-                    secret_key=store.publish(secret_new,db=db)
-                    body.update(restricted_report_id=secret_key,restricted_report_sha=queue.digest(authorized_report(db,secret_key)))
-                if new is not None:
-                    key = store.publish(new,db=db,public_snapshot=job["profile"].startswith("public_java"))
-                body.update(report_id=key,report_sha=queue.digest(authorized_report(db,key)))
-            raw = json.dumps(body,allow_nan=False)
-            if len(raw.encode()) > 8*1024*1024:
-                raise ValueError("Checkpoint exceeds budget")
-            db.execute("INSERT INTO audit_steps VALUES(?,?,?,?)",(job["id"],job["cursor"],raw,queue.digest(body)))
-            state = "review_ready" if stage == "report" else "running"
-            db.execute("UPDATE audit_jobs SET status=?,report_id=?,cursor=cursor+1,version=version+1 WHERE id=?",
-                       (state,key,job["id"]))
-            job = queue.select_job(db,job["run"],job["id"])
+                if job["profile"].startswith("enrolled_"):
+                    item = enrollment(registry,report)
+                    with store.database() as db:
+                        restricted |= store.secret_paths(dict(report,commit=item["base"]),db)
+                    batch = Path(tempfile.mkdtemp(prefix="scan-",dir=folder))
+                    if job["profile"]=="enrolled_full":
+                        new,secret_new,body=scan_full_pair(item,batch,check,restricted)
+                    else:
+                        new,body=scan_pair(item,batch,check,restricted)
+                    body["enrollment_sha256"] = queue.digest(item)
+                    body["artifact_directory"] = batch.name
+                elif job["profile"] != "admitted_evidence":
+                    if not checkout or restricted:
+                        raise ValueError("Fresh public scan unavailable")
+                    batch = Path(tempfile.mkdtemp(prefix="scan-",dir=folder))
+                    new,body = engine.live_java(report,checkout,batch,check,context=job["profile"]=="public_java_context")
+                    body["artifact_directory"] = batch.name
+                else:
+                    body = {"scanners":{tool:{"origin":"admitted_artifact","status":status,
+                            "coverage":report.get("coverage",{}).get(tool)} for tool,status in report["tools"].items()},
+                            "diagnostics":report.get("codeql_diagnostics",[])}
+                body["agent"] = "Lanceur-Analyseurs"
+            elif stage == "correlate":
+                body = engine.grouping(report)
+            elif stage == "investigate":
+                if engine.grouping(report) != {k:v for k,v in outputs["correlate"].items()
+                                               if k not in ("duration_ms","started_at")}:
+                    raise ValueError("Correlation handoff differs")
+                local = None
+                if job["profile"].startswith("enrolled_"):
+                    item = enrollment(registry,report)
+                    if queue.digest(item) != outputs["collect"].get("enrollment_sha256"):
+                        raise ValueError("Enrollment changed since collection")
+                    with store.database() as db:
+                        restricted |= store.secret_paths(dict(report,commit=item["base"]),db)
+                    if job["profile"]=="enrolled_full":
+                        restricted |= set(item["full_scan"]["secret_paths"])
+                    local = item["checkout"]
+                body = engine.investigate(report,checkout,folder,job["inference"],check,restricted,local=local)
+            else:
+                body = engine.write_up(report,outputs["investigate"])
+            check()
+            body.update(started_at=started,duration_ms=round((time.time()-started)*1000))
+            with store.database() as db:
+                db.execute("BEGIN IMMEDIATE")
+                current = queue.select_job(db,job["run"],job["id"])
+                if current["status"] != "running" or current["version"] != job["version"]:
+                    raise Stopped()
+                if stage == "collect":
+                    if secret_new is not None:
+                        secret_key=store.publish(secret_new,db=db)
+                        body.update(restricted_report_id=secret_key,restricted_report_sha=queue.digest(authorized_report(db,secret_key)))
+                    if new is not None:
+                        key = store.publish(new,db=db,public_snapshot=job["profile"].startswith("public_java"))
+                    body.update(report_id=key,report_sha=queue.digest(authorized_report(db,key)))
+                raw = json.dumps(body,allow_nan=False)
+                if len(raw.encode()) > 8*1024*1024:
+                    raise ValueError("Checkpoint exceeds budget")
+                db.execute("INSERT INTO audit_steps VALUES(?,?,?,?)",(job["id"],job["cursor"],raw,queue.digest(body)))
+                state = "review_ready" if stage == "report" else "running"
+                db.execute("UPDATE audit_jobs SET status=?,report_id=?,cursor=cursor+1,version=version+1 WHERE id=?",
+                           (state,key,job["id"]))
+                job = queue.select_job(db,job["run"],job["id"])
 
 
-def drain(root, checkout=None, *, registry=None, once=False):
+def drain(root, checkout=None, *, registry=None, once=False, telemetry=None):
     root.mkdir(mode=0o700,parents=True,exist_ok=True)
     if root.is_symlink() or root.stat().st_mode & 0o077:
         raise ValueError("Private worker state directory required")
@@ -163,7 +165,7 @@ def drain(root, checkout=None, *, registry=None, once=False):
         count = 0
         while (job := claim()) is not None:
             try:
-                process(job,root,checkout,registry)
+                process(job,root,checkout,registry,telemetry)
             except Stopped:
                 pass
             except Exception as error:
@@ -185,10 +187,21 @@ if __name__ == "__main__":
     parser.add_argument("--public-checkout",type=Path)
     parser.add_argument("--registry",type=Path,help="Private operator-controlled repository enrollments")
     parser.add_argument("--watch",action="store_true")
+    parser.add_argument("--otel-file",type=Path,help="Optional new private local OpenTelemetry JSONL export")
     args = parser.parse_args()
     os.umask(0o077)
-    while True:
-        drain(args.state,args.public_checkout,registry=args.registry)
-        if not args.watch:
-            break
-        time.sleep(2)
+    telemetry=None
+    if args.otel_file:
+        from app.audit_telemetry import Telemetry
+        telemetry=Telemetry(args.otel_file)
+    try:
+        while True:
+            drain(args.state,args.public_checkout,registry=args.registry,telemetry=telemetry)
+            if not args.watch:
+                break
+            time.sleep(2)
+    finally:
+        if telemetry:
+            telemetry.close()
+            if telemetry.failed:
+                raise RuntimeError("Local span export incomplete")

@@ -45,10 +45,12 @@ def _entry(item):
         raise ValueError("Unpinned Bandit adapter")
     if "full_scan" in item:
         full=item["full_scan"]
-        if (not isinstance(full,dict) or set(full)!={"authorized","secret_paths","trivy_cache"}
+        if (not isinstance(full,dict) or set(full) not in ({"authorized","secret_paths","trivy_cache"},{"authorized","secret_paths","trivy_cache","synthetic"})
                 or full["authorized"] is not True or image is None
                 or not isinstance(full["trivy_cache"],str) or not Path(full["trivy_cache"]).is_absolute()):
             raise ValueError("Explicit full-scope authorization and pinned local inputs required")
+        if "synthetic" in full and (full["synthetic"] is not True or item["repo"]!="synthetic/operational-fixture"):
+            raise ValueError("Synthetic marker policy restricted to authored fixture")
         secret=full["secret_paths"]
         if (not isinstance(secret,list) or not 1<=len(secret)<=100
                 or any(not isinstance(p,str) or len(p)>512 or not re.fullmatch(r"[A-Za-z0-9_./-]+",p)
@@ -168,12 +170,13 @@ def scan_full_pair(item,folder,check,restricted):
         known.update(rows)
     if not set(secret)<=known:
         raise ValueError("Unknown restricted source paths")
-    policy=policy_binding(item["bandit_image"],cache)
+    synthetic=full.get("synthetic",False)
+    policy=policy_binding(item["bandit_image"],cache,synthetic)
     scans={}
     for side in ("base","head"):
         check()
         scans[side]=scan_revision(item["checkout"],item[side],secret,folder/side,
-                                  policy,cache,allow_absent=True,check=check)
+                                  policy,cache,synthetic=synthetic,allow_absent=True,check=check)
     pairs={}
     for label in ("ordinary","restricted"):
         check()
