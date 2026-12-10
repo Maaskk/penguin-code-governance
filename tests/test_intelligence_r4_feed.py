@@ -162,7 +162,8 @@ class FeedPreflightTest(unittest.TestCase):
         manifest["expanded_tar"] = dict(
             bytes=len(expanded), sha256=hashlib.sha256(expanded).hexdigest()
         )
-        with self.assertRaises(ValueError):
+        manifest["aggregate"] = dict(domain="expanded_tar", **manifest["expanded_tar"])
+        with self.assertRaisesRegex(ValueError, "unsupported_archive_member"):
             preflight(manifest, raw)
 
     def test_F15_trailing_and_excessive_expansion(self):
@@ -175,7 +176,8 @@ class FeedPreflightTest(unittest.TestCase):
         manifest["expanded_tar"] = dict(
             bytes=len(expanded), sha256=hashlib.sha256(expanded).hexdigest()
         )
-        with self.assertRaises(ValueError):
+        manifest["aggregate"] = dict(domain="expanded_tar", **manifest["expanded_tar"])
+        with self.assertRaisesRegex(ValueError, "trailing_archive_bytes"):
             preflight(manifest, raw)
         raw = gzip.compress(b"0" * (MAX_EXPANDED + 1), mtime=0)
         manifest, _ = fixture()
