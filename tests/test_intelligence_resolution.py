@@ -78,3 +78,44 @@ class ResolutionTest(unittest.TestCase):
         self.assertEqual(evidence_summary([match,nonmatch,unknown])["evidence_status"],"conflicting_source_ranges")
         self.assertEqual(evidence_summary([nonmatch])["evidence_status"],"evaluated_nonmatch_evidence_only")
         self.assertTrue(r["review_required"])
+
+
+    def test_resolution_runner_keeps_unresolved_evidence_distinct(self):
+        from pathlib import Path
+        import tempfile
+        from unittest.mock import Mock
+        from benchmark.resolution_acceptance import run
+        with tempfile.TemporaryDirectory() as tmp:
+            folder=Path(tmp)
+            intel=Mock(return_value={"status":"verified_resolution_experiment",
+                                    "evidence_status_counts":{"unresolved":20}})
+            r=run(folder,"a"*40,folder,folder,folder,folder,"python",(),
+                  history_check=Mock(return_value={"status":"verified_historical_post_integration"}),
+                  gate_check=Mock(return_value={"status":"verified"}),
+                  preview_check=Mock(return_value={"status":"verified_historical_preview"}),
+                  runtime_check=Mock(return_value={"status":"verified_unchanged_deployment_payload"}),
+                  experiment_check=intel)
+            self.assertEqual(r["status"],"verified_experiment")
+            self.assertEqual(r["intelligence"]["evidence_status_counts"],{"unresolved":20})
+            self.assertFalse(r["production_approved"])
+            self.assertEqual(r["new_dojo_requests"],0)
+            intel.assert_called_once()
+
+    def test_resolution_runner_invalid_history_blocks_experiment_only(self):
+        from pathlib import Path
+        import tempfile
+        from unittest.mock import Mock
+        from benchmark.resolution_acceptance import run
+        with tempfile.TemporaryDirectory() as tmp:
+            folder=Path(tmp)
+            intel=Mock()
+            gate=Mock(return_value={"status":"verified"})
+            r=run(folder,"a"*40,folder,folder,folder,folder,"python",(),
+                  history_check=Mock(side_effect=ValueError("private")),
+                  gate_check=gate,preview_check=Mock(return_value={"status":"verified_historical_preview"}),
+                  runtime_check=Mock(return_value={"status":"verified_unchanged_deployment_payload"}),
+                  experiment_check=intel)
+            self.assertEqual(r["intelligence"]["status"],"blocked")
+            self.assertEqual(r["status"],"incomplete")
+            gate.assert_called_once()
+            intel.assert_not_called()
