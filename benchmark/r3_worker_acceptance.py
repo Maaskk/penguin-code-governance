@@ -83,6 +83,62 @@ def replay(folder,operational,catalog):
     return result
 
 
+def workspace_replay(folder,operational,receipts):
+    """In-process authenticated publication of the actual synthetic replay outputs."""
+    from unittest.mock import patch
+    from benchmark.intelligence_bundle_matrix import accepted_reports
+    from app.product_receipt import validate
+    sys.path[:0]=[str(ROOT/"app"),str(ROOT/"deploy")]
+    from fastapi.testclient import TestClient
+    import store
+    from accounts import provision
+    from server import app
+    reports,pipeline=accepted_reports(operational)
+    repo=reports["introduced"][0]["repo"]
+    password="disposable-r3-workspace-fixture-password"
+    summaries={}
+    with patch.object(store,"DB",folder/"workspace.sqlite"),patch.dict(os.environ,
+            PENGUIN_AUTH="accounts",REVIEW_ENGINE_PUBLISHERS="publisher,reader,other"):
+        provision("publisher","reviewer",password,[repo])
+        provision("reader","viewer",password,[repo])
+        provision("other","reviewer",password,["unrelated/repo"])
+        with TestClient(app,base_url="http://localhost") as client:
+            for role,(report,old,old_digest) in reports.items():
+                previous={"sha256":old_digest,"receipt":old}
+                current=read_doc(receipts/(role+"-intelligence.json"))
+                validate(previous,report);validate(current,report)
+                key=store.publish(report)
+                endpoint="/api/workspace/"+key+"/product-reviews"
+                def post(value,user="publisher"):
+                    return client.post(endpoint,json=value,auth=(user,password))
+                require(post(previous).status_code==200 and post(current,"reader").status_code==403
+                        and post(current,"other").status_code==404,"Publisher boundary differs")
+                first=post(current)
+                require(first.status_code==200 and post(current).json()==first.json(),
+                        "R3 publication or replay failed")
+                response=client.get(endpoint,auth=("reader",password))
+                require(response.status_code==200 and client.get(endpoint,auth=("other",password)).status_code==404,
+                        "Reader scope boundary differs")
+                items=response.json()["items"]
+                require(response.json()["total"]==2 and items[0]["receipt_sha256"]==current["sha256"]
+                        and items[1]["receipt_sha256"]==old_digest
+                        and all("dependency_intelligence" not in row for row in items[1]["cases"]),
+                        "Historical receipt compatibility differs")
+                expected={row["id"]:row["dependency_intelligence"] for row in current["receipt"]["cases"]
+                          if "dependency_intelligence" in row}
+                actual={row["id"]:row["dependency_intelligence"] for row in items[0]["cases"]
+                        if "dependency_intelligence" in row}
+                require(actual==expected and len(actual)>0,"Published intelligence differs")
+                summaries[role]={"cases":len(actual),"v1_preserved":True,"v2_readable":True,
+                                  "idempotent":True,"cross_scope_denied":True,"viewer_write_denied":True}
+            with store.database() as db:
+                require(db.execute("SELECT count(*) FROM events").fetchone()[0]==0,
+                        "Receipt publication created human decisions")
+    require(accepted_reports(operational)==(reports,pipeline),"Original operational evidence changed")
+    return {"status":"verified_in_process_workspace","roles":summaries,"automatic_decisions":0,
+            "external_writes":0,"production_approved":False}
+
+
 def accept(folder,python,operational,catalog):
     candidate=revision()
     result={"schema":"appsec.r3-worker-acceptance.v1","engine_commit":candidate,
@@ -138,8 +194,15 @@ def accept(folder,python,operational,catalog):
                 and all(value[k]==0 for k in ("scanner_invocations","model_requests","external_writes","automatic_decisions")),
                 "R3 replay receipt differs")
         result["replay"]=value
+    workspace=folder/"workspace";workspace.mkdir(mode=0o700)
+    try:
+        result["workspace"]=workspace_replay(workspace,Path(operational).absolute(),output)
+    except Exception as exc:
+        result["workspace"]=failure(exc)
+        return result
+    persist(workspace,"receipt",result["workspace"])
     require(revision()==candidate,"Current engine changed during acceptance")
-    result["status"]="verified_r3_worker"
+    result["status"]="verified_r3_worker_workspace"
     return result
 
 
@@ -170,7 +233,7 @@ def main():
         result=failure(exc)|{"output":str(folder),"production_approved":False}
     persist(folder,"receipt",result)
     print(json.dumps(result,indent=2))
-    return 0 if result["status"]=="verified_r3_worker" else 2
+    return 0 if result["status"]=="verified_r3_worker_workspace" else 2
 
 
 if __name__=="__main__":

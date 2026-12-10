@@ -99,8 +99,60 @@ function fields(parent, entries) {
   const dl = element(parent,'dl');
   for (const [label,value] of entries) {element(dl,'dt',label);element(dl,'dd',value ?? 'Unavailable');}
 }
+function intelligencePanel(panel) {
+  const box=element(panel,'details');
+  element(box,'summary','Dependency intelligence · A3 / A4');
+  element(box,'p','Evidence assessments are not exploitability verdicts. Human review remains required.');
+  const output=element(box,'div');
+  const button=element(box,'button','Load more receipts');
+  button.type='button';button.hidden=true;
+  let offset=0,loading=false,started=false;
+  async function load(){
+    if(loading)return;
+    loading=true;button.disabled=true;
+    try{
+      const response=await api('/api/workspace/'+encodeURIComponent(key)+'/product-reviews?limit=10&offset='+offset);
+      for(const receipt of response.items){
+        const rows=receipt.cases.filter(c=>c.dependency_intelligence);
+        if(!rows.length)continue;
+        const section=element(output,'details');
+        element(section,'summary','Receipt '+receipt.receipt_sha256.slice(0,12)+' · '+rows.length+' dependency cases');
+        fields(section,[['Publisher',receipt.publisher],['Recorded',receipt.recorded_at],
+          ['Catalog snapshot',receipt.snapshot],['Verification','Publisher claims; not independently attested by server']]);
+        for(const row of rows){
+          const card=element(section,'article'), evidence=row.dependency_intelligence;
+          element(card,'strong','Case '+row.id);
+          if(row.legacy_case){
+            const link=element(card,'a','Open linked scanner investigation');
+            link.href=destination(key,row.legacy_case);
+          }
+          fields(card,[['Assessment',evidence.status.replaceAll('_',' ')],
+            ['Range evidence',evidence.aggregate?.replaceAll('_',' ') || 'Not established'],
+            ['Exact catalog records',evidence.catalog_records],['Evidence cutoff',evidence.as_of || 'Not supplied'],
+            ['Assessment digest',evidence.assessment_sha256],['Human decision','Not supplied by this receipt']]);
+          if(evidence.reason_counts){
+            const reasons=element(card,'ul');
+            for(const [reason,count] of Object.entries(evidence.reason_counts))
+              element(reasons,'li',reason.replaceAll('_',' ')+' · '+count);
+          }
+        }
+      }
+      offset+=response.items.length;
+      button.hidden=offset>=response.total;
+      if(!output.childElementCount && button.hidden)
+        element(output,'p','No R3 intelligence receipts in this run.');
+      started=true;
+    }catch(error){
+      element(output,'p',error.message,'alert');
+      button.hidden=false;
+    }finally{loading=false;button.disabled=false;}
+  }
+  box.ontoggle=()=>{if(box.open&&!started)load();};
+  button.onclick=load;
+}
 function scanEvidence() {
   const panel = $('receipts');
+  intelligencePanel(panel);
   fields(panel,[['Revision',data.commit],['Workflow conclusion',data.pipeline?.conclusion],['Release authorization','No enforcement receipt']]);
   if (data.pipeline) {
     const link=element(panel,'a','GitHub Actions run '+data.pipeline.id);
