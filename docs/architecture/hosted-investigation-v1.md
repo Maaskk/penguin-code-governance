@@ -34,3 +34,15 @@ unit-test subprocesses and local workflow remain isolated. No proxy variables
 or unrelated credentials are restored. Standard HTTPS certificate and hostname
 verification remains enabled; this does not bypass TLS validation. A prior
 attempt lacking HTTP status does not prove a certificate failure.
+
+## Pending-evidence planner v2
+The earlier accepted HTTP 200 response selected stop (157 provider-reported
+ tokens). This verified transport and parsing, not tool execution. The new
+anonymous menu includes bounded pending task counts and explains why each
+source check is offered. Normal mode still allows stop. Explicit
+--require-initial-selection is a constrained benchmark, not an autonomy or
+quality claim: first round must choose an offered label; second round may
+stop. An invalid action is rejected, not substituted. New durable contracts
+bind this policy; do not resume old planner databases under the new policy.
+Acceptance distinguishes abstention, partial execution and provider failure.
+No extra network calls or retries are introduced.

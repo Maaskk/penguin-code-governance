@@ -26,12 +26,24 @@ def hosted_environment(environ):
     # Do not preserve proxy settings, GitHub credentials, or arbitrary env.
     return {k:environ[k] for k in ENV_KEYS+TLS_KEYS if k in environ}
 
+def hosted_status(verified):
+    failed=any(s!="accepted" for s in verified["decision_statuses"])
+    if verified["tool_executions"] and verified["accepted_model_responses"]:
+        return "verified_hosted_partial" if failed else "verified_hosted_planner"
+    if verified["accepted_model_responses"] and verified["decision_actions"]==["stop"]:
+        return "verified_hosted_abstention"
+    return "hosted_provider_failed_or_unavailable"
+
+
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     for name in ("operational","exact-baseline","recovered","followup","catalog","diagnostics"):
         p.add_argument("--"+name,type=Path,required=True)
     p.add_argument("--authorize-hosted-planner",action="store_true")
+    p.add_argument("--require-initial-selection",action="store_true",help="Explicit tool-selection benchmark; second round may abstain")
     a=p.parse_args()
+    if a.require_initial_selection and not a.authorize_hosted_planner:
+        p.error("--require-initial-selection requires --authorize-hosted-planner")
     mode="hosted" if a.authorize_hosted_planner else "offline_policy"
     credentials=hosted_environment(os.environ) if mode=="hosted" else {}
     os.umask(0o077)
@@ -68,12 +80,13 @@ def main():
                                      "-p","test_hosted_investigation.py","-v"],cwd=ROOT,stdout=log,
                                      stderr=subprocess.STDOUT,timeout=120)
             require(proc.returncode==0,"Planner tests failed")
-            result["unit_tests"]=11
+            result["unit_tests"]=15
             result["phase"]="planner"
             print("CHECK "+mode+" investigation",file=sys.stderr,flush=True)
             with VerifiedDatabase(a.catalog,expected_sha256=x["envelopes"][-1]["receipt"]["catalog_sha256"]) as session:
                 args=(folder/"planner.sqlite",session,previous,x["report"],x["envelopes"][-1],y["report"],y["envelopes"][-1])
-                opts={"mode":mode,"chooser":choose if mode=="hosted" else None}
+                opts={"mode":mode,"chooser":choose if mode=="hosted" else None,
+                      "require_initial":a.require_initial_selection}
                 if mode=="hosted":
                     result["model_requests"]=None
                 output=run(*args,**opts)
@@ -104,10 +117,8 @@ def main():
             result["phase"]="completed"
             if mode=="offline_policy":
                 result["status"]="verified_offline_planner"
-            elif verified["accepted_model_responses"] and verified["tool_executions"]:
-                result["status"]="verified_hosted_planner"
             else:
-                result["status"]="hosted_unavailable_or_abstained"
+                result["status"]=hosted_status(verified)
     except Exception as exc:
         result["failure"]=failure(exc)
     result["limitations"]=["synthetic_archived_reports_only","anonymous_menu_not_raw_source",

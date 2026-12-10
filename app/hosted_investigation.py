@@ -19,14 +19,17 @@ SCHEMA="appsec.hosted-investigation.v1"
 STAGES=("A4_select_first","A3_read_first","A4_select_second","A3_read_second","A4_verify")
 TOOL_ORDER=tuple(TOOLS.values())
 BATCH=3
-PROMPT=("Choose one available defensive evidence investigation. OSV checks affected-data projection; "
-        "NVD checks configuration projection; CVE List checks affected-product summary. "
-        "Use the prior round outcome if present. Select one useful task group or stop if none is useful. "
-        "Do not infer vulnerability applicability. Return only JSON with action equal to an offered label or stop.")
+PROMPT=("You are reviewing unresolved dependency evidence. Every offered group contains pending evidence checks, "
+        "not completed investigations. OSV inspects affected-data projections after malformed range evidence; "
+        "NVD checks retained configurations needed before a reviewed product mapping; CVE List checks affected-product summaries. "
+        "Choose one useful group using pending_tasks and prior outcomes. A retained projection is not applicability proof. "
+        "If selection_required is true, select an offered label; otherwise stop is allowed when no further check is useful. "
+        "Return only JSON with action equal to an allowed label.")
 PUBLIC_STATES={"projection_observed","source_not_observed","source_budget_deferred"}
 
 
-def public_menu(plan,previous=None):
+def public_menu(plan,previous=None,*,require_initial=False):
+    require(type(require_initial) is bool,"Invalid selection policy")
     used=None
     feedback=[]
     if previous and previous.get("message"):
@@ -37,23 +40,28 @@ def public_menu(plan,previous=None):
     groups={}
     choices=[]
     for tool in TOOL_ORDER:
-        tasks=[t for t in plan["tasks"] if t["tool"]==tool][:BATCH]
+        pending=[t for t in plan["tasks"] if t["tool"]==tool]
+        tasks=pending[:BATCH]
         if tool==used or not tasks:
             continue
         action="t"+str(len(choices)+1)
         groups[action]=tasks
-        choices.append({"action":action,"tool":tool,"available_tasks":len(tasks)})
-    return {"choices":choices,"prior_tool":used,"prior_outcomes":feedback},groups
+        choices.append({"action":action,"tool":tool,"available_tasks":len(tasks),"pending_tasks":len(pending)})
+    return {"choices":choices,"prior_tool":used,"prior_outcomes":feedback,
+            "selection_required":bool(require_initial and previous is None and choices)},groups
 
 
 def request_for(cfg,view):
     require(cfg==gateway.config("Groq"),"Only configured Groq adapter admitted")
-    require(set(view)=={"choices","prior_tool","prior_outcomes"} and
+    require(set(view)=={"choices","prior_tool","prior_outcomes","selection_required"}
+            and type(view["selection_required"]) is bool
+            and (not view["selection_required"] or view["prior_tool"] is None) and
             isinstance(view["choices"],list) and 1<=len(view["choices"])<=3,"Invalid public menu")
     for i,row in enumerate(view["choices"],1):
-        require(set(row)=={"action","tool","available_tasks"} and row["action"]=="t"+str(i)
+        require(set(row)=={"action","tool","available_tasks","pending_tasks"} and row["action"]=="t"+str(i)
                 and row["tool"] in TOOL_ORDER and type(row["available_tasks"]) is int
-                and 1<=row["available_tasks"]<=BATCH,"Invalid anonymous task")
+                and 1<=row["available_tasks"]<=BATCH and type(row["pending_tasks"]) is int
+                and row["available_tasks"]==min(BATCH,row["pending_tasks"]) and row["pending_tasks"]<=20,"Invalid anonymous task")
     require(len({r["tool"] for r in view["choices"]})==len(view["choices"]) and
             (view["prior_tool"] is None or view["prior_tool"] in TOOL_ORDER)
             and view["prior_tool"] not in {r["tool"] for r in view["choices"]},"Invalid prior tool")
@@ -70,6 +78,10 @@ def request_for(cfg,view):
     raw=encode(body)
     require(len(raw)<=2048,"Hosted planner request budget")
     return raw
+
+
+def allowed_actions(view):
+    return {row["action"] for row in view["choices"]}|(set() if view["selection_required"] else {"stop"})
 
 
 def choose_hosted(cfg,view):
@@ -94,7 +106,7 @@ def choose_hosted(cfg,view):
                         diagnostic=gateway.error_diagnostic(res.read(65537),res.status))
         payload=res.read(65537)
         require(len(payload)<=65536,"Response budget")
-        decision=gateway.parse(cfg,json.loads(payload),{r["action"] for r in view["choices"]}|{"stop"})
+        decision=gateway.parse(cfg,json.loads(payload),allowed_actions(view))
         return dict(result,**decision,status="accepted")
     except (OSError,http.client.HTTPException) as exc:
         return dict(result,reason="transport_or_response_invalid",
@@ -148,7 +160,8 @@ def selected(plan,view,groups,decision,mode,cfg,round_no):
         require(decision["action"] is None,"Failed decision cannot execute")
         return None
     action=decision["action"]
-    require(isinstance(action,str) and action in set(groups)|{"stop"},"Action outside approved menu")
+    require(mode!="hosted" or decision["attempted"],"Hosted acceptance requires a provider attempt")
+    require(isinstance(action,str) and action in allowed_actions(view),"Action outside approved menu")
     if action=="stop":
         return None
     tasks=groups[action]
@@ -157,17 +170,19 @@ def selected(plan,view,groups,decision,mode,cfg,round_no):
             "tasks":tasks,"deferred_tasks":len(plan["tasks"])-len(tasks),"review_required":True}
 
 
-def run(database,session,followup,report,envelope,other_report,other_envelope,*,mode,chooser=None):
+def run(database,session,followup,report,envelope,other_report,other_envelope,*,mode,chooser=None,require_initial=False):
     require(mode in ("offline_policy","hosted") and (chooser is not None)==(mode=="hosted"),"Explicit planner mode required")
+    require(type(require_initial) is bool and (not require_initial or mode=="hosted"),"Initial selection benchmark requires hosted mode")
     plan=menu(followup,report,envelope,other_report,other_envelope,budget=20)
     require(session.sha256==plan["catalog_sha256"] and
             session.db.execute("SELECT snapshot FROM metadata").fetchone()==(plan["snapshot"],),"Catalog binding differs")
     subjects=source_subjects(report,envelope)
     cfg=gateway.config("Groq")
     contract={"schema":SCHEMA,"mode":mode,"provider":cfg if mode=="hosted" else None,
-              "plan_sha256":digest(plan),"rounds":2,"tasks_per_round":BATCH}
+              "plan_sha256":digest(plan),"rounds":2,"tasks_per_round":BATCH,
+              "planner_policy":"pending_evidence_v2","require_initial":require_initial}
     def make_view(previous=None):
-        return public_menu(plan,previous)
+        return public_menu(plan,previous,require_initial=require_initial)
     def verify_selection(selection,previous,round_no):
         if round_no==2 and not previous.get("message"):
             require(selection=={"status":"not_selected","reason":"first_round_stopped"},"Unexpected second round")
@@ -196,6 +211,8 @@ def run(database,session,followup,report,envelope,other_report,other_envelope,*,
                 "reported_tokens":sum(x.get("total_tokens",0) for x in decisions if x["attempted"]),
                 "tool_executions":sum(counts.values()),"tool_counts":dict(counts),
                 "decision_statuses":[x["status"] for x in decisions],
+                "decision_actions":[x["action"] for x in decisions],
+                "initial_selection_required":require_initial,
                 "automatic_decisions":0,"review_required":True,"production_approved":False}
     def execute(stage,outputs):
         if stage in ("A4_select_first","A4_select_second"):

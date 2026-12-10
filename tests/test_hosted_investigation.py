@@ -101,3 +101,43 @@ class HostedInvestigationTest(unittest.TestCase):
                       HTTPS_PROXY="private-proxy",GITHUB_TOKEN="private-token",PYTHONPATH="other")
         result=hosted_environment(original)
         self.assertEqual(result,dict(ENV,SSL_CERT_FILE="/trusted/ca.pem",SSL_CERT_DIR="/trusted/certs"))
+
+    def test_pending_counts_and_required_initial_menu(self):
+        from app.hosted_investigation import allowed_actions
+        view,_=public_menu(PLAN,require_initial=True)
+        self.assertTrue(view["selection_required"])
+        self.assertEqual([x["pending_tasks"] for x in view["choices"]],[4,4,4])
+        self.assertEqual(allowed_actions(view),{"t1","t2","t3"})
+        request_for(gateway.config("Groq"),view)
+
+    def test_required_initial_stop_rejected(self):
+        cfg=gateway.config("Groq");view,_=public_menu(PLAN,require_initial=True)
+        response={"model":cfg["model"],"choices":[{"finish_reason":"stop","message":{"content":json.dumps({"action":"stop"})}}],
+                  "usage":{"prompt_tokens":100,"completion_tokens":8,"total_tokens":108}}
+        with patch.dict(os.environ,ENV,clear=True),patch("app.hosted_investigation.http.client.HTTPSConnection") as conn:
+            connection=conn.return_value
+            connection.getresponse.return_value.status=200
+            connection.getresponse.return_value.read.return_value=json.dumps(response).encode()
+            decision=choose_hosted(cfg,view)
+            self.assertEqual(decision["status"],"failed_or_uncertain")
+            self.assertEqual(decision["diagnostic"],{"category":"action_contract_rejected"})
+            connection.request.assert_called_once()
+
+    def test_second_round_can_abstain(self):
+        from app.hosted_investigation import allowed_actions
+        view,_=public_menu(PLAN,{"message":{"tool":TOOL_ORDER[0]},
+            "response":{"response":{"results":[{"observation":{"status":"projection_observed"}}]}}},
+            require_initial=True)
+        self.assertFalse(view["selection_required"])
+        self.assertIn("stop",allowed_actions(view))
+
+    def test_hosted_outcome_distinction(self):
+        from benchmark.hosted_investigation_acceptance import hosted_status
+        base={"accepted_model_responses":1,"tool_executions":0,"decision_statuses":["accepted"],"decision_actions":["stop"]}
+        self.assertEqual(hosted_status(base),"verified_hosted_abstention")
+        self.assertEqual(hosted_status(dict(base,accepted_model_responses=0,decision_statuses=["failed_or_uncertain"],decision_actions=[None])),
+                         "hosted_provider_failed_or_unavailable")
+        self.assertEqual(hosted_status(dict(base,tool_executions=2,decision_statuses=["accepted","failed_or_uncertain"],decision_actions=["t1",None])),
+                         "verified_hosted_partial")
+        self.assertEqual(hosted_status(dict(base,tool_executions=2,decision_actions=["t1"])),
+                         "verified_hosted_planner")
