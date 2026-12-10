@@ -24,7 +24,7 @@ def require(ok,message):
 def read(path,limit=8*1024*1024):
     return json.loads(private_file(path,limit).read_bytes())
 
-def run(previous,output,config_path):
+def load_core(previous):
     previous=private_dir(previous)
     old=read(previous/"receipt.json")
     trace=read(previous/"trace.json")
@@ -56,6 +56,11 @@ def run(previous,output,config_path):
                     "Original source changed")
     report=read(batch/"ordinary/report.json")
     require(report["repo"]==REPO and report["commit"]==item["head"],"Original report identity differs")
+    return old,trace,item,report
+
+def run(previous,output,config_path):
+    old,trace,item,report=load_core(previous)
+    collect=trace["collect"]
     config=validate(read(config_path))
     required={"checkov","zizmor","osv","conftest"}
     require(required<=set(config["images"]) and config["osv_cache"] is not None,"Retry inputs incomplete")

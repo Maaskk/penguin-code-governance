@@ -145,6 +145,39 @@ def run_sarif(tool,image,src,manifest,dest,check):
     else:
         args=["--offline","--no-config","--no-ignores","--format","sarif"]+["/src/"+p for p in sorted(manifest)]
         code=capture(dest,image,args,[(src,"/src","ro")],check=check)
+    return parse_companion(tool,dest,manifest,code,native=native)
+
+def checkov_location(raw_result,native,manifest):
+    """Cross-bind SARIF to native failed check identity and exact container path.
+
+    Checkov's repo_file_path is cwd-relative and not necessarily scan-root
+    relative. Never strip arbitrary directories or match just a basename.
+    """
+    loc=raw_result["locations"][0]["physicalLocation"]
+    uri=unquote(loc["artifactLocation"]["uri"])
+    require(isinstance(uri,str) and len(uri)<=1024,"Invalid Checkov URI")
+    line=loc["region"]["startLine"]
+    candidates=set()
+    reports=native if isinstance(native,list) else [native]
+    for report in reports:
+        for row in bounded(report.get("results",{}).get("failed_checks",[])):
+            if row.get("check_id")!=raw_result["ruleId"]:
+                continue
+            span=row.get("file_line_range")
+            if not isinstance(span,list) or len(span)!=2 or max(1,span[0])!=line:
+                continue
+            repo_path=row.get("repo_file_path")
+            if not isinstance(repo_path,str) or repo_path.lstrip("/")!=uri:
+                continue
+            absolute=row.get("file_abs_path")
+            require(isinstance(absolute,str) and absolute.startswith("/src/"),"Invalid native source root")
+            path=absolute[len("/src/"):]
+            require(path in manifest and row.get("file_path")=="/"+path,"Native source not admitted")
+            candidates.add(path)
+    require(len(candidates)==1,"Checkov location lacks unique native witness")
+    return next(iter(candidates))
+
+def parse_companion(tool,dest,manifest,code,native=None):
     rows,receipt=read_scan(dest)
     try:
         doc=read_json(dest)
@@ -155,6 +188,7 @@ def run_sarif(tool,image,src,manifest,dest,check):
     except (KeyError,ValueError,TypeError,AttributeError):
         receipt["issues"]=sorted(set(receipt["issues"])|{"invalid_companion_report"})
         return [],receipt,code
+    native_doc=read_json(native) if native is not None else None
     kept=[]
     for row in rows:
         try:
@@ -163,7 +197,8 @@ def run_sarif(tool,image,src,manifest,dest,check):
             if raw_result.get("suppressions"):
                 receipt["issues"]=sorted(set(receipt["issues"])|{"scanner_suppression"})
                 continue
-            row=dict(row,file=location(row["file"],manifest))
+            path=checkov_location(raw_result,native_doc,manifest) if tool=="checkov" else location(row["file"],manifest)
+            row=dict(row,file=path)
         except (ValueError,KeyError,IndexError,TypeError):
             receipt["issues"]=sorted(set(receipt["issues"])|{"outside_input_scope"})
         else:
