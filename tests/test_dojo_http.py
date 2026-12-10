@@ -263,3 +263,25 @@ class DojoHTTPTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 lifecycle(self.root,self.base,saved,self.outbox)
         self.assertEqual(len(self.server.posts),6)
+
+
+    def test_auth_history_read_exact_six_without_reimport(self):
+        from benchmark.dojo_receipt_audit import authenticated_history
+        saved=self.audit_fixture()
+        count=len(self.server.gets)
+        with patch("benchmark.dojo_receipt_audit.load_fixture",side_effect=fixture):
+            result=authenticated_history(self.root,self.base,saved,self.outbox,TOKEN)
+        self.assertEqual(result["records"],6)
+        self.assertEqual(result["remote_reads"],30)
+        self.assertEqual(len(self.server.gets)-count,30)
+        self.assertEqual(len(self.server.posts),6)
+        self.assertFalse(result["current_finding_lifecycle_claim"])
+
+    def test_auth_history_detects_remote_drift_without_post(self):
+        from benchmark.dojo_receipt_audit import authenticated_history
+        saved=self.audit_fixture()
+        self.server.history[1004]["test_import_finding_action_set"][0]["finding"]=9001
+        with patch("benchmark.dojo_receipt_audit.load_fixture",side_effect=fixture):
+            with self.assertRaises(ValueError):
+                authenticated_history(self.root,self.base,saved,self.outbox,TOKEN)
+        self.assertEqual(len(self.server.posts),6)

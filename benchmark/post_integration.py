@@ -78,7 +78,8 @@ def synthetic_assessment(folder,python,operational,catalog,candidate):
 
 
 def run(folder,candidate,followup,dojo_directory,dojo_project,operational,catalog,python,*,
-        gate_check=release_gate,preview_check=verify_preview,dojo_check=audit,matrix_check=synthetic_assessment):
+        authorize_token=False,gate_check=release_gate,preview_check=verify_preview,
+        dojo_check=audit,matrix_check=synthetic_assessment):
     folder=private_dir(folder)
     result={"schema":"appsec.post-integration.v1","status":"incomplete","engine_commit":candidate,
             "output":str(folder),"production_approved":False,"browser_required":False,
@@ -94,7 +95,8 @@ def run(folder,candidate,followup,dojo_directory,dojo_project,operational,catalo
         return value
     gate=check("gate",lambda:gate_check(folder,candidate))
     preview=check("preview",lambda:preview_check(followup))
-    dojo=check("dojo",lambda:dojo_check(dojo_directory,dojo_project,Path(operational)/"job",runtime=True))
+    dojo=check("dojo",lambda:dojo_check(dojo_directory,dojo_project,Path(operational)/"job",runtime=True,
+                                        authorize_token=authorize_token))
     if preview["status"]=="verified_historical_preview":
         matrix_folder=folder/"intelligence"
         matrix_folder.mkdir(mode=0o700)
@@ -109,7 +111,9 @@ def run(folder,candidate,followup,dojo_directory,dojo_project,operational,catalo
     elif result["platform_gate_verified"] and result["live_dojo_receipt_verified"]:
         result["status"]="intelligence_pending"
     result["limitations"]=["intelligence_preview_not_active_engine","local_evidence_not_attestation",
-                           "no_new_authenticated_live_history_read","no_production_cutover"]
+                           "no_production_cutover","no_current_finding_state_claim"]
+    if not dojo.get("authenticated_live_history_rechecked"):
+        result["limitations"].append("no_new_authenticated_live_history_read")
     persist(folder,"receipt",result)
     return result
 
@@ -120,6 +124,7 @@ def main():
         p.add_argument("--"+name,type=Path,required=True)
     p.add_argument("--dojo-project",required=True)
     p.add_argument("--authorize-synthetic-assessment",action="store_true",required=True)
+    p.add_argument("--authorize-local-admin-token",action="store_true")
     a=p.parse_args()
     os.umask(0o077)
     try:
@@ -128,7 +133,8 @@ def main():
             candidate=revision()
             folder=Path(tempfile.mkdtemp(prefix="post-integration-",dir=state))
             print("Evidence: "+str(folder),flush=True,file=sys.stderr)
-            result=run(folder,candidate,a.followup,a.dojo_directory,a.dojo_project,a.operational,a.catalog,a.python)
+            result=run(folder,candidate,a.followup,a.dojo_directory,a.dojo_project,a.operational,a.catalog,a.python,
+                       authorize_token=a.authorize_local_admin_token)
     except KeyboardInterrupt:
         result={"status":"cancelled","production_approved":False}
     except Exception as exc:

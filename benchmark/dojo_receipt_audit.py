@@ -14,10 +14,10 @@ from pathlib import Path
 import re
 
 from app.dojo_install import bound_plan, read_json, MAX_PLAN
-from app.dojo_live_acceptance import live_instance, names
+from app.dojo_live_acceptance import live_instance, names, api
 from app.dojo_pilot import local_endpoint
 from app.product_dojo import (TOOLS,build_plan,load_fixture,key_for,prior,positive,
-                              encode,digest)
+                              encode,digest,reconcile)
 from app.workspace_recovery import private_dir,private_file,connect_read,file_identity
 
 ACTIONS=("created","untouched","closed","reactivated")
@@ -129,7 +129,29 @@ def lifecycle(job,base,saved,outbox):
             "outbox_unchanged":True,"outbox_sha256":identity["sha256"]}
 
 
-def audit(directory,project,job,*,runtime=False,bind=bound_plan,instance=live_instance):
+def authenticated_history(job,base,saved,outbox,token):
+    """Read exact previously acknowledged records, never send/replay a POST."""
+    checked=lifecycle(job,base,saved,outbox)
+    outbox=private_file(outbox,16*1024*1024)
+    before=file_identity(outbox)
+    product,engagement=(saved["scope"][k] for k in ("products","engagements"))
+    scope=(product["id"],product["name"],engagement["id"],engagement["name"])
+    reads=0
+    for step,historical in zip(checked["steps"],saved["lifecycle"]["steps"]):
+        plan,_=build_plan(job,step["tool"],*scope,step["operation"],
+                          None if step["operation"]=="import" else step["test_id"])
+        current=reconcile(outbox,base,token,job,plan)
+        require(current==historical["history"],"Current authenticated import history differs")
+        reads+=current["remote_reads"]
+    quiet(outbox)
+    require(file_identity(outbox)==before,"Outbox changed during authenticated read")
+    return {"status":"verified_exact_live_import_history","records":6,"remote_reads":reads,
+            "new_imports":0,"outbox_unchanged":True,"finding_sets_preserved":3,
+            "current_finding_lifecycle_claim":False}
+
+
+def audit(directory,project,job,*,runtime=False,authorize_token=False,
+          bind=bound_plan,instance=live_instance,request=api,history_check=authenticated_history):
     directory,plan,checksum,source,effective,shape=bind(directory,project)
     require(plan["metadata_transport"]=="distribution","Expected accepted registry transport")
     install,install_digest=read_json(directory/"installation/receipt.json",MAX_PLAN)
@@ -162,11 +184,28 @@ def audit(directory,project,job,*,runtime=False,bind=bound_plan,instance=live_in
             "private_repository_exports":0,"production_approved":False,
             "limitations":["local_receipt_not_attestation","historical_authenticated_history",
                            "not_current_finding_state","no_automatic_retry"]}
+    require(not authorize_token or runtime,"Token authorization requires exact runtime recheck")
     if runtime:
-        same,endpoint,digest_value,_=instance(directory,project)
+        same,endpoint,digest_value,password=instance(directory,project)
         require(same==directory and endpoint==base and digest_value==checksum,
                 "Running instance differs")
         result["runtime_rechecked"]=True
+        if authorize_token:
+            result["token_issuance_attempted"]=True
+            # Token endpoint may create a token. Distinguish authentication
+            # from the subsequent GET-only history inspection.
+            try:
+                token=request(base,"api-token-auth/",body={"username":"admin","password":password})["token"]
+                require(isinstance(token,str) and 20<=len(token)<=256 and all(33<=ord(c)<=126 for c in token),
+                        "Invalid local token")
+                result["authenticated_history"]=history_check(job,base,saved,folder/"outbox.sqlite",token)
+                again,endpoint,ident,_=instance(directory,project)
+                require(again==directory and endpoint==base and ident==checksum,"Runtime changed during history reads")
+                result["authenticated_live_history_rechecked"]=True
+                result["limitations"]=["local_receipt_not_attestation","exact_import_history_only",
+                                       "not_current_finding_state","no_automatic_retry"]
+            except Exception as exc:
+                result.update(status="incomplete",phase="authenticated_history",reason=type(exc).__name__)
     return result
 
 
@@ -176,9 +215,11 @@ def main():
     p.add_argument("--project",required=True)
     p.add_argument("--job",type=Path,required=True)
     p.add_argument("--check-local-runtime",action="store_true")
+    p.add_argument("--authorize-local-admin-token",action="store_true")
     a=p.parse_args()
     try:
-        result=audit(a.directory,a.project,a.job,runtime=a.check_local_runtime)
+        result=audit(a.directory,a.project,a.job,runtime=a.check_local_runtime,
+                     authorize_token=a.authorize_local_admin_token)
     except Exception as exc:
         result={"status":"incomplete","reason":type(exc).__name__,"production_approved":False}
     print(json.dumps(result,indent=2))
