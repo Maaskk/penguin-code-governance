@@ -25,6 +25,8 @@ jobs:
           python -m pip --isolated install --index-url https://pypi.org/simple \
             -r requirements-course.txt -r requirements-intelligence.txt -r requirements-telemetry.txt \
             fastapi==0.115.12 httpx==0.28.1 uvicorn==0.34.3
+      - name: Validate VPS acceptance shell syntax
+        run: bash -n scripts/rc_vps_smoke.sh
       - name: Run focused regression suites (no hosted requests)
         env:
           APPSEC_HOSTED_OPT_IN: 'no'
