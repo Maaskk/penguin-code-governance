@@ -68,6 +68,26 @@ class Protocol(unittest.IsolatedAsyncioTestCase):
         async with connect() as s:
             self.assertTrue((await s.call_tool("inspect_case_evidence", {"case_id":"../a"})).isError)
 
+    async def test_direct_extra_argument(self):
+        async with connect() as session:
+            response = await session.call_tool("list_review_cases", {"path": "unexpected"})
+            self.assertTrue(response.isError)
+
+    async def test_child_credential_isolation(self):
+        import sys
+        from mcp.client.stdio import stdio_client, StdioServerParameters
+        program = ("import os; print('{wrong' if 'COURSE_TEST_CREDENTIAL' in os.environ "
+                   "else '{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{}}',flush=True)")
+        params=StdioServerParameters(command=sys.executable,args=["-E","-s","-c",program],env={})
+        with patch.dict(os.environ, {"COURSE_TEST_CREDENTIAL":"synthetic-probe"}):
+            async with stdio_client(params) as (reader,_):
+                result=await asyncio.wait_for(reader.receive(),5)
+                self.assertEqual(result.message.root.id,1)
+                with self.assertRaises(Exception) as closed:
+                    await asyncio.wait_for(reader.receive(),5)
+                import anyio
+                self.assertIsInstance(closed.exception,anyio.EndOfStream)
+
     async def test_argument_bound(self):
         with self.assertRaisesRegex(ValueError,"oversize"):
             await call(None, "list_review_cases", {"offset":"x"*2048})

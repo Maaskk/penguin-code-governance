@@ -55,6 +55,13 @@ def review_asvs(case_id: CaseId) -> str:
     return f"Review case {case_id}. Cite the observations and explain the unresolved ASVS applicability."
 
 
+# FastMCP 1.x normally coerces arguments. Enforce the advertised schema also
+# for clients that connect directly and bypass our host adapter.
+for tool in server._tool_manager.list_tools():
+    tool.parameters["additionalProperties"] = False
+server._mcp_server.call_tool(validate_input=True)(server.call_tool)
+
+
 class Frames:
     """Bound the physical JSON-RPC line before the SDK parses untrusted JSON."""
     def __aiter__(self):
