@@ -1,0 +1,96 @@
+"""Explicit R3 dependency tool for the durable A3/A4 worker.
+
+Only exact native-observation links from verified bundles. No network,
+source transfer, inferred mapping, raw advisory output, or reviewer decision.
+"""
+from importlib.metadata import version
+from pathlib import Path
+import re
+
+from .cpe_snapshot import encoded
+from .dependency_assessment import POLICY, assess, verify, strict_timestamp
+from .dependency_inventory import validate_inventory
+from .durable_workflow import digest
+from .intelligence_cli import CatalogBatch, prepare_inputs
+
+PINS={"packaging":"25.0","semantic-version":"2.10.0","packageurl-python":"0.17.6"}
+KINDS=("advisories","cve_records","osv")
+IDENT=re.compile(r"[A-Za-z0-9:_.-]{1,160}")
+FILES=("product_intelligence_runtime.py","advisory_identity.py","dependency_assessment.py",
+       "dependency_mapping.py","intelligence_cli.py","snapshot_session.py","cpe_snapshot.py",
+       "cpe_lookup.py","cpe_documents.py","cpe_profile.py","osv_retained.py")
+
+
+def require(ok,message):
+    if not ok:
+        raise ValueError(message)
+
+
+def configuration(as_of):
+    require(as_of is None or bool(strict_timestamp(as_of)),"Invalid evidence cutoff")
+    actual={name:version(name) for name in PINS}
+    require(actual==PINS,"Pinned intelligence dependencies required")
+    return {"policy":POLICY,"as_of":as_of,"comparators":actual}
+
+
+def assess_cases(report,selected,restricted,catalog,snapshot,physical,config):
+    """Return only compact per-case evidence after the verified batch exits."""
+    result={}
+    tasks=[]
+    inv=report.get("dependency_inventory")
+    if inv is not None:
+        validate_inventory(inv)
+        components={r["source_ref"]:r for r in inv["components"]}
+        vulnerabilities={r["source_ref"]:r for r in inv["vulnerabilities"]}
+        links={r["vulnerability_ref"]:r["component_ref"] for r in inv["candidate_links"]}
+    for case in selected:
+        if case["kind"]!="dependency_observation":
+            continue
+        key=case["id"]
+        row={"status":"no_exact_candidate","applicability":"not_assessed","review_required":True}
+        result[key]=row
+        if case["file"] in restricted or any(e.get("file") in restricted or e["tool"]=="gitleaks" for e in case["evidence"]):
+            row["status"]="restricted"
+            continue
+        if inv is None:
+            continue
+        refs=[e["source_ref"] for e in case["evidence"] if e["tool"]=="trivy-native"]
+        require(len(refs)==1 and refs[0] in vulnerabilities,"Native case identity differs")
+        ref=refs[0]
+        component=components.get(links.get(ref))
+        vuln=vulnerabilities[ref]
+        if component is None or not component["version"] or component["version"]!=vuln["package"]["installed_version"]:
+            continue
+        require(case["component_ref"]==component["source_ref"],"Component binding differs")
+        ident=vuln["vulnerability_id"]
+        if not IDENT.fullmatch(ident):
+            row["status"]="unsupported_advisory_identity"
+            continue
+        tasks.append((key,component,ident))
+    if not tasks:
+        return result
+    with CatalogBatch(Path(catalog),snapshot,expected_sha256=physical) as batch:
+        for key,component,ident in tasks:
+            found=batch.session.db.execute(
+                "SELECT kind,id,source FROM entries WHERE kind IN (?,?,?) AND id=? "
+                "ORDER BY kind,id,source LIMIT 101",(*KINDS,ident)).fetchall()
+            if len(found)>100:
+                result[key]["status"]="deferred_selector_budget"
+                continue
+            selectors=[{"kind":kind,"id":record_id,"source":source} for kind,record_id,source in found]
+            scope={"repository":report["repo"],"revision":report["commit"],
+                   "inventory_sha256":digest(encoded(inv).encode()),"component_ref":component["source_ref"]}
+            inputs=prepare_inputs({"admitted_report":report,"scope":scope,"snapshot":snapshot,
+                                   "as_of":config["as_of"]})
+            inputs.update(records=batch.records(selectors),catalog_database_sha256=physical)
+            receipt=assess(**inputs)
+            require(verify(receipt,**inputs),"R3 independent verification failed")
+            body=receipt["assessment"]
+            require(body["policy"]==config["policy"] and body["review_required"] is True
+                    and body["catalog_database_sha256"]==physical and body["as_of"]==config["as_of"],
+                    "R3 assessment binding differs")
+            result[key].update(status="verified_assessment",aggregate=body["aggregate"],
+                               assessment_sha256=receipt["sha256"],input_sha256=body["input_sha256"],
+                               catalog_records=len(selectors),policy=body["policy"],
+                               as_of=body["as_of"])
+    return result

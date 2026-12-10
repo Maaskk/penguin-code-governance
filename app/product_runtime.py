@@ -73,13 +73,16 @@ def load_bundle(bundle,repository,commit):
     return report
 
 
-def runtime_hash():
+def runtime_hash(*,intelligence=False):
     root=Path(__file__).parent
     files=("product_runtime.py","agents.py","durable_workflow.py","verify_bundle.py","review.py",
            "source_evidence.py","vulnerability_catalog.py","vulnerability_metadata.py",
            "dependency_inventory.py","secret_restrictions.py","sarif_levels.py","provider_gateway.py","dependency_correlation.py","product_investigation.py","product_governance.py","product_receipt.py",
            "sql_evidence.py","sql_read_flow.py","collection_evidence.py","java/ProductSyntax.java",
            "java/SqlEvidence.java","java/SqlReadFlow.java","java/CollectionEvidence.java")
+    if intelligence:
+        from .product_intelligence_runtime import FILES
+        files+=FILES
     return digest(encode({p:hashfile(root/p) for p in files}))
 
 
@@ -190,8 +193,14 @@ def lookup_specs(taxonomy):
 
 
 def run(bundle,catalog_path,database,repository,commit,*,checkout=None,max_cases=MAX_CASES,
-        secret_bundle=None,provider=None,model=None):
+        secret_bundle=None,provider=None,model=None,intelligence=False,as_of=None):
     require(type(max_cases) is int and 1<=max_cases<=MAX_CASES)
+    require(type(intelligence) is bool and (intelligence or as_of is None),"Explicit R3 mode required")
+    require(not (intelligence and provider),"R3 and hosted followup are separate modes")
+    intel=None
+    if intelligence:
+        from .product_intelligence_runtime import configuration
+        intel=configuration(as_of)
     bundle=Path(bundle);catalog_path=Path(catalog_path)
     require(bundle.is_file() and not bundle.is_symlink() and catalog_path.is_file() and not catalog_path.is_symlink())
     report=load_bundle(bundle,repository,commit)
@@ -213,9 +222,11 @@ def run(bundle,catalog_path,database,repository,commit,*,checkout=None,max_cases
                 "Hosted pilot limited to operator-authorized public dependency fixture")
     contract={"schema":"appsec.product-runtime.v1","repository":repository,"commit":commit,
               "bundle_sha256":bundle_hash,"report_binding":binding(report),"catalog_sha256":catalog_hash,"snapshot":snapshot,
-              "runtime_sha256":runtime_hash(),"checkout":str(Path(checkout).resolve()) if checkout else None,
+              "runtime_sha256":runtime_hash(intelligence=True) if intel else runtime_hash(),"checkout":str(Path(checkout).resolve()) if checkout else None,
               "secret_bundle_sha256":secret_hash,"max_cases":max_cases,"max_lookups":MAX_LOOKUPS,"max_semantic_cases":MAX_SEMANTIC_CASES,
               "mode":"public_catalog_hosted_followup" if gateway else "deterministic_local"}
+    if intel:
+        contract["dependency_intelligence"]=intel
     if gateway:
         contract["gateway"]=gateway
     db=private_db(database)
@@ -278,6 +289,10 @@ def run(bundle,catalog_path,database,repository,commit,*,checkout=None,max_cases
             result={"tool":"catalog.lookup","snapshot":snapshot,"lookups":events,
                     "actual_queries":len(events),"investigations":investigations,
                     "semantic_verifiers":"bounded_rule_dispatch","semantic_attempts":semantic_attempts}
+            if intel:
+                from .product_intelligence_runtime import assess_cases
+                result["dependency_intelligence"]=assess_cases(report,previous["A2_correlate"]["selected_cases"],
+                    restricted,catalog_path,snapshot,catalog_hash,intel)
             if gateway:
                 result["hosted_followup"]=followup(gateway,events,catalog,snapshot)
             return result
@@ -300,6 +315,11 @@ def run(bundle,catalog_path,database,repository,commit,*,checkout=None,max_cases
                      "attention":investigation["attention"]["attention"],"semantic_status":investigation["semantic"]["status"],
                      "guidance":guidance(case,investigation["semantic"]),
                      "review_required":True,"decision":None})
+            if intel:
+                evidence=previous["A3_investigate"]["dependency_intelligence"]
+                for row in queue:
+                    if row["case"] in evidence:
+                        row["dependency_intelligence"]=evidence[row["case"]]
             queue.sort(key=lambda x:(x["attention"]!="known_exploitation_reference",
                                       {"error":0,"CRITICAL":0,"HIGH":1,"warning":1,"MEDIUM":2,"note":3,"LOW":3}.get(x["priority"],4),x["case"]))
             return {"tool":"review.prepare","queue":queue,"requirements":requirements,
@@ -342,13 +362,16 @@ def main():
     p.add_argument("--max-cases",type=int,default=MAX_CASES)
     p.add_argument("--provider",choices=PROVIDERS)
     p.add_argument("--model")
+    p.add_argument("--authorize-r3-intelligence",action="store_true")
+    p.add_argument("--as-of",help="Explicit evidence cutoff, never inferred")
     p.add_argument("--output",type=Path,required=True)
     p.add_argument("--receipt-output",type=Path)
     a=p.parse_args()
     os.umask(0o077)
     require(not a.output.exists() and not a.output.is_symlink(),"New output required")
     result=run(a.bundle,a.catalog,a.database,a.repo,a.commit,checkout=a.checkout,
-               max_cases=a.max_cases,secret_bundle=a.secret_bundle,provider=a.provider,model=a.model)
+               max_cases=a.max_cases,secret_bundle=a.secret_bundle,provider=a.provider,model=a.model,
+               intelligence=a.authorize_r3_intelligence,as_of=a.as_of)
     a.output.write_bytes(encode(result)+b"\n")
     if a.receipt_output and result["status"]=="review_ready":
         require(not a.receipt_output.exists() and not a.receipt_output.is_symlink(),"New receipt path required")
