@@ -1,4 +1,5 @@
 import os
+from contextlib import ExitStack
 from pathlib import Path
 import sys
 import tempfile
@@ -21,12 +22,14 @@ class AuditJobs(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
-        self.enterContext(patch.object(store,"DB",self.root/"work.db"))
-        self.enterContext(patch.dict(os.environ,PENGUIN_AUTH="accounts"))
+        stack = ExitStack()
+        self.addCleanup(stack.close)
+        stack.enter_context(patch.object(store,"DB",self.root/"work.db"))
+        stack.enter_context(patch.dict(os.environ,PENGUIN_AUTH="accounts"))
         self.pw = "rc-disposable-password"
         for name,role,scope in (("one","reviewer","team/repo"),("two","viewer","team/repo"),("other","reviewer","other/repo")):
             provision(name,role,self.pw,[scope])
-        self.client = self.enterContext(TestClient(app,base_url="http://localhost"))
+        self.client = stack.enter_context(TestClient(app,base_url="http://localhost"))
         self.run = store.publish(dict(repo="team/repo",title="Private test input",commit="a"*40,
             tools={"bandit":"incomplete"},findings=[dict(file="example.py",message="untrusted text",
             tool="bandit",rule="B101",line=1,severity="warning",state="New")]))
@@ -36,7 +39,7 @@ class AuditJobs(unittest.TestCase):
         return self.client.request(method,url,auth=(user,self.pw),**kwargs)
 
     def create(self):
-        return self.request("POST",self.url,json={}).raise_for_status().json()
+        return self.request("POST",self.url,json={"inference":"hosted"}).raise_for_status().json()
 
     def test_idempotent_isolated_workflow(self):
         with ThreadPoolExecutor(2) as pool:
@@ -45,7 +48,7 @@ class AuditJobs(unittest.TestCase):
         url = self.url+"/"+a["id"]
         self.assertEqual(self.request("GET",url,"other").status_code,404)
         self.assertEqual(self.request("POST",self.url,"two",json={}).status_code,403)
-        for invalid in ({"shell":"ls"},{"profile":"../../etc"},{"profile":"public_java_rescan"}):
+        for invalid in ({"shell":"ls"},{"profile":"../../etc"},{"profile":"public_java_rescan"},{"profile":"enrolled_pair","inference":"hosted"}):
             self.assertEqual(self.request("POST",self.url,json=invalid).status_code,422)
         audit_worker.drain(self.root/"worker")
         self.assertEqual(self.request("GET",url).json()["status"],"review_ready")

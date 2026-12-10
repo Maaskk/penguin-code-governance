@@ -11,6 +11,7 @@ import audit_jobs as queue
 import store
 from workspace import authorized_report
 from app import audit_execution as engine
+from app.audit_repository import enrollment, scan_pair
 
 
 class Stopped(Exception):
@@ -40,7 +41,7 @@ def finish_failure(job, state, issue):
                    (state,issue,job["id"]))
 
 
-def process(job, root, checkout):
+def process(job, root, checkout, registry):
     def check():
         with store.database() as db:
             current = queue.select_job(db,job["run"],job["id"])
@@ -68,7 +69,15 @@ def process(job, root, checkout):
         started = time.time()
         new = None
         if stage == "collect":
-            if job["profile"] != "admitted_evidence":
+            if job["profile"] == "enrolled_pair":
+                item = enrollment(registry,report)
+                with store.database() as db:
+                    restricted |= store.secret_paths(dict(report,commit=item["base"]),db)
+                batch = Path(tempfile.mkdtemp(prefix="scan-",dir=folder))
+                new,body = scan_pair(item,batch,check,restricted)
+                body["enrollment_sha256"] = queue.digest(item)
+                body["artifact_directory"] = batch.name
+            elif job["profile"] != "admitted_evidence":
                 if not checkout or restricted:
                     raise ValueError("Fresh public scan unavailable")
                 batch = Path(tempfile.mkdtemp(prefix="scan-",dir=folder))
@@ -82,7 +91,18 @@ def process(job, root, checkout):
         elif stage == "correlate":
             body = engine.grouping(report)
         elif stage == "investigate":
-            body = engine.investigate(report,checkout,folder,job["inference"],check,restricted)
+            if engine.grouping(report) != {k:v for k,v in outputs["correlate"].items()
+                                           if k not in ("duration_ms","started_at")}:
+                raise ValueError("Correlation handoff differs")
+            local = None
+            if job["profile"] == "enrolled_pair":
+                item = enrollment(registry,report)
+                if queue.digest(item) != outputs["collect"].get("enrollment_sha256"):
+                    raise ValueError("Enrollment changed since collection")
+                with store.database() as db:
+                    restricted |= store.secret_paths(dict(report,commit=item["base"]),db)
+                local = item["checkout"]
+            body = engine.investigate(report,checkout,folder,job["inference"],check,restricted,local=local)
         else:
             body = engine.write_up(report,outputs["investigate"])
         check()
@@ -94,7 +114,7 @@ def process(job, root, checkout):
                 raise Stopped()
             if stage == "collect":
                 if new is not None:
-                    key = store.publish(new,db=db,public_snapshot=True)
+                    key = store.publish(new,db=db,public_snapshot=job["profile"].startswith("public_java"))
                 body.update(report_id=key,report_sha=queue.digest(authorized_report(db,key)))
             raw = json.dumps(body,allow_nan=False)
             if len(raw.encode()) > 8*1024*1024:
@@ -106,7 +126,7 @@ def process(job, root, checkout):
             job = queue.select_job(db,job["run"],job["id"])
 
 
-def drain(root, checkout=None, *, once=False):
+def drain(root, checkout=None, *, registry=None, once=False):
     root.mkdir(mode=0o700,parents=True,exist_ok=True)
     if root.is_symlink() or root.stat().st_mode & 0o077:
         raise ValueError("Private worker state directory required")
@@ -118,7 +138,7 @@ def drain(root, checkout=None, *, once=False):
         count = 0
         while (job := claim()) is not None:
             try:
-                process(job,root,checkout)
+                process(job,root,checkout,registry)
             except Stopped:
                 pass
             except Exception as error:
@@ -138,11 +158,12 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--state",type=Path,required=True)
     parser.add_argument("--public-checkout",type=Path)
+    parser.add_argument("--registry",type=Path,help="Private operator-controlled repository enrollments")
     parser.add_argument("--watch",action="store_true")
     args = parser.parse_args()
     os.umask(0o077)
     while True:
-        drain(args.state,args.public_checkout)
+        drain(args.state,args.public_checkout,registry=args.registry)
         if not args.watch:
             break
         time.sleep(2)

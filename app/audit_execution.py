@@ -94,9 +94,11 @@ def grouping(report):
                       for g in groups]}
 
 
-def investigate(report, checkout, folder, inference, check, restricted):
+def investigate(report, checkout, folder, inference, check, restricted, *, local=None):
     public = public_snapshot(report)
     source = GitEvidence(checkout,report["commit"]) if public and checkout else None
+    if local and not public:
+        source = GitEvidence(local,report["commit"])
     result = []
     model = {"status":"no_eligible_case","model_requests":0}
     routes = {}
@@ -144,5 +146,10 @@ def write_up(report, investigation):
     return {"agent":"Rédacteur-ASVS","mode":"deterministic_evidence_export",
             "mapped":[{"case":r["id"],"assessment":r["asvs_assessment"]} for r in report["reviews"]
                       if r.get("asvs_assessment")],"human_review_cases":len(report["reviews"]),
-            "reflection_status":investigation["reflection"]["status"],"automatic_decisions":0,
+            "reflection_status":investigation["reflection"]["status"],
+            "source_checks":[{"case":x["id"],"status":x["source_status"],"citations":x["citations"]}
+                             for x in investigation["assessments"]],
+            "model_proposal":investigation["reflection"].get("stages",{}).get("revision",{}).get("value"),
+            "proposal_verification":investigation["reflection"].get("stages",{}).get("verify",{}).get("final_proposal_supported"),
+            "automatic_decisions":0,
             "coverage":report["tools"],"review_required":True}
