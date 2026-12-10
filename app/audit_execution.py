@@ -95,8 +95,11 @@ def investigate(report, checkout, folder, inference, check, restricted):
     routes = {}
     if public and inference=="hosted":
         for name in ("Groq","Gemini","OpenRouter","Alibaba"):
-            cfg = course_sast.course_config(name)
-            routes[name] = provider_gateway.readiness(cfg)
+            try:
+                cfg = course_sast.course_config(name)
+                routes[name] = provider_gateway.readiness(cfg)
+            except ValueError:
+                routes[name] = "configuration_unavailable"
     ready = [name for name in routes if routes[name]=="ready"]
     if inference=="offline" or not public or not ready:
         model["status"] = "offline" if inference=="offline" else "private_egress_disabled" if not public else "no_ready_free_route"
@@ -116,7 +119,9 @@ def investigate(report, checkout, folder, inference, check, restricted):
             or levels!={"warning","error"} or {r["tool"] for r in case["evidence"]}!={"semgrep","pmd"}
             or signal["status"]!="syntactic_observation" or len(signal["observations"])!=1):
             continue
-        configs = {stage:course_sast.course_config(ready[0]) for stage in course_sast.MODEL_STAGES}
+        preferred = {"plan":"Groq","critic":"Groq","zero_shot":"Gemini","few_shot":"Gemini","revision":"Gemini"}
+        configs = {stage:course_sast.course_config(name if name in ready else ready[0])
+                   for stage,name in preferred.items()}
         def dispatch(cfg,stage,path,raw):
             check()
             return course_sast.hosted(cfg,stage,path,raw)
