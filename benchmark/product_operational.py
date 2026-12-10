@@ -31,7 +31,7 @@ def git(folder,*args):
                                    stderr=subprocess.DEVNULL,timeout=30).strip()
 
 
-def fixture(root):
+def fixture(root,extra_files=None):
     root.mkdir(mode=0o700)
     git(root,"init","-q")
     revisions={}
@@ -43,9 +43,13 @@ def fixture(root):
         files={"demo.py":f"import hashlib\ndef digest(data):\n    return hashlib.{alg}(data)\n",
                "Example.java":f'class Example {{ String algorithm = "{java}"; }}\n',
                "requirements.txt":"urllib3==1.26.5\n",SECRET_PATH:secret+"\n"}
+        if extra_files:
+            files.update(extra_files[name])
         for path,text in files.items():
-            (root/path).write_text(text)
-        git(root,"add","--","demo.py","Example.java","requirements.txt",SECRET_PATH)
+            target=root/path
+            target.parent.mkdir(parents=True,exist_ok=True)
+            target.write_text(text)
+        git(root,"add","--",*files)
         git(root,"-c","user.name=Fixture","-c","user.email=fixture@example.invalid",
             "-c","commit.gpgsign=false","-c","core.hooksPath=/dev/null","commit","-qm",name)
         revisions[name]=git(root,"rev-parse","HEAD")

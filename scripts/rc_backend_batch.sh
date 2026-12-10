@@ -33,10 +33,17 @@ do
     failed=1
   fi
 done
+if [[ "${RC_ECOSYSTEM:-0}" = 1 ]]; then
+  prep=(--output "$out/ecosystem-preparation")
+  if [[ "${RC_ECOSYSTEM_DOWNLOADS:-0}" = 1 ]]; then prep+=(--authorize-downloads); fi
+  if [[ -n "${RC_OSV_CACHE:-}" ]]; then prep+=(--osv-cache "$RC_OSV_CACHE"); fi
+  run_step ecosystem_prepare "$RC_PYTHON" -m app.ecosystem_prepare "${prep[@]}"
+fi
 if [[ -n "${RC_TRIVY_CACHE:-}" ]]; then
   args=(--output "$out/full-worker" --trivy-cache "$RC_TRIVY_CACHE")
   if [[ -n "${RC_BANDIT_IMAGE:-}" ]]; then args+=(--bandit-image "$RC_BANDIT_IMAGE"); fi
   if [[ "${RC_OTEL:-0}" = 1 ]]; then args+=(--otel); fi
+  if [[ -f "$out/ecosystem-preparation/config.json" ]]; then args+=(--ecosystem-config "$out/ecosystem-preparation/config.json"); fi
   run_step full_worker "$RC_PYTHON" -m benchmark.rc_full_worker_acceptance "${args[@]}"
 else
   echo "full_worker BLOCKED missing RC_TRIVY_CACHE" >>"$out/status.txt"

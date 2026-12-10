@@ -10,6 +10,7 @@ import zipfile
 from benchmark.product_operational import fixture, bandit_image, REPO, SECRET_PATH, MARKER
 from app.operational_scan import db_files, image_id
 from app.audit_telemetry import Telemetry
+from app.ecosystem import RELEASES, validate
 
 ROOT=Path(__file__).resolve().parents[1]
 sys.path[:0]=[str(ROOT/"deploy"),str(ROOT/"app")]
@@ -23,17 +24,27 @@ def require(ok,message):
     if not ok:
         raise ValueError(message)
 
-def run(root,cache,bandit=None,otel=False):
+def run(root,cache,bandit=None,otel=False,ecosystem_config=None):
     root.mkdir(mode=0o700)
     db_files(cache)
     bandit=image_id(bandit) if bandit else bandit_image(root,False)[0]
     checkout=root/"fixture"
-    revisions=fixture(checkout)
+    ecosystem=validate(json.loads(ecosystem_config.read_text())) if ecosystem_config else None
+    extra=None
+    if ecosystem:
+        baseline={"Dockerfile":"FROM alpine:3.18\nRUN adduser -D app\nUSER app\nHEALTHCHECK CMD true\nCMD [\"true\"]\n",
+                  ".github/workflows/ci.yml":"name: Synthetic CI\non: [push]\npermissions:\n  contents: read\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo fixture\n"}
+        introduced={"Dockerfile":"FROM alpine:3.18\nCMD [\"true\"]\n",
+                    ".github/workflows/ci.yml":"name: Synthetic CI\non: [push]\npermissions: write-all\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n"}
+        extra={"baseline":baseline,"introduced":introduced,"corrected":baseline}
+    revisions=fixture(checkout,extra_files=extra)
     registry=root/"registry.json"
+    full={"authorized":True,"secret_paths":[SECRET_PATH],"trivy_cache":str(cache),"synthetic":True}
+    if ecosystem:
+        full["ecosystem"]=ecosystem
     registry.write_text(json.dumps([{"repo":REPO,"checkout":str(checkout),"base":revisions["baseline"],
             "head":revisions["introduced"],"paths":["demo.py","Example.java"],"bandit_image":bandit,
-            "full_scan":{"authorized":True,"secret_paths":[SECRET_PATH],"trivy_cache":str(cache),
-                         "synthetic":True}}]))
+            "full_scan":full}]))
     registry.chmod(0o600)
     password="disposable-rc-acceptance-password"
     telemetry=Telemetry(root/"spans.jsonl") if otel else None
@@ -99,6 +110,9 @@ def run(root,cache,bandit=None,otel=False):
                         "stale_decision_denied":True,"model_requests":0,"automatic_decisions":0,
                         "production_approved":False}
                 (root/"trace.json").write_text(json.dumps(trace,indent=2))
+                if ecosystem:
+                    companions=trace["collect"]["ecosystem"]["tools"]
+                    result["ecosystem_status"]={k:v["status"] for k,v in companions.items()}
                 # Authored secret marker must never reach worker outputs or the workspace.
                 for f in [root/"workspace.db",root/"trace.json",*list((root/"worker").rglob("*"))]:
                     if not f.is_file():
@@ -120,6 +134,21 @@ def run(root,cache,bandit=None,otel=False):
         require(not telemetry.failed and len(spans)==4 and all(s["status"]=="OK" for s in spans),
                 "Local OpenTelemetry stage export incomplete")
         result["opentelemetry_spans"]=len(spans)
+    if ecosystem:
+        companions=trace["collect"]["ecosystem"]["tools"]
+        checks={
+            "all_requested":set(companions)==set(RELEASES),
+            "checkov":companions.get("checkov",{}).get("status")=="complete" and companions.get("checkov",{}).get("observations",0)>0,
+            "zizmor":companions.get("zizmor",{}).get("status")=="complete" and companions.get("zizmor",{}).get("observations",0)>0,
+            "syft":companions.get("syft",{}).get("status")=="captured" and any(
+                x["name"]=="urllib3" and x["version"]=="1.26.5" for x in companions.get("syft",{}).get("components",[])),
+            "osv":companions.get("osv",{}).get("status")=="captured" and any(
+                x["name"]=="urllib3" and x["version"]=="1.26.5" for x in companions.get("osv",{}).get("observations",[])),
+            "conftest":companions.get("conftest",{}).get("status")=="evaluated" and
+                       companions.get("conftest",{}).get("decision") in ("deny","review")}
+        result["ecosystem_checks"]=checks
+        if not all(checks.values()):
+            result["status"]="core_verified_ecosystem_incomplete"
     (root/"receipt.json").write_text(json.dumps(result,indent=2))
     return result
 
@@ -129,10 +158,12 @@ def main():
     p.add_argument("--trivy-cache",type=Path,required=True)
     p.add_argument("--bandit-image")
     p.add_argument("--otel",action="store_true")
+    p.add_argument("--ecosystem-config",type=Path)
     a=p.parse_args()
     os.umask(0o077)
-    result=run(a.output.absolute(),a.trivy_cache.resolve(),a.bandit_image,a.otel)
+    result=run(a.output.absolute(),a.trivy_cache.resolve(),a.bandit_image,a.otel,a.ecosystem_config)
     print(json.dumps(result,indent=2))
+    return 0 if result["status"]=="verified_synthetic_full_worker" else 2
 
 if __name__=="__main__":
-    main()
+    raise SystemExit(main())
