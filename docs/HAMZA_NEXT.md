@@ -41,3 +41,5 @@ Resume `hamza/r3-intelligence-readiness` in D:\Downloads\Penguin\workspaces\peng
 5. Reproduce with `python scripts/intelligence_readiness.py --output NEW_DIRECTORY` under Linux with private TMPDIR. Use the existing D:-backed ext4 wrapper for symlink/FIFO fixtures; native portable snapshot tests also run on Windows. No current operational/live-scanner gate was run.
 
 No paid services, frontend, production or private-report work is authorized by this slice.
+
+Review [draft PR #9](https://github.com/Maaskk/penguin-code-governance/pull/9). Current-base 161f11c conflict check passed, but operational adoption requires the platform-owned new preview and independent acceptance.

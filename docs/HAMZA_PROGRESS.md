@@ -109,3 +109,5 @@ R2 baseline rerun: **99 tests, 0 failures/errors/skips, 23.795 s**. Current Linu
 Implemented collision-safe typed identities, explicit versioned withdrawal/as-of semantics, finite snapshot size/sparse/header/sidecar guards and cleanup, independently verified retained-byte OSV envelopes, stricter authored archive handling and an offline reproducibility command. Shared catalog/runtime/platform bridge, frontend, deployment and workflows are unchanged. Historical R1/R2 evidence remains intact.
 
 Read docs/HAMZA_R3_HANDOVER.md and docs/architecture/intelligence-readiness-r3.md for exact compatibility changes, proof limits, preview feedback and remaining official-source blockers. No full official archives, current operational gate, real private reports, model calls, merge or deployment are claimed.
+
+R3 delivery: [draft PR #9](https://github.com/Maaskk/penguin-code-governance/pull/9), under HamzaElhaddaji. Read-only current-base 161f11c merge-tree check passed; no operational execution, merge or deployment. Tested implementation remains 6edf0c0. Historical progress prefixes were verified byte-for-byte against R2.

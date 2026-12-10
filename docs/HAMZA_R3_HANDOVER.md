@@ -106,3 +106,7 @@ The interrupted final attempt and its empty exclusive output directory were pres
 | F02 | `test_intelligence_r3_sources.FeedRegression.test_F02_unsafe_and_duplicate_preserve_prior` |
 | F03 | `test_intelligence_r3_sources.FeedRegression.test_F03_sequence_and_resume` |
 | F04 | `test_intelligence_r3_sources.FeedRegression.test_F04_no_archive_consent` |
+
+## Draft review delivery
+
+[Draft PR #9](https://github.com/Maaskk/penguin-code-governance/pull/9) is open under HamzaElhaddaji into integration/r1-platform. Documentation delivery checkpoint: de8261a; tested implementation remains 6edf0c0. A read-only merge-tree check between de8261a and current PR base 161f11cf6fe2d563e15173b609c372c4b59d0a03 completed without conflicts (exit 0, tree 3f4208a2b23146d1d57650758fc7bd9f72169abd). This did not merge or execute the current platform. PRs #7/#8 remain open; no deployment or release approval.

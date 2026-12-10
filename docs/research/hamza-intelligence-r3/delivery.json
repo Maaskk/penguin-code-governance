@@ -53,5 +53,11 @@
   "disk_free_bytes": 821297549312,
   "acceptance_sha256": "8d13c53e95a2ac35d5e3872b6f4cb991ea13d1e4543cb660eb0d22187ffcb09e",
   "windows_log_sha256": "70e8afc5da392a2ec03dc8a1c169d8b7c3ffe126c5a573d92dc2bf312d96ea7d",
-  "handoff_zip_sha256": "ce2dfc7ef6606ef9ffd55d7feb2d1dd0a12e556bf3b74c24d48fb5da17b380e3"
+  "handoff_zip_sha256": "ce2dfc7ef6606ef9ffd55d7feb2d1dd0a12e556bf3b74c24d48fb5da17b380e3",
+  "pr_url": "https://github.com/Maaskk/penguin-code-governance/pull/9",
+  "documentation_checkpoint": "de8261a",
+  "current_target": "161f11cf6fe2d563e15173b609c372c4b59d0a03",
+  "current_target_merge_tree_exit_code": 0,
+  "current_target_merge_tree": "3f4208a2b23146d1d57650758fc7bd9f72169abd",
+  "current_target_operational_tests_run": false
 }
