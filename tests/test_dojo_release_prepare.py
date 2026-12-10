@@ -56,3 +56,42 @@ class ReleasePrepareTest(unittest.TestCase):
                 prepare(Path(tmp)/"pilot","penguin-dojo-pilot-test123",consent=True,
                         read=metadata,render_config=modified,preflight=lambda d:{"architecture":"x86_64"})
             self.assertFalse((Path(tmp)/"pilot/release-plan.json").exists())
+
+
+    def test_distribution_manifest_digest_and_layer_budget(self):
+        import hashlib
+        from app.dojo_registry import metadata as registry
+        media="application/vnd.oci.image.manifest.v1+json"
+        body=json.dumps({"schemaVersion":2,"mediaType":media,"layers":[
+            {"digest":"sha256:"+"c"*64,"size":1234}]}).encode()
+        digest="sha256:"+hashlib.sha256(body).hexdigest()
+        index=json.dumps({"schemaVersion":2,"mediaType":"application/vnd.oci.image.index.v1+json",
+            "manifests":[{"mediaType":media,"digest":digest,"size":len(body),
+                          "platform":{"os":"linux","architecture":"amd64"}}]}).encode()
+        read=Mock(side_effect=[json.dumps({"token":"a"*40}).encode(),index,body])
+        result=resolve("django",registry("django",TAGS["django"],read=read))
+        self.assertTrue(result["image"].endswith(digest))
+        self.assertEqual(result["compressed_bytes"],1234)
+        self.assertEqual(read.call_count,3)
+        self.assertTrue(read.call_args.args[0].endswith(digest))
+        read=Mock(side_effect=[json.dumps({"token":"a"*40}).encode(),index,body+b" "])
+        with self.assertRaises(ValueError):
+            registry("django",TAGS["django"],read=read)
+
+    def test_curl_no_tls_bypass_or_token_in_arguments(self):
+        from app.dojo_registry import curl,RegistryTransportError
+        from types import SimpleNamespace
+        token="SECRET"+"a"*40
+        runner=Mock(return_value=SimpleNamespace(returncode=0,stdout=b"{}\n200"))
+        self.assertEqual(curl("https://registry-1.docker.io/v2/example","manifest",
+                              token=token,runner=runner),b"{}")
+        cmd=runner.call_args.args[0]
+        self.assertEqual(cmd[:2],["curl","--disable"])
+        self.assertNotIn("--insecure",cmd)
+        self.assertNotIn("--location",cmd)
+        self.assertNotIn(token," ".join(cmd))
+        self.assertIn(token.encode(),runner.call_args.kwargs["input"])
+        runner.return_value=SimpleNamespace(returncode=60,stdout=b"")
+        with self.assertRaises(RegistryTransportError) as caught:
+            curl("https://auth.docker.io/token","anonymous_token",runner=runner)
+        self.assertEqual(caught.exception.category,"certificate_verification")

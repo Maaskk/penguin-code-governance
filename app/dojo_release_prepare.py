@@ -17,6 +17,7 @@ from .dojo_config_guard import VERSION,UPSTREAM,DIGEST,MAX_CONFIG,audit,require
 from .dojo_pilot_config import create,validate_generated
 from .dojo_preflight import inspect,local_socket,run_command
 from .workspace_recovery import private_dir,private_file
+from .dojo_registry import metadata as distribution_metadata,RegistryTransportError
 
 TAGS={"django":VERSION+"-debian","nginx":VERSION+"-alpine"}
 MAX_METADATA=256*1024
@@ -91,14 +92,17 @@ def verify_rendered(directory,project,raw):
     return report
 
 
-def prepare(directory,project,*,consent=False,read=metadata,render_config=render,preflight=inspect):
+def prepare(directory,project,*,consent=False,read=metadata,render_config=render,preflight=inspect,
+            transport="hub"):
+    require(transport in ("hub","distribution"),"Unsupported registry metadata transport")
     require(consent is True,"Explicit public registry metadata consent required")
     directory=Path(directory).absolute()
     directory=private_dir(directory.parent)/directory.name
     require(not directory.exists() and not directory.is_symlink(),"New pilot directory required")
     resources=preflight(directory.parent)
     require(resources.get("architecture") in ("amd64","x86_64"),"AMD64 local Docker required")
-    images={kind:resolve(kind,read(kind,tag)) for kind,tag in TAGS.items()}
+    reader=distribution_metadata if transport=="distribution" else read
+    images={kind:resolve(kind,reader(kind,tag)) for kind,tag in TAGS.items()}
     generated=create(directory,project,images["django"]["image"],images["nginx"]["image"])
     raw=render_config(directory,project)
     effective=verify_rendered(directory,project,raw)
@@ -111,7 +115,8 @@ def prepare(directory,project,*,consent=False,read=metadata,render_config=render
             "images":images,"source_config_sha256":generated["config_sha256"],
             "effective_config_sha256":hashlib.sha256(raw).hexdigest(),"effective_shape":effective,
             "resource_preflight":resources,"image_layers_pulled":0,"container_mutations":0,
-            "external_metadata_requests":2,"production_approved":False,
+            "external_metadata_requests":6 if transport=="distribution" else 2,
+            "metadata_transport":transport,"production_approved":False,
             "installation_authorized":False,"limitations":["registry_metadata_not_signed_provenance",
                 "no_image_pull_or_runtime_verification","docker_storage_free_not_measured",
                 "operator_review_required","no_live_parser_acceptance"]}
@@ -126,12 +131,15 @@ def main():
     p.add_argument("--directory",type=Path,required=True)
     p.add_argument("--project",required=True)
     p.add_argument("--authorize-registry-metadata",action="store_true",required=True)
+    p.add_argument("--metadata-transport",choices=("hub","distribution"),default="hub")
     a=p.parse_args()
     os.umask(0o077)
     try:
-        r=prepare(a.directory,a.project,consent=a.authorize_registry_metadata)
+        r=prepare(a.directory,a.project,consent=a.authorize_registry_metadata,transport=a.metadata_transport)
     except Exception as exc:
         r={"status":"incomplete","reason":type(exc).__name__,"production_approved":False}
+        if isinstance(exc,RegistryTransportError):
+            r.update(registry_phase=exc.phase,transport_category=exc.category,curl_exit_code=exc.curl_exit_code)
     print(json.dumps(r,indent=2))
     return 0 if r["status"]=="configuration_rendered_verified" else 2
 
