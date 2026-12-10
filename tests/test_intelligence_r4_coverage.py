@@ -158,3 +158,16 @@ class CoverageTest(unittest.TestCase):
         inputs["records"] *= 101
         with self.assertRaises(ValueError):
             build_coverage(inputs, receipt)
+
+    def test_C16_unsupported_ecosystem(self):
+        row = osv(matched=True)
+        row["record"]["affected"][0]["package"] = dict(
+            ecosystem="Maven", name="example:library"
+        )
+        inputs, _ = pair([row])
+        inputs["component"].update(
+            purl="pkg:maven/example/library@1.2.0", version="1.2.0"
+        )
+        value = self.checked(inputs, assess(**inputs))
+        self.assertIn("unsupported_ecosystem", value["categories"])
+        self.assertNotIn("not_affected_evidence", value["categories"])

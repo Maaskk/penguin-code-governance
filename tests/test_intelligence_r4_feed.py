@@ -199,3 +199,11 @@ class FeedPreflightTest(unittest.TestCase):
         before = copy.deepcopy(manifest)
         preflight(manifest, archive)
         self.assertEqual(manifest, before)
+
+    def test_F18_no_caller_structure_aliasing(self):
+        manifest, archive = fixture()
+        before = copy.deepcopy(manifest)
+        value = preflight(manifest, archive)
+        value["evidence"]["compressed"]["bytes"] = 1
+        self.assertEqual(manifest, before)
+        self.assertFalse(verify_preflight(value, manifest, archive))

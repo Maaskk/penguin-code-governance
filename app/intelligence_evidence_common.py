@@ -41,6 +41,11 @@ def bounded(value, maximum=MAX_INPUT_BYTES):
     return raw
 
 
+def snapshot(value, maximum=MAX_INPUT_BYTES):
+    """Capture bounded JSON values before verification; do not share caller-owned structures."""
+    return json.loads(bounded(value, maximum))
+
+
 def digest(value):
     return hashlib.sha256(bounded(value)).hexdigest()
 
@@ -88,17 +93,38 @@ def binding(inputs, assessment):
     }
 
 
-def load_json(path):
+def read_local_bytes(path, maximum):
     path = Path(path)
+    entry = path.lstat()
     require(
-        path.is_file()
-        and not path.is_symlink()
-        and path.stat().st_size <= MAX_INPUT_BYTES,
+        stat.S_ISREG(entry.st_mode) and 0 < entry.st_size <= maximum,
         "input_file_budget",
     )
+    fd = os.open(
+        path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+    )
+    try:
+        opened = os.fstat(fd)
+        require(
+            stat.S_ISREG(opened.st_mode)
+            and (opened.st_dev, opened.st_ino) == (entry.st_dev, entry.st_ino)
+            and opened.st_size <= maximum,
+            "input_file_changed",
+        )
+        with os.fdopen(fd, "rb") as stream:
+            fd = None
+            raw = stream.read(maximum + 1)
+        require(0 < len(raw) <= maximum, "input_file_budget")
+        return raw
+    finally:
+        if fd is not None:
+            os.close(fd)
+
+
+def load_json(path):
     try:
         return json.loads(
-            path.read_text(encoding="utf-8"),
+            read_local_bytes(path, MAX_INPUT_BYTES).decode("utf-8"),
             object_pairs_hook=strict_pairs,
             parse_constant=lambda _: (_ for _ in ()).throw(
                 ValueError("nonfinite_json")

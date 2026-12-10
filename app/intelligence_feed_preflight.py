@@ -8,7 +8,7 @@ from pathlib import PurePosixPath
 import re
 import tarfile
 from .cpe_snapshot import strict_pairs
-from .intelligence_evidence_common import bounded, digest, require, seal
+from .intelligence_evidence_common import bounded, digest, require, seal, snapshot
 
 MAX_COMPRESSED = 1024**2
 MAX_EXPANDED = 4 * 1024**2
@@ -237,7 +237,7 @@ def observed_members(expanded, key):
 
 
 def preflight(manifest, archive_bytes=None):
-    manifest = validate_manifest(manifest)
+    manifest = validate_manifest(snapshot(manifest, 128 * 1024))
     reasons = set()
     if not manifest["complete"]:
         reasons.add("manifest_incomplete")

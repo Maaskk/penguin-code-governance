@@ -5,6 +5,7 @@ from .intelligence_evidence_common import (
     binding,
     digest,
     seal,
+    snapshot,
     validated_assessment,
     require,
     bounded,
@@ -102,6 +103,8 @@ def categories(original, result, assessment):
 
 
 def build_coverage(inputs, receipt):
+    inputs = snapshot(inputs)
+    receipt = snapshot(receipt, 4 * 1024**2)
     assessment = validated_assessment(inputs, receipt)
     # R3 has already rejected contradictory same-source IDs and deduplicated exact duplicates.
     originals = {(row["source"], row["id"]): row for row in inputs["records"]}

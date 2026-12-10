@@ -1,7 +1,7 @@
 """Read-only deterministic evidence interface for future platform-owned A3/A4 tools."""
 
 from .intelligence_coverage import build_coverage, verify_coverage
-from .intelligence_evidence_common import bounded, digest, require, seal
+from .intelligence_evidence_common import bounded, digest, require, seal, snapshot
 
 SCHEMA = "appsec.intelligence-tool-evidence.v1"
 POLICY = "agent-evidence-guidance-v1"
@@ -9,6 +9,9 @@ ROLES = ("A3", "A4")
 
 
 def build_tool_evidence(inputs, assessment_receipt, coverage_receipt, *, role):
+    inputs = snapshot(inputs)
+    assessment_receipt = snapshot(assessment_receipt, 4 * 1024**2)
+    coverage_receipt = snapshot(coverage_receipt, 1024**2)
     require(role in ROLES, "unsupported_agent_role")
     require(
         verify_coverage(coverage_receipt, inputs, assessment_receipt),
