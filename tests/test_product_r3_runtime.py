@@ -92,3 +92,68 @@ class ProductR3RuntimeTest(unittest.TestCase):
         view=visible(envelope,report,{self.native(result)["file"]})
         row=next(r for r in view["cases"] if r["id"]==key)
         self.assertEqual(row["dependency_intelligence"],{"status":"restricted","applicability":"not_assessed","review_required":True})
+
+
+    def test_alias_worker_recovers_range_without_hiding_unknown(self):
+        from app.product_receipt import digest
+        from copy import deepcopy
+        with closing(sqlite3.connect(self.f.catalog)) as db,db:
+            db.execute("UPDATE entries SET id='GHSA-fixture' WHERE kind='osv'")
+            row=json.loads(db.execute("SELECT body FROM entries WHERE kind='osv'").fetchone()[0])
+            row.update(id="GHSA-fixture",aliases=["CVE-2020-1234"])
+            db.execute("UPDATE entries SET body=? WHERE kind='osv'",(json.dumps(row),))
+            db.execute("INSERT INTO catalog_links VALUES(?,?,?,?)",("osv","CVE-2020-1234","GHSA-fixture","osv:pypi"))
+            for ident,aliases in (("GHSA-ambiguous",["CVE-2020-1234","CVE-2021-2345"]),
+                                  ("GHSA-stale",[])):
+                db.execute("INSERT INTO entries VALUES(?,?,?,?,?)",("osv",ident,"osv:pypi","Fixture",
+                           json.dumps(dict(row,id=ident,aliases=aliases))))
+                db.execute("INSERT INTO catalog_links VALUES(?,?,?,?)",("osv","CVE-2020-1234",ident,"osv:pypi"))
+        exact=self.f.invoke(intelligence=True)
+        self.assertEqual(exact["status"],"review_ready")
+        key=self.native(exact)["id"]
+        self.assertEqual(exact["outputs"]["A3_investigate"]["dependency_intelligence"][key]["aggregate"],"unknown")
+        with self.assertRaises(ValueError):
+            self.f.invoke(intelligence=True,aliases=True)
+        self.f.db=self.f.root/"alias.sqlite"
+        result=self.f.invoke(intelligence=True,aliases=True)
+        self.assertEqual(result["status"],"review_ready")
+        evidence=result["outputs"]["A3_investigate"]["dependency_intelligence"][key]
+        self.assertEqual(evidence["aggregate"],"affected_range_match")
+        self.assertEqual(evidence["selection"]["accepted_alias_records"],1)
+        self.assertEqual(evidence["selection"]["rejected_alias_records"],
+                         {"ambiguous_cve_identity":1,"index_not_confirmed_by_record":1})
+        self.assertEqual(evidence["selection"]["source_status_counts"],{"unknown":1,"affected_range_match":1})
+        report=load_bundle(self.f.bundle,"fixture/repo",self.f.commit)
+        v2=build(result,intelligence=True)
+        validate(v2,report)
+        bad=deepcopy(v2)
+        next(row for row in bad["receipt"]["cases"] if row["id"]==key)["dependency_intelligence"]["selection"]["accepted_alias_records"]=2
+        bad["sha256"]=digest(bad["receipt"])
+        with self.assertRaises(ValueError):
+            validate(bad,report)
+        self.assertEqual(result["outputs"]["A4_review"]["automatic_decisions"],0)
+        with self.assertRaises(ValueError):
+            self.f.invoke(aliases=True)
+
+    def test_alias_index_missing_and_dangling_are_not_evidence(self):
+        from app.advisory_selection import select,SelectionBudget
+        from app.intelligence_cli import CatalogBatch
+        with closing(sqlite3.connect(self.f.catalog)) as db,db:
+            db.execute("DROP TABLE catalog_links")
+        with CatalogBatch(self.f.catalog,"a"*64) as batch:
+            rows,selection=select(batch,"CVE-2020-1234")
+            self.assertEqual(len(rows),2)
+            self.assertEqual(selection["index_status"],"index_unavailable")
+        with closing(sqlite3.connect(self.f.catalog)) as db,db:
+            db.execute("CREATE TABLE catalog_links(kind,target,id,source)")
+            db.execute("INSERT INTO catalog_links VALUES(?,?,?,?)",("osv","CVE-2020-1234","missing","osv:pypi"))
+        with CatalogBatch(self.f.catalog,"a"*64) as batch:
+            rows,selection=select(batch,"CVE-2020-1234")
+            self.assertEqual(len(rows),2)
+            self.assertEqual(selection["rejected_alias_records"],{"dangling_index":1})
+        with closing(sqlite3.connect(self.f.catalog)) as db,db:
+            db.executemany("INSERT INTO catalog_links VALUES(?,?,?,?)",
+                           [("osv","CVE-2020-1234","missing-"+str(i),"osv:pypi") for i in range(101)])
+        with CatalogBatch(self.f.catalog,"a"*64) as batch:
+            with self.assertRaises(SelectionBudget):
+                select(batch,"CVE-2020-1234")

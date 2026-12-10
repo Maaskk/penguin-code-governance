@@ -128,8 +128,18 @@ function intelligencePanel(panel) {
           }
           fields(card,[['Assessment',evidence.status.replaceAll('_',' ')],
             ['Range evidence',evidence.aggregate?.replaceAll('_',' ') || 'Not established'],
-            ['Exact catalog records',evidence.catalog_records],['Evidence cutoff',evidence.as_of || 'Not supplied'],
+            ['Selected catalog records',evidence.catalog_records],['Evidence cutoff',evidence.as_of || 'Not supplied'],
             ['Assessment digest',evidence.assessment_sha256],['Human decision','Not supplied by this receipt']]);
+          if(evidence.selection){
+            fields(card,[['Selection policy',evidence.selection.mode.replaceAll('_',' ')],
+              ['Exact records',evidence.selection.exact_records],
+              ['Accepted source-declared aliases',evidence.selection.accepted_alias_records],
+              ['Alias index',evidence.selection.index_status.replaceAll('_',' ')]]);
+            for(const [state,n] of Object.entries(evidence.selection.source_status_counts))
+              element(card,'p','Source evidence: '+state.replaceAll('_',' ')+' · '+n);
+            for(const [reason,n] of Object.entries(evidence.selection.rejected_alias_records))
+              element(card,'p','Rejected alias: '+reason.replaceAll('_',' ')+' · '+n);
+          }
           if(evidence.reason_counts){
             const reasons=element(card,'ul');
             for(const [reason,count] of Object.entries(evidence.reason_counts))

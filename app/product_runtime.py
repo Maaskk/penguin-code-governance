@@ -193,14 +193,15 @@ def lookup_specs(taxonomy):
 
 
 def run(bundle,catalog_path,database,repository,commit,*,checkout=None,max_cases=MAX_CASES,
-        secret_bundle=None,provider=None,model=None,intelligence=False,as_of=None):
+        secret_bundle=None,provider=None,model=None,intelligence=False,as_of=None,aliases=False):
     require(type(max_cases) is int and 1<=max_cases<=MAX_CASES)
     require(type(intelligence) is bool and (intelligence or as_of is None),"Explicit R3 mode required")
+    require(type(aliases) is bool and (intelligence or not aliases),"Explicit R3 alias mode required")
     require(not (intelligence and provider),"R3 and hosted followup are separate modes")
     intel=None
     if intelligence:
         from .product_intelligence_runtime import configuration
-        intel=configuration(as_of)
+        intel=configuration(as_of,aliases=aliases)
     bundle=Path(bundle);catalog_path=Path(catalog_path)
     require(bundle.is_file() and not bundle.is_symlink() and catalog_path.is_file() and not catalog_path.is_symlink())
     report=load_bundle(bundle,repository,commit)
@@ -363,6 +364,7 @@ def main():
     p.add_argument("--provider",choices=PROVIDERS)
     p.add_argument("--model")
     p.add_argument("--authorize-r3-intelligence",action="store_true")
+    p.add_argument("--authorize-osv-aliases",action="store_true")
     p.add_argument("--as-of",help="Explicit evidence cutoff, never inferred")
     p.add_argument("--output",type=Path,required=True)
     p.add_argument("--receipt-output",type=Path)
@@ -371,7 +373,7 @@ def main():
     require(not a.output.exists() and not a.output.is_symlink(),"New output required")
     result=run(a.bundle,a.catalog,a.database,a.repo,a.commit,checkout=a.checkout,
                max_cases=a.max_cases,secret_bundle=a.secret_bundle,provider=a.provider,model=a.model,
-               intelligence=a.authorize_r3_intelligence,as_of=a.as_of)
+               intelligence=a.authorize_r3_intelligence,as_of=a.as_of,aliases=a.authorize_osv_aliases)
     a.output.write_bytes(encode(result)+b"\n")
     if a.receipt_output and result["status"]=="review_ready":
         require(not a.receipt_output.exists() and not a.receipt_output.is_symlink(),"New receipt path required")

@@ -123,6 +123,27 @@ def build(result,*,intelligence=False):
     return {"sha256":digest(body),"receipt":body}
 
 
+def validate_selection(value,count):
+    fields={"mode","index_status","exact_records","alias_candidates","accepted_alias_records",
+            "rejected_alias_records","source_status_counts"}
+    require(isinstance(value,dict) and set(value)==fields
+            and value["mode"]=="source_declared_osv_aliases_v1"
+            and value["index_status"] in ("available","index_unavailable","not_cve"))
+    for key in ("exact_records","alias_candidates","accepted_alias_records"):
+        require(type(value[key]) is int and 0<=value[key]<=100)
+    rejected=value["rejected_alias_records"]
+    require(isinstance(rejected,dict) and set(rejected)<={"dangling_index","index_not_confirmed_by_record",
+            "ambiguous_cve_identity","unsupported_osv_projection"}
+            and all(type(n) is int and 0<n<=100 for n in rejected.values()))
+    require(value["accepted_alias_records"]+sum(rejected.values())==value["alias_candidates"]
+            and value["exact_records"]+value["accepted_alias_records"]==count
+            and (value["index_status"]=="available" or value["alias_candidates"]==0))
+    states=value["source_status_counts"]
+    require(isinstance(states,dict) and set(states)<={"affected_range_match","evaluated_nonmatch","unknown","inactive_record"}
+            and all(type(n) is int and 0<n<=100 for n in states.values())
+            and (0<sum(states.values())<=count if count else not states))
+
+
 def validate_intelligence(row,report,case):
     from datetime import datetime
     base={"status","applicability","review_required"}
@@ -131,7 +152,8 @@ def validate_intelligence(row,report,case):
     if row["status"]!="verified_assessment":
         require(set(row)==base)
         return
-    require(set(row)==base|{"aggregate","assessment_sha256","input_sha256","catalog_records","policy","as_of","reason_counts"}
+    fields=base|{"aggregate","assessment_sha256","input_sha256","catalog_records","policy","as_of","reason_counts"}
+    require(fields<=set(row)<=fields|{"selection"}
             and row["aggregate"] in R3_AGGREGATES and row["policy"]==R3_POLICY
             and type(row["catalog_records"]) is int and 0<=row["catalog_records"]<=100)
     for key in ("assessment_sha256","input_sha256"):
@@ -148,6 +170,8 @@ def validate_intelligence(row,report,case):
     count=row["catalog_records"]
     require((count==0 and reasons=={"missing_exact_records":1} and row["aggregate"]=="unknown")
             or (count>0 and "missing_exact_records" not in reasons and 0<sum(reasons.values())<=2*count))
+    if "selection" in row:
+        validate_selection(row["selection"],count)
     # Independently require a unique native observation with an exact linked
     # component and matching installed version. This does not attest the digest.
     inv=report["dependency_inventory"]
