@@ -1,4 +1,4 @@
-# Hamza workspace checkpoint · 2026-12-07
+# Hamza workspace checkpoint Â· 2026-12-07
 
 ## Completed application integration workflows
 
@@ -19,7 +19,7 @@ The application integration code is ready for team contract review. Operator pub
 
 ## Cross-repository inbox and execution receipt integration
 
-Implementation commit `a04f0f7`. Inspected engine branch `cad89a9` and its role-workflow contract. Added a scoped, searched and paginated cross-repository inbox with assigned-to-me filtering. Added an application-side v1 receipt boundary, explicit publisher authorization, revision binding, compare-and-append versions, identical-publication replay and preserved receipt history. Agent Studio renders ingested A1–A4 results and their actual mode. No hosted execution or semantic-verification claim is inferred from admission.
+Implementation commit `a04f0f7`. Inspected engine branch `cad89a9` and its role-workflow contract. Added a scoped, searched and paginated cross-repository inbox with assigned-to-me filtering. Added an application-side v1 receipt boundary, explicit publisher authorization, revision binding, compare-and-append versions, identical-publication replay and preserved receipt history. Agent Studio renders ingested A1â€“A4 results and their actual mode. No hosted execution or semantic-verification claim is inferred from admission.
 
 The application contract is a proposal awaiting coordination with Ossama. See `docs/architecture/workspace-engine-ingestion.md` for supported fields and limitations. The existing human decision and pipeline publication contracts are preserved.
 
@@ -81,3 +81,20 @@ The browser journey exercises keyboard search/navigation, filter and empty resul
 
 Changed files: `.gitignore`, `.github/workflows/dashboard.yml`, `.github/workflows/publish.yml`, `app/review.html`, `deploy/{Dockerfile,accounts.py,server.py,store.py,workspace.py,workspace.html}`, `tests/{browser_severity.cjs,browser_workspace.cjs,test_workspace_api.py,workspace_browser.py}`, `docs/{workspace-fixture.png,HAMZA_PROGRESS.md,HAMZA_NEXT.md}`.
 
+
+## Intelligence checkpoint Â· 2026-12-09
+
+Active engineering branch hamza/r1-intelligence, based on accepted cfe7e5d. Implementation d92d547 adds immutable catalog-linked CPE snapshots, exact read-only lookup, supported dependency assessments and deterministic verification. Final consolidated Linux acceptance passed 53 tests with zero skips. The benchmark used 1,000 authored CPE records. Full-suite inherited delegation failures and a checkout line-ending error are recorded in docs/HAMZA_INTELLIGENCE_HANDOVER.md. Live feed and accepted large-catalog validation remain blocked by local storage and an official metadata timeout. Architecture, limitations, commands and source manifests are committed with the handover.
+Draft PR #7 is open into integration/r1-platform under HamzaElhaddaji. The current branch is clean after delivery. The latest integration merge-tree check completed without conflicts.
+
+## Intelligence R2 checkpoint Â· 2026-12-09
+
+Active branch: `hamza/r2-intelligence-quality`, checkout and all new environments/cache/artifacts on D:\Downloads\Penguin. Preserved both C: checkouts and previous frontend work. Reviewed R1 tip 633e1f9 was merged with pinned integration dbfc12ab in fa71ae7 without conflicts. Core fixes 36ac704, resource/source work e4d3c35, admitted report binding and escaped CPE normalization 9d7b76e.
+
+Implemented R2-01 through R2-07: v2 advisory identity aggregation, malformed OSV handling/PURL correspondence, exact reviewed mapping and independent environment comparators, honest source attribution, immutable SQLite batches, bounded source profiles and metadata probing, correct interval boundaries/explicit versions. Added authored inventory->assessment->verification, scale/recovery runner, actual integration-suite inventory and bounded CERT-FR refresh. Shared runtime, catalog/parser, deploy, frontend and workflows remain byte-equivalent to pinned integration.
+
+Final dedicated acceptance: **99 tests, 0 failures/errors/skips, 14.430 s** at 9d7b76e; supplied vectors **28/28**. Integration at 36ac704: **40 suites, 220 tests, 213 passed, 7 JDK skips, 0 failures/errors, 248.489 s**. Authored scale 1k/10k/100k completed, with recovery/previous preservation verified; peak RSS 31,203,328 bytes. Authored example independently verified and rejected five tamper categories. This is not official-feed or operational admission acceptance.
+
+See docs/HAMZA_R2_HANDOVER.md, docs/architecture/dependency-assessment-v2.md and docs/research/hamza-intelligence-r2/ for exact changed-file inventory, source hashes, bounded logs, receipts, scale measurements and remaining items. Full official archives still require consent and independent META/chunk integrity interpretation. No merge, production deployment, model calls or paid configuration.
+
+Delivery: [draft PR #8](https://github.com/Maaskk/penguin-code-governance/pull/8) opened under HamzaElhaddaji. Current target 764681f has a conflict-free read-only merge-tree check; test evidence remains pinned to dbfc12ab. No merge or deployment.
