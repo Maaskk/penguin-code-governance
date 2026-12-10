@@ -35,3 +35,12 @@ or detection accuracy. Full repository may require more than the VPS's
 Remaining delivery boundary: Hamza's MCP/Code as Action/report evaluation
 branch, integrated workspace/ASVS demo, independent labelled arbitration,
 and final defense. Do not expand dependency scope or make new roadmaps.
+
+## Batch launcher
+Use scripts/course_closure.sh on the VPS with the public pinned checkout.
+It executes all four test suites, recreates the baseline if no receipt was
+provided, runs offline course acceptance, optionally the explicitly authorized
+four-provider workflow, and optionally the independent CodeQL pilot. A provider
+failure is reported and does not prevent the CodeQL phase. Each run has its own
+private output directory. No provider key is printed. Use an isolated Python
+venv with requirements-course.txt and requirements-intelligence.txt.
