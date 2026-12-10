@@ -15,3 +15,9 @@ mobile screenshot and browser log; no production state is used.
 This is a browser test of the host-served exact accepted code, not a
 browser attached to the Docker network. Browser test dependencies must
 already be installed; no automatic downloads.
+
+Browser failures now report a bounded fixed-category diagnostic and the last
+completed/entered browser stage; raw subprocess logs remain private. A missing
+Playwright module, missing browser executable, launch error, timeout, assertion
+failure and unsupported JavaScript are distinguished when the log contains a
+recognized marker. No acceptance assertion is relaxed.

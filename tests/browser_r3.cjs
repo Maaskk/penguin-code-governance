@@ -1,6 +1,8 @@
 // Actual browser acceptance against a private disposable loopback workspace.
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
+const stage=name=>console.log('R3_BROWSER_STAGE:'+name);
+stage('module_load');
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const base=new URL(process.env.R3_BROWSER_URL);
 assert.equal(base.protocol,'http:');
@@ -8,6 +10,7 @@ assert.equal(base.hostname,'127.0.0.1');
 const fixture=JSON.parse(fs.readFileSync(process.env.R3_BROWSER_FIXTURE,'utf8'));
 
 async function run(){
+  stage('browser_launch');
   const browser=await chromium.launch({headless:true,
     executablePath:process.env.CHROME_BIN || undefined,
     args:['--disable-background-networking','--disable-sync','--no-first-run']});
@@ -38,12 +41,14 @@ async function run(){
       const {context,page}=await session('fixture-viewer');
       try{
         const url=new URL('/workspace?run='+encodeURIComponent(fixtureRole.key),base);
+        stage(role+'_page_load');
         const before=requests;
         await page.goto(url.href,{waitUntil:'domcontentloaded'});
         await page.locator('#receipts > details').filter({has:page.getByText('Dependency intelligence · A3 / A4',{exact:true})}).waitFor({state:'attached'});
         assert.equal(requests,before,'Intelligence must be lazy loaded');
         await page.locator('#delivery > summary').click();
         const panel=page.locator('#receipts > details').filter({has:page.getByText('Dependency intelligence · A3 / A4',{exact:true})});
+        stage(role+'_lazy_receipts');
         await panel.locator(':scope > summary').click();
         await panel.getByText('Receipt '+fixtureRole.latest.slice(0,12)+' · 10 dependency cases',{exact:true}).waitFor();
         const sections=panel.locator(':scope > div > details');
@@ -54,6 +59,7 @@ async function run(){
         assert.equal(await historical.locator(':scope > summary').textContent(),'Receipt '+fixtureRole.exact.slice(0,12)+' · 10 dependency cases');
         await latest.locator(':scope > summary').click();
         assert.equal(await latest.locator('article').count(),10);
+        stage(role+'_current_evidence');
         let matches=0,unknown=0,recovered=0;
         for(const card of await latest.locator('article').all()){
           assert.equal(await field(card,'Assessment'),'verified assessment');
@@ -69,6 +75,7 @@ async function run(){
           }
         }
         assert.deepEqual([matches,unknown,recovered],[18,22,20]);
+        stage(role+'_historical_evidence');
         await historical.locator(':scope > summary').click();
         for(const card of await historical.locator('article').all()){
           assert.equal(await field(card,'Range evidence'),'unknown');
@@ -76,6 +83,7 @@ async function run(){
         }
         assert.equal(await page.locator('#intake').isVisible(),false);
         assert.equal(await panel.getByText('Evidence assessments are not exploitability verdicts. Human review remains required.',{exact:true}).isVisible(),true);
+        stage(role+'_linked_investigations');
         const links=latest.getByRole('link',{name:'Open linked scanner investigation'});
         const count=await links.count();
         if(count){
@@ -92,6 +100,7 @@ async function run(){
         await page.locator('#delivery > summary').click();
         await page.getByText('Dependency intelligence · A3 / A4',{exact:true}).click();
         await page.getByText('Receipt '+fixtureRole.latest.slice(0,12)+' · 10 dependency cases',{exact:true}).click();
+        stage(role+'_mobile_layout');
         await page.setViewportSize({width:390,height:844});
         assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Mobile document overflow');
         if(role==='introduced'){
@@ -103,12 +112,14 @@ async function run(){
           lazy_load:true,mobile_width:true,linked_cases:count};
       }finally{await context.close();}
     }
+    stage('cross_scope');
     const {context,page}=await session('fixture-other');
     try{
       await page.goto(new URL('/workspace?run='+fixture.introduced.key,base).href);
       await page.getByText(/No scans available|Record unavailable/).first().waitFor();
       assert.equal(await page.getByText('Dependency intelligence · A3 / A4',{exact:true}).count(),0);
     }finally{await context.close();}
+    stage('final_browser_checks');
     assert.deepEqual(errors,[]);
     assert.deepEqual(blocked,[]);
     result.cross_scope_denied=true;result.page_errors=0;result.blocked_requests=0;

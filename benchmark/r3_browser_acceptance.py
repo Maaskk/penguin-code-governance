@@ -62,6 +62,29 @@ def historical_runtime(folder,fixtures):
             "image_id":IMAGE_ID,"status":"verified"}
 
 
+BROWSER_STAGES={"module_load","browser_launch","cross_scope","final_browser_checks"} | {
+    role+"_"+stage for role in ("introduced","corrected") for stage in
+    ("page_load","lazy_receipts","current_evidence","historical_evidence","linked_investigations","mobile_layout")
+}
+
+
+def browser_diagnostic(raw,exit_code):
+    # Emit fixed categories only; raw local paths/credentials remain private.
+    text=raw[:65536].decode("utf-8",errors="replace")
+    stages=[line.split(":",1)[1] for line in text.splitlines()
+            if line.startswith("R3_BROWSER_STAGE:") and line.split(":",1)[1] in BROWSER_STAGES]
+    categories=(
+        ("module_missing",("MODULE_NOT_FOUND","Cannot find module")),
+        ("browser_binary_missing",("Executable doesn't exist","executable doesn't exist","Failed to launch chromium because executable doesn't exist")),
+        ("browser_launch_failed",("browserType.launch","Browser closed","Target page, context or browser has been closed")),
+        ("browser_timeout",("TimeoutError","Timeout 15000ms exceeded","Timeout 30000ms exceeded")),
+        ("assertion_failed",("AssertionError","ERR_ASSERTION")),
+        ("unsupported_javascript",("SyntaxError","Unexpected token")),
+    )
+    return {"status":"incomplete","exit_code":exit_code,"last_stage":stages[-1] if stages else "unknown",
+            "category":next((name for name,markers in categories if any(m in text for m in markers)),"unclassified")}
+
+
 def run_browser(folder,fixtures,*,node,playwright,chrome):
     import uvicorn
     import httpx
@@ -123,7 +146,9 @@ def run_browser(folder,fixtures,*,node,playwright,chrome):
                 proc=subprocess.run([node,str(ROOT/"tests/browser_r3.cjs")],cwd=ROOT,
                     env=env,stdout=log,stderr=subprocess.STDOUT,timeout=180,check=False)
             raw=(folder/"browser.log").read_bytes()
-            require(len(raw)<=65536 and proc.returncode==0,"Browser journey failed; inspect private browser.log")
+            if len(raw)>65536 or proc.returncode!=0:
+                persist(folder,"browser-diagnostic",browser_diagnostic(raw,proc.returncode))
+                raise ValueError("Browser journey failed; inspect private browser.log")
             result=json.loads(raw.decode().splitlines()[-1])
             require(result["status"]=="verified_r3_browser" and result["page_errors"]==0
                     and result["cross_scope_denied"] is True and set(result["roles"])==set(fixtures)
@@ -188,6 +213,9 @@ def main():
         result["failure"]=failure(exc)
         if result.get("phase")=="browser":
             result["private_log"]=str(folder/"browser.log")
+            diagnostic=folder/"browser-diagnostic.json"
+            if diagnostic.is_file():
+                result["browser_diagnostic"]=read_doc(diagnostic)
     result["limitations"]=["host_loopback_exact_accepted_payload_not_browser_inside_docker",
                            "synthetic_reports_only","no_production_cutover","no_exploitability_verdict"]
     persist(folder,"receipt",result)
