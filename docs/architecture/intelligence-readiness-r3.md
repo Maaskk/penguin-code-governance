@@ -15,7 +15,7 @@ Withdrawal semantics:
 - Withdrawal after cutoff: unknown, `withdrawal_after_as_of`.
 - Valid withdrawal at/before cutoff: inactive record, with no remediation conclusion.
 
-Timestamps use a bounded RFC3339-compatible subset: four-digit year, literal T, seconds, optional one to six fractional digits and Z or an explicit Ã‚Â±HH:MM offset. Unknown offset -00:00 and leap-second notation are unsupported. Calendar/offset validity is checked. No global current-time comparison is made.
+Timestamps use a bounded RFC3339-compatible subset: four-digit year, literal T, seconds, optional one to six fractional digits and Z or an explicit ±HH:MM offset. Unknown offset -00:00 and leap-second notation are unsupported. Calendar/offset validity is checked. No global current-time comparison is made.
 
 Advisory group keys are typed tuples serialized as compact canonical JSON arrays: `["cve",id]`, `["osv",id]`, or `["source",source,id]`. Only an exact CVE identifier or one unambiguous active OSV CVE alias can join a CVE group. Proof method, source and source-record digest remain attached; records carrying a withdrawal field cannot introduce alias proof. The key namespace is independent of display labels and separators in user input. For example, `["source","vendor:a","b"]` differs from `["source","vendor","a:b"]`, and from an OSV key.
 

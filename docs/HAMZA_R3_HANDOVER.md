@@ -1,4 +1,4 @@
-# Hamza intelligence R3 handover Ã‚Â· 2026-12-10
+# Hamza intelligence R3 handover · 2026-12-10
 
 R3 is an isolated backend/intelligence follow-up from exact R2 delivery `36f3f6928d4c5c918ccad194d6f00ef8819dd6c7`, on `hamza/r3-intelligence-readiness`. R1/R2 branches, PRs #7/#8, historical evidence and authored examples are preserved. No merge, private report, model, paid service, release or deployment was performed.
 
