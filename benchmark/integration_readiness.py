@@ -143,7 +143,7 @@ def private_assessment(folder,python,job,database,catalog,repo,number,head,revie
 
 def live_dojo(directory,project,job,*,consent=False):
     require(consent is True,"Explicit fresh disposable installation consent required")
-    from app.dojo_release_prepare import prepare
+    from app.dojo_release_prepare import prepare,PreparationError
     from app.dojo_install import install
     from app.dojo_live_acceptance import execute
     from app.dojo_preflight import inspect
@@ -180,6 +180,11 @@ def live_dojo(directory,project,job,*,consent=False):
         result["reason"]=type(exc).__name__
         if isinstance(exc,RegistryTransportError):
             result.update(registry_phase=exc.phase,transport_category=exc.category,curl_exit_code=exc.curl_exit_code)
+        elif isinstance(exc,PreparationError):
+            result.update(preparation_phase=exc.phase,underlying_reason=exc.reason)
+            if exc.phase=="effective_validation":
+                from benchmark.dojo_diagnosis import configuration_diagnosis
+                result["configuration_diagnosis"]=configuration_diagnosis(directory,project)
     return result
 
 

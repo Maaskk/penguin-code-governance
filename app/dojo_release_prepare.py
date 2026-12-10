@@ -92,6 +92,23 @@ def verify_rendered(directory,project,raw):
     return report
 
 
+class PreparationError(ValueError):
+    """Safe phase and exception class; never persist exception messages."""
+    def __init__(self,phase,exc):
+        self.phase=phase
+        self.reason=type(exc).__name__
+        super().__init__("Pilot preparation incomplete")
+
+
+def preparation_step(phase,call):
+    try:
+        return call()
+    except RegistryTransportError:
+        raise
+    except Exception as exc:
+        raise PreparationError(phase,exc) from None
+
+
 def prepare(directory,project,*,consent=False,read=metadata,render_config=render,preflight=inspect,
             transport="hub"):
     require(transport in ("hub","distribution"),"Unsupported registry metadata transport")
@@ -102,10 +119,12 @@ def prepare(directory,project,*,consent=False,read=metadata,render_config=render
     resources=preflight(directory.parent)
     require(resources.get("architecture") in ("amd64","x86_64"),"AMD64 local Docker required")
     reader=distribution_metadata if transport=="distribution" else read
-    images={kind:resolve(kind,reader(kind,tag)) for kind,tag in TAGS.items()}
-    generated=create(directory,project,images["django"]["image"],images["nginx"]["image"])
-    raw=render_config(directory,project)
-    effective=verify_rendered(directory,project,raw)
+    images={}
+    for kind,tag in TAGS.items():
+        images[kind]=preparation_step("metadata_"+kind,lambda:resolve(kind,reader(kind,tag)))
+    generated=preparation_step("generate_config",lambda:create(directory,project,images["django"]["image"],images["nginx"]["image"]))
+    raw=preparation_step("compose_render",lambda:render_config(directory,project))
+    effective=preparation_step("effective_validation",lambda:verify_rendered(directory,project,raw))
     fd=os.open(directory/"effective.json",os.O_CREAT|os.O_EXCL|os.O_WRONLY,0o600)
     with os.fdopen(fd,"wb") as f:
         f.write(raw)
@@ -140,6 +159,8 @@ def main():
         r={"status":"incomplete","reason":type(exc).__name__,"production_approved":False}
         if isinstance(exc,RegistryTransportError):
             r.update(registry_phase=exc.phase,transport_category=exc.category,curl_exit_code=exc.curl_exit_code)
+        elif isinstance(exc,PreparationError):
+            r.update(preparation_phase=exc.phase,underlying_reason=exc.reason)
     print(json.dumps(r,indent=2))
     return 0 if r["status"]=="configuration_rendered_verified" else 2
 

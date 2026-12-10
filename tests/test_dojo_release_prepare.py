@@ -95,3 +95,17 @@ class ReleasePrepareTest(unittest.TestCase):
         with self.assertRaises(RegistryTransportError) as caught:
             curl("https://auth.docker.io/token","anonymous_token",runner=runner)
         self.assertEqual(caught.exception.category,"certificate_verification")
+
+
+    def test_preparation_failure_phase_is_safe(self):
+        from app.dojo_release_prepare import PreparationError
+        with tempfile.TemporaryDirectory() as tmp:
+            folder=Path(tmp)/"pilot"
+            with self.assertRaises(PreparationError) as caught:
+                prepare(folder,"penguin-dojo-pilot-test123",consent=True,read=metadata,
+                        render_config=Mock(side_effect=OSError("PRIVATE VALUE")),
+                        preflight=lambda d:{"architecture":"x86_64"})
+            self.assertEqual(caught.exception.phase,"compose_render")
+            self.assertEqual(caught.exception.reason,"OSError")
+            self.assertNotIn("PRIVATE VALUE",str(caught.exception))
+            self.assertFalse((folder/"release-plan.json").exists())
