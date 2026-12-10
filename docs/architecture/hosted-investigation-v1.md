@@ -20,3 +20,9 @@ attestation, not a guarantee of zero provider charges. A model can stop.
 No live request is needed to validate the local offline path. This is not
 production admission, private-source hosted processing, or proof of improved
 detection accuracy.
+
+Provider diagnostics: acceptance summaries expose sanitized decision statuses,
+HTTP status, fixed diagnostic categories and reported usage if validated. No
+raw provider message or credential is retained. A rejected HTTP 200 response
+is distinguished from transport failure when possible. Existing failed runs
+can be inspected through their private planner.json, without retrying.

@@ -61,7 +61,7 @@ def main():
                                      "-p","test_hosted_investigation.py","-v"],cwd=ROOT,stdout=log,
                                      stderr=subprocess.STDOUT,timeout=120)
             require(proc.returncode==0,"Planner tests failed")
-            result["unit_tests"]=8
+            result["unit_tests"]=10
             result["phase"]="planner"
             print("CHECK "+mode+" investigation",file=sys.stderr,flush=True)
             with VerifiedDatabase(a.catalog,expected_sha256=x["envelopes"][-1]["receipt"]["catalog_sha256"]) as session:
@@ -74,6 +74,15 @@ def main():
                 require(output["status"]=="review_ready" and output["completed"]==list(STAGES),"Durable planner incomplete")
                 verified=output["outputs"]["A4_verify"]
                 result.update(planner=verified,model_requests=verified["model_requests"])
+                # Provider decision fields are already bounded and sanitized
+                # by the gateway. Never emit raw response text or credentials.
+                result["provider_attempts"]=[
+                    {k:decision[k] for k in ("status","attempted","action","http_status","reason",
+                                             "diagnostic","reported_model","total_tokens") if k in decision}
+                    for name in ("A4_select_first","A4_select_second")
+                    for decision in [output["outputs"][name].get("decision",{})]
+                    if decision
+                ]
                 require(run(*args,**opts)==output,"Durable replay differs")
                 result["durable_replay_verified"]=True
                 require(verified["model_requests"]<=2 and verified["tool_executions"]<=6

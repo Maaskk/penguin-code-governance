@@ -96,8 +96,24 @@ def choose_hosted(cfg,view):
         require(len(payload)<=65536,"Response budget")
         decision=gateway.parse(cfg,json.loads(payload),{r["action"] for r in view["choices"]}|{"stop"})
         return dict(result,**decision,status="accepted")
-    except (OSError,http.client.HTTPException,ValueError,TypeError,KeyError,AttributeError,IndexError,RecursionError):
-        return dict(result,reason="transport_or_response_invalid")
+    except (OSError,http.client.HTTPException) as exc:
+        return dict(result,reason="transport_or_response_invalid",
+                    diagnostic={"category":"transport_error","exception_type":
+                                type(exc).__name__ if type(exc).__name__ in
+                                ("TimeoutError","SSLError","gaierror","ConnectionRefusedError",
+                                 "ConnectionResetError","RemoteDisconnected") else "other_transport_error"})
+    except (ValueError,TypeError,KeyError,AttributeError,IndexError,RecursionError) as exc:
+        # Do not retain exception messages or response text. Only exact fixed
+        # validation messages from our own parser may become classifications.
+        categories={"Unfinished response":"unfinished_response",
+                    "Unexpected model":"unexpected_model",
+                    "Unverified usage":"usage_contract_rejected",
+                    "Invalid action":"action_contract_rejected",
+                    "Response budget":"response_budget_exceeded"}
+        category=categories.get(str(exc),"invalid_response_structure") if type(exc) is ValueError else "invalid_response_structure"
+        if isinstance(exc,json.JSONDecodeError):
+            category="invalid_json"
+        return dict(result,reason="transport_or_response_invalid",diagnostic={"category":category})
     finally:
         if conn is not None:
             conn.close()

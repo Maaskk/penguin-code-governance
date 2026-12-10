@@ -71,3 +71,26 @@ class HostedInvestigationTest(unittest.TestCase):
         cfg=gateway.config("Groq");view,groups=public_menu(PLAN)
         self.assertIsNone(selected(PLAN,view,groups,{"status":"accepted","attempted":False,
             "action":"stop","request_sha256":None},"offline_policy",cfg,1))
+
+    def test_http_200_invalid_usage_diagnostic(self):
+        cfg=gateway.config("Groq");view,_=public_menu(PLAN)
+        response={"model":cfg["model"],"choices":[{"finish_reason":"stop","message":{"content":json.dumps({"action":"t1"})}}],
+                  "usage":{"prompt_tokens":100,"completion_tokens":51,"total_tokens":151}}
+        with patch.dict(os.environ,ENV,clear=True),patch("app.hosted_investigation.http.client.HTTPSConnection") as conn:
+            connection=conn.return_value
+            connection.getresponse.return_value.status=200
+            connection.getresponse.return_value.read.return_value=json.dumps(response).encode()
+            decision=choose_hosted(cfg,view)
+            self.assertEqual(decision["diagnostic"],{"category":"usage_contract_rejected"})
+            self.assertEqual(decision["http_status"],200)
+            self.assertIsNone(decision["action"])
+            connection.request.assert_called_once()
+
+    def test_transport_diagnostic_does_not_echo_exception(self):
+        cfg=gateway.config("Groq");view,_=public_menu(PLAN)
+        with patch.dict(os.environ,ENV,clear=True),patch("app.hosted_investigation.http.client.HTTPSConnection") as conn:
+            conn.return_value.request.side_effect=TimeoutError("private-fixture-message")
+            decision=choose_hosted(cfg,view)
+            self.assertEqual(decision["diagnostic"],{"category":"transport_error","exception_type":"TimeoutError"})
+            self.assertNotIn("private-fixture-message",json.dumps(decision))
+            conn.return_value.request.assert_called_once()
