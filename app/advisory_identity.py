@@ -1,6 +1,7 @@
 """Aggregate only records sharing a supported identifier or attributed OSV alias."""
 
 import re
+import json
 from .vulnerability_catalog import require
 
 
@@ -14,10 +15,10 @@ def group_results(results, records):
     }
     for result, record in zip(results, records):
         ident = result["id"]
-        key = result["source"] + ":" + ident
+        key = ("source", result["source"], ident)
         proof = []
         if result["format"] == "nvd" and ident in nvd_ids:
-            key = ident
+            key = ("cve", ident)
             proof = [
                 dict(
                     method="exact_cve_identifier",
@@ -26,9 +27,9 @@ def group_results(results, records):
                 )
             ]
         elif result["format"] == "osv":
-            key = "OSV:" + ident
-            if ident in nvd_ids:
-                key = ident
+            key = ("osv", ident)
+            if ident in nvd_ids and "withdrawn" not in record["record"]:
+                key = ("cve", ident)
                 proof = [
                     dict(
                         method="exact_cve_identifier",
@@ -48,13 +49,13 @@ def group_results(results, records):
                 if (
                     len(cves) == 1
                     and cves <= nvd_ids
-                    and result["status"] != "inactive_record"
+                    and not ("withdrawn" in record["record"])
                 ):
-                    key = next(iter(cves))
+                    key = ("cve", next(iter(cves)))
                     proof = [
                         dict(
                             method="source_declared_osv_alias",
-                            alias=key,
+                            alias=key[1],
                             source=result["source"],
                             record_sha256=result["record_sha256"],
                         )
@@ -63,10 +64,16 @@ def group_results(results, records):
         evidence.append(proof)
     groups = {}
     for index, (key, result, proof) in enumerate(zip(keys, results, evidence)):
-        group = groups.setdefault(key, dict(id=key, members=[], identity_evidence=[]))
+        serialized = json.dumps(key, ensure_ascii=True, separators=(",", ":"))
+        group = groups.setdefault(
+            key,
+            dict(
+                id=serialized, identity_key=list(key), members=[], identity_evidence=[]
+            ),
+        )
         group["members"].append(index)
         group["identity_evidence"].extend(proof)
-        result["group_id"] = key
+        result["group_id"] = group["id"]
     for group in groups.values():
         statuses = {results[i]["status"] for i in group["members"]}
         if {"affected_range_match", "evaluated_nonmatch"} <= statuses:
@@ -104,4 +111,8 @@ def group_results(results, records):
         ),
         "unknown",
     )
-    return list(groups.values()), counts, aggregate
+    for group in groups.values():
+        group["identity_evidence"].sort(
+            key=lambda item: json.dumps(item, sort_keys=True)
+        )
+    return [groups[k] for k in sorted(groups)], counts, aggregate

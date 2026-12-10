@@ -127,6 +127,8 @@ def run_scale(output, size):
         query_max_ms=max(durations),
         query_method="500 warm indexed queries, seeded random ID",
         verified_batch_seconds=verified_seconds,
+        whole_file_hash_pass_seconds=session.hash_pass_seconds,
+        hash_method="two full descriptor hash passes; excluded from per-query latency",
         peak_rss_bytes=resource.getrusage(resource.RUSAGE_SELF).ru_maxrss * 1024,
         recovery_verified=True,
         previous_unchanged=True,

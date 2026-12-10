@@ -12,7 +12,7 @@ from semantic_version import Version as SemVersion
 from .cpe_snapshot import cpe_fields, encoded
 from .vulnerability_catalog import require
 
-POLICY = "dependency-assessment-identity-v2"
+POLICY = "dependency-assessment-identity-time-v3"
 STATUS = {True: "affected_range_match", False: "evaluated_nonmatch", None: "unknown"}
 
 
@@ -101,19 +101,34 @@ def interval_match(events, installed, comparator):
     return bool(matched)
 
 
-def osv_status(component_identity, advisory):
-    if advisory.get("withdrawn"):
-        from datetime import datetime
+def strict_timestamp(value):
+    """Bounded RFC3339 subset: explicit timezone, calendar validity, <=6 fractional digits."""
+    from datetime import datetime
 
+    require(
+        isinstance(value, str)
+        and len(value) <= 32
+        and re.fullmatch(
+            r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]{1,6})?(?:Z|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])",
+            value,
+        )
+        and not value.endswith("-00:00"),
+        "Invalid explicit timestamp",
+    )
+    return datetime.fromisoformat(value.replace("Z", "+00:00"))
+
+
+def osv_status(component_identity, advisory, *, as_of=None):
+    if "withdrawn" in advisory:
         try:
-            require(
-                isinstance(advisory["withdrawn"], str)
-                and len(advisory["withdrawn"]) <= 128,
-                "Invalid withdrawal date",
-            )
-            datetime.fromisoformat(advisory["withdrawn"].replace("Z", "+00:00"))
+            withdrawn = strict_timestamp(advisory["withdrawn"])
+            cutoff = strict_timestamp(as_of) if as_of is not None else None
         except (ValueError, TypeError):
             return "unknown", ["invalid_withdrawal_date"]
+        if cutoff is None:
+            return "unknown", ["withdrawal_as_of_required"]
+        if withdrawn > cutoff:
+            return "unknown", ["withdrawal_after_as_of"]
         return "inactive_record", ["withdrawn"]
     if (
         advisory.get("affected_retained") is False
@@ -420,7 +435,10 @@ def assess(
     mapping=None,
     catalog_database_sha256=None,
     admitted_report_sha256=None,
+    as_of=None,
 ):
+    if as_of is not None:
+        strict_timestamp(as_of)
     from .advisory_identity import group_results
     from .dependency_mapping import reviewed_target, scoped_environment
 
@@ -507,7 +525,7 @@ def assess(
         if ident is None:
             status, reasons = "unknown", ["component_identity_unknown"]
         elif format_name == "osv":
-            status, reasons = osv_status(ident, row["record"])
+            status, reasons = osv_status(ident, row["record"], as_of=as_of)
         elif format_name == "nvd":
             status, reasons = nvd_status(
                 row["record"],
@@ -559,6 +577,7 @@ def assess(
         admitted_report_sha256=admitted_report_sha256,
         source_assertions_not_independently_verified=True,
         policy=POLICY,
+        as_of=as_of,
         comparators={
             name: library_version(name)
             for name in ("packaging", "semantic-version", "packageurl-python")
@@ -566,6 +585,7 @@ def assess(
         input_sha256=hashlib.sha256(
             encoded(
                 dict(
+                    as_of=as_of,
                     component=component,
                     records=records,
                     target_cpe=target_cpe,
@@ -600,6 +620,7 @@ def verify(receipt, component, records, scope, snapshot, **context):
         not isinstance(receipt, dict)
         or not isinstance(receipt.get("assessment"), dict)
         or receipt["assessment"].get("schema") != "appsec.dependency-assessment.v2"
+        or receipt["assessment"].get("policy") != POLICY
     ):
         return False
     return receipt == assess(component, records, scope, snapshot, **context)

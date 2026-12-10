@@ -130,7 +130,12 @@ class DependencyAssessmentTest(unittest.TestCase):
     def test_osv_inactive_unknown_and_exact(self):
         ident = identity(COMPONENT)
         self.assertEqual(
-            osv_status(ident, dict(withdrawn="2026-01-01"))[0], "inactive_record"
+            osv_status(
+                ident,
+                dict(withdrawn="2026-01-01T00:00:00Z"),
+                as_of="2026-12-10T00:00:00Z",
+            )[0],
+            "inactive_record",
         )
         entry = dict(package=dict(ecosystem="npm", name="example"), versions=["1.2.0"])
         self.assertEqual(

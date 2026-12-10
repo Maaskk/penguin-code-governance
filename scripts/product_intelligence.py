@@ -27,6 +27,11 @@ class EvidenceResult(unittest.TextTestResult):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.successful_ids = []
+        self.executed_ids = []
+
+    def startTest(self, test):
+        super().startTest(test)
+        self.executed_ids.append(test.id())
 
     def addSuccess(self, test):
         super().addSuccess(test)
@@ -45,6 +50,8 @@ def main():
     for pattern in (
         "test_cpe_snapshot.py",
         "test_intelligence_r2.py",
+        "test_intelligence_r3.py",
+        "test_intelligence_r3_sources.py",
         "test_intelligence_quality.py",
         "test_certfr_refresh.py",
         "test_cpe_lookup.py",
@@ -150,7 +157,8 @@ def main():
                     (
                         test
                         for test in result.successful_ids
-                        if ".test_" + vector + "_" in test
+                        if test.startswith("test_intelligence_r2.")
+                        and ".test_" + vector + "_" in test
                     ),
                     None,
                 )
@@ -159,6 +167,42 @@ def main():
                     *(f"N{i:02}" for i in range(1, 8)),
                     *(f"S{i:02}" for i in range(1, 6)),
                     *(f"I{i:02}" for i in range(1, 4)),
+                    *(f"F{i:02}" for i in range(1, 5)),
+                ]
+            },
+            suite_counts={
+                module: dict(
+                    tests=sum(t.startswith(module + ".") for t in result.executed_ids),
+                    passed=sum(
+                        t.startswith(module + ".") for t in result.successful_ids
+                    ),
+                    failures=sum(
+                        t.id().startswith(module + ".") for t, _ in result.failures
+                    ),
+                    errors=sum(
+                        t.id().startswith(module + ".") for t, _ in result.errors
+                    ),
+                    skipped=sum(
+                        t.id().startswith(module + ".") for t, _ in result.skipped
+                    ),
+                )
+                for module in sorted({t.split(".")[0] for t in result.executed_ids})
+            },
+            r3_vector_evidence={
+                vector: next(
+                    (
+                        test
+                        for test in result.successful_ids
+                        if test.startswith("test_intelligence_r3")
+                        and ".test_" + vector + "_" in test
+                    ),
+                    None,
+                )
+                for vector in [
+                    *(f"I{i:02}" for i in range(1, 6)),
+                    *(f"W{i:02}" for i in range(1, 6)),
+                    *(f"S{i:02}" for i in range(1, 7)),
+                    *(f"P{i:02}" for i in range(1, 5)),
                     *(f"F{i:02}" for i in range(1, 5)),
                 ]
             },

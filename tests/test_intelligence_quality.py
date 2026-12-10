@@ -93,7 +93,7 @@ class IntelligenceQualityTest(unittest.TestCase):
     def test_withdrawn_alias_does_not_group_active_record(self):
         row = osv(aliases=["CVE-2026-1000"])
         row["record"]["withdrawn"] = "2026-01-01T00:00:00Z"
-        receipt = result([row, nvd()], mapping=mapping())
+        receipt = result([row, nvd()], mapping=mapping(), as_of="2026-12-10T00:00:00Z")
         self.assertEqual(len(receipt["advisory_groups"]), 2)
         self.assertEqual(receipt["component_summary"]["inactive_record"], 1)
 

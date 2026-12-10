@@ -61,7 +61,8 @@ def acquire(directory, *, timeout=60, profile=None, allow_archive_download=False
         or ResourceProfile(source_mode="official_feed", hash_domain="unverified")
     ).validate()
     require(
-        profile.hash_domain == "gzip_expanded",
+        profile.source_mode == "official_feed"
+        and profile.hash_domain == "gzip_expanded",
         "Official META hash domain has not been validated",
     )
     directory = Path(directory)
@@ -162,7 +163,11 @@ def probe(directory, *, timeout=30, profile=None):
         except (OSError, ValueError, KeyError) as error:
             sources[kind] = dict(
                 url=base + ".meta",
-                meta_sha256=__import__("hashlib").sha256(path.read_bytes()).hexdigest(),
+                meta_sha256=(
+                    __import__("hashlib").sha256(path.read_bytes()).hexdigest()
+                    if path.is_file()
+                    else None
+                ),
                 status="unavailable",
                 reason=type(error).__name__,
                 message=str(error)[:240],

@@ -194,6 +194,8 @@ def main(argv=None):
                 "mapping",
                 "inventory_context",
                 "admitted_report",
+                "as_of",
+                "retained_osv",
             },
             "Unexpected input field",
         )
@@ -306,6 +308,19 @@ class CatalogBatch:
 def prepare_inputs(request):
     require(isinstance(request, dict), "Invalid request")
     inputs = dict(request)
+    if "retained_osv" in inputs:
+        from .osv_retained import assessment_row
+
+        require(
+            "records" not in inputs and "selectors" not in inputs,
+            "Choose retained sources or catalog/raw records",
+        )
+        envelopes = inputs.pop("retained_osv")
+        require(
+            isinstance(envelopes, list) and 0 < len(envelopes) <= 100,
+            "Retained OSV batch budget",
+        )
+        inputs["records"] = [assessment_row(envelope) for envelope in envelopes]
     if "admitted_report" in inputs:
         report = inputs.pop("admitted_report")
         require(

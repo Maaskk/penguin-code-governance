@@ -13,7 +13,9 @@ from .vulnerability_catalog import require
 @contextmanager
 def feed_documents(path, *, max_member_bytes=128 * 1024**2):
     if str(path).endswith(".tar.gz"):
-        with tarfile.open(path, "r|gz") as archive:
+        with gzip.open(path, "rb") as expanded, tarfile.open(
+            fileobj=expanded, mode="r|"
+        ) as archive:
 
             def members():
                 seen = set()
@@ -27,10 +29,10 @@ def feed_documents(path, *, max_member_bytes=128 * 1024**2):
                         "Unsafe CPE archive member",
                     )
                     require(
-                        member.name not in seen and len(seen) < 10000,
+                        str(name) not in seen and len(seen) < 10000,
                         "Duplicate or excessive archive member",
                     )
-                    seen.add(member.name)
+                    seen.add(str(name))
                     require(
                         member.name.endswith(".json")
                         and 0 < member.size <= max_member_bytes,
@@ -39,6 +41,14 @@ def feed_documents(path, *, max_member_bytes=128 * 1024**2):
                     raw = archive.extractfile(member)
                     with closing(raw):
                         yield codecs.getreader("utf-8")(raw)
+
+                # tarfile stops at the first zero header. Consume the second EOF
+                # block and all padding, rejecting hidden concatenated archives/junk.
+                trailing = 0
+                while chunk := archive.fileobj.read(65536):
+                    require(not any(chunk), "Nonzero trailing archive bytes")
+                    trailing += len(chunk)
+                require(trailing >= 512, "Incomplete archive end marker")
 
             yield members()
     else:
@@ -65,7 +75,7 @@ def document_records(documents, key, summary):
             )
             require(
                 type(header.get("resultsPerPage")) is int
-                and header["resultsPerPage"] >= count,
+                and header["resultsPerPage"] == count,
                 "Invalid page count",
             )
             declared = header.get("totalResults")
