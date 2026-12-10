@@ -151,3 +151,26 @@ class TerminalReviewTest(unittest.TestCase):
             runtime.assert_not_called()
             self.assertEqual(r["runtime"]["status"],"blocked")
             self.assertEqual(r["status"],"incomplete")
+
+
+    def test_enriched_review_preserves_all_non_receipt_rows(self):
+        from benchmark.enriched_review import compare_rows,PUBLISHER
+        from app.product_receipt import encode
+        envelope={"sha256":"c"*64,"receipt":{}}
+        before={"events":[("event",)],"reports":[("report",)],"product_reviews":[
+                ("ordinary","a","original","local-pr-operator","date"),
+                ("restricted","b","original","local-pr-operator","date")]}
+        after=dict(before,product_reviews=before["product_reviews"]+[
+              ("ordinary",envelope["sha256"],encode(envelope).decode(),PUBLISHER,"date")])
+        compare_rows(before,after,"ordinary",envelope)
+        with self.assertRaises(ValueError):
+            compare_rows(before,dict(after,events=[]),"ordinary",envelope)
+        with self.assertRaises(ValueError):
+            compare_rows(before,dict(after,product_reviews=after["product_reviews"][1:]),"ordinary",envelope)
+
+    def test_enrichment_consent_precedes_reads(self):
+        from benchmark.enriched_review import enrich
+        with patch("benchmark.enriched_review.private_dir") as read:
+            with self.assertRaises(ValueError):
+                enrich(None,None,None,None,None,None,None,None)
+            read.assert_not_called()
