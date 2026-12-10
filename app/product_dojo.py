@@ -26,6 +26,7 @@ from .defectdojo_reconcile import get_record,ACTIONS
 # Exact receipt printed by the accepted 3fe38f3 local operational gate.
 ACCEPTED_RECEIPT="04826e7636b9b8be12d9fc18fe6f25add8d901f987206644c13c70587afc5a89"
 ACCEPTED_SNAPSHOT="42fd4f531ee3d306038389bf2cf39cefd3fe38dd6f56e0edab7af314904f3d6e"
+RC_ACCEPTED_RECEIPT="639f785505fcff3c0c40de414dd7af1a75e3e7944537240a8c566b932de9e914"
 MAX_FILE=1024*1024
 SCHEMA="appsec.dojo-sarif-plan.v1"
 STATES=("in_flight","uncertain_needs_reconciliation","acknowledged_needs_reconciliation")
@@ -44,9 +45,53 @@ def read(path):
     return raw
 
 
+def load_rc_fixture(job,tool):
+    """Admit only the operator-accepted RC's exact synthetic core bundle.
+
+    All original outbox, scope and reconciliation checks still apply.
+    New/private repositories are not eligible merely by using a similar name.
+    """
+    from benchmark.rc_ecosystem_retry import load_core
+    from .workspace_recovery import private_dir, private_file
+    job=private_dir(job)
+    require(tool in TOOLS)
+    receipt=private_file(job/"receipt.json",MAX_FILE)
+    require(hashfile(receipt)==RC_ACCEPTED_RECEIPT,"Unapproved RC export receipt")
+    old,trace,item,report=load_core(job)
+    require(old["job"]=="c63db3c07bdb47939057e8454fee0f13"
+            and item["head"]=="14ac375311632c338591d86cba836b8a78198ab9",
+            "Unexpected RC fixture identity")
+    collect=trace["collect"]
+    folder=private_dir(job/"worker"/old["job"]/collect["artifact_directory"]/"ordinary")
+    verified=load_bundle(folder/"bundle.zip",REPO,item["head"])
+    require(verified==report,"Detached RC report differs from verified bundle")
+    # Verify the stored publication of these core findings. Companion rows
+    # remain separate; never export dependency or restricted scanner data.
+    with closing(sqlite3.connect((job/"workspace.db").as_uri()+"?mode=ro",uri=True)) as db:
+        row=db.execute("SELECT body FROM reports WHERE id=?",(collect["report_id"],)).fetchone()
+        require(row is not None,"Original admitted report missing")
+        admitted=json.loads(row[0])
+        from .product_receipt import digest as body_digest
+        require(body_digest(admitted)==collect["report_sha"],"Admitted RC report changed")
+        require(admitted["repo"]==REPO and admitted["commit"]==item["head"]
+                and admitted["tools"][tool]==verified["tools"][tool]
+                and admitted["coverage"][tool]==verified["coverage"][tool]
+                and [x for x in admitted["findings"] if x["tool"]==tool]==
+                    [x for x in verified["findings"] if x["tool"]==tool],
+                "Admitted scanner evidence differs")
+    raw=encode(project(verified,tool))
+    count=len(json.loads(raw)["runs"][0]["results"])
+    require(count>0 and len(raw)<=MAX_FILE,"Nonempty synthetic projection required")
+    return {"repository":REPO,"commit":item["head"],"receipt":RC_ACCEPTED_RECEIPT,
+            "report_binding":binding(verified),"tool":tool,"artifact_sha256":digest(raw),
+            "expected_test_type":tool+" Scan (SARIF)","observations":count},raw
+
+
 def load_fixture(job,tool):
     job=Path(job).absolute()
     require(job.is_dir() and not job.is_symlink() and not job.stat().st_mode&0o077 and tool in TOOLS)
+    if (job/"registry.json").exists():
+        return load_rc_fixture(job,tool)
     folder=job/"review_introduced/ordinary";exports=job/"dojo-dry-run"
     require(all(p.is_dir() and not p.is_symlink() for p in (job/"review_introduced",folder,exports)))
     envelope=json.loads(read(folder/"receipt.json"))

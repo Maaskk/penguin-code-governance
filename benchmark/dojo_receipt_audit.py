@@ -14,10 +14,10 @@ from pathlib import Path
 import re
 
 from app.dojo_install import bound_plan, read_json, MAX_PLAN
-from app.dojo_live_acceptance import live_instance, names, api
+from app.dojo_live_acceptance import live_instance, names, api, lifecycle_folder, original_lifecycle_digest
 from app.dojo_pilot import local_endpoint
 from app.product_dojo import (TOOLS,build_plan,load_fixture,key_for,prior,positive,
-                              encode,digest,reconcile)
+                              encode,digest,reconcile,ACCEPTED_RECEIPT,RC_ACCEPTED_RECEIPT)
 from app.workspace_recovery import private_dir,private_file,connect_read,file_identity
 
 ACTIONS=("created","untouched","closed","reactivated")
@@ -150,7 +150,7 @@ def authenticated_history(job,base,saved,outbox,token):
             "current_finding_lifecycle_claim":False}
 
 
-def audit(directory,project,job,*,runtime=False,authorize_token=False,
+def audit(directory,project,job,*,runtime=False,authorize_token=False,rc_worker=False,
           bind=bound_plan,instance=live_instance,request=api,history_check=authenticated_history):
     directory,plan,checksum,source,effective,shape=bind(directory,project)
     require(plan["metadata_transport"]=="distribution","Expected accepted registry transport")
@@ -160,7 +160,8 @@ def audit(directory,project,job,*,runtime=False,authorize_token=False,
             and install["project"]==project and install["release_plan_sha256"]==checksum
             and install["production_approved"] is False and len(install["runtime_binding"])==7,
             "Installation receipt differs")
-    folder=private_dir(directory/"synthetic-lifecycle")
+    require(type(rc_worker) is bool and all(load_fixture(job,t)[0]["receipt"]==(RC_ACCEPTED_RECEIPT if rc_worker else ACCEPTED_RECEIPT) for t in TOOLS), "Lifecycle profile differs from artifact receipt")
+    folder=private_dir(lifecycle_folder(directory,rc_worker))
     saved,saved_digest=read_json(folder/"receipt.json",MAX_PLAN)
     require(saved["schema"]=="appsec.dojo-live-acceptance.v1"
             and saved["status"]=="synthetic_lifecycle_verified" and saved["phase"]=="completed"
@@ -168,7 +169,9 @@ def audit(directory,project,job,*,runtime=False,authorize_token=False,
             and saved["production_approved"] is False and saved["private_repository_exports"]==0
             and saved["scope_writes_attempted"]==saved["scope_reads_attempted"]==3
             and saved["automatic_retry_authorized"] is False,"Lifecycle receipt differs")
-    expected_names=dict(zip(("product_types","products","engagements"),names(project)))
+    if rc_worker:
+        require(saved["profile"]=="rc_worker" and saved["original_lifecycle_sha256"]==original_lifecycle_digest(directory,project,checksum),"Original lifecycle binding differs")
+    expected_names=dict(zip(("product_types","products","engagements"),names(project,rc_worker)))
     require(set(saved["scope"])==set(expected_names)
             and all(saved["scope"][k]["name"]==v and positive(saved["scope"][k]["id"])
                     for k,v in expected_names.items()),"Dedicated scope differs")
@@ -214,12 +217,13 @@ def main():
     p.add_argument("--directory",type=Path,required=True)
     p.add_argument("--project",required=True)
     p.add_argument("--job",type=Path,required=True)
+    p.add_argument("--rc-worker-lifecycle",action="store_true")
     p.add_argument("--check-local-runtime",action="store_true")
     p.add_argument("--authorize-local-admin-token",action="store_true")
     a=p.parse_args()
     try:
         result=audit(a.directory,a.project,a.job,runtime=a.check_local_runtime,
-                     authorize_token=a.authorize_local_admin_token)
+                     authorize_token=a.authorize_local_admin_token,rc_worker=a.rc_worker_lifecycle)
     except Exception as exc:
         result={"status":"incomplete","reason":type(exc).__name__,"production_approved":False}
     print(json.dumps(result,indent=2))
