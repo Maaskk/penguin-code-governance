@@ -13,8 +13,6 @@ import sqlite3
 import stat
 import time
 
-from .vulnerability_catalog import require
-
 MAX_SNAPSHOT_BYTES = 16 * 1024**3
 
 
@@ -33,7 +31,8 @@ def fingerprint(value):
         value.st_ino,
         value.st_size,
         value.st_mtime_ns,
-        value.st_ctime_ns,
+        # Windows Python path/descriptor ctime fields can have different meanings.
+        value.st_ctime_ns if os.name != "nt" else None,
     )
 
 
