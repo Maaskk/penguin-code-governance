@@ -149,7 +149,7 @@ def policy_binding(bandit,cache,synthetic=False):
             "trivy_database":db_files(cache),"synthetic_secret_rule":synthetic}
 
 
-def bounded_process(command,dest,*,limit=MAX_RAW,timeout=300):
+def bounded_process(command,dest,*,limit=MAX_RAW,timeout=300,check=None):
     """Drain stdout with a real byte/time ceiling, no target stderr persisted.
 
     Unix worker (macOS/Linux). No shell, no inherited API credentials.
@@ -163,8 +163,14 @@ def bounded_process(command,dest,*,limit=MAX_RAW,timeout=300):
             with selectors.DefaultSelector() as selector:
                 selector.register(process.stdout,selectors.EVENT_READ)
                 while True:
+                    if check is not None:
+                        check()
                     left=deadline-time.monotonic()
-                    if left<=0 or not selector.select(left):
+                    if left<=0:
+                        raise subprocess.TimeoutExpired(command,timeout)
+                    if not selector.select(min(left,0.25) if check is not None else left):
+                        if check is not None:
+                            continue
                         raise subprocess.TimeoutExpired(command,timeout)
                     chunk=os.read(process.stdout.fileno(),min(65536,limit-count+1))
                     if not chunk:
@@ -172,7 +178,15 @@ def bounded_process(command,dest,*,limit=MAX_RAW,timeout=300):
                     count+=len(chunk)
                     require(count<=limit,"Scanner output exceeds byte budget")
                     output.write(chunk)
-            return process.wait(timeout=max(0.001,deadline-time.monotonic()))
+            if check is None:
+                return process.wait(timeout=max(0.001,deadline-time.monotonic()))
+            while process.poll() is None:
+                check()
+                if time.monotonic()>=deadline:
+                    raise subprocess.TimeoutExpired(command,timeout)
+                time.sleep(0.05)
+            check()
+            return process.returncode
         except BaseException:
             if process.poll() is None:
                 process.kill()
@@ -180,7 +194,7 @@ def bounded_process(command,dest,*,limit=MAX_RAW,timeout=300):
             raise
 
 
-def capture(dest,image,args,mounts,*,entrypoint=None):
+def capture(dest,image,args,mounts,*,entrypoint=None,check=None):
     job="penguin-operational-"+uuid.uuid4().hex
     cmd=["docker","run","--name",job,"--rm","--pull=never","--network","none",
          "--cpus=2","--memory=2g","--pids-limit=256","--cap-drop=ALL","--security-opt=no-new-privileges"]
@@ -194,7 +208,7 @@ def capture(dest,image,args,mounts,*,entrypoint=None):
     abnormal=True
     try:
         try:
-            code=bounded_process(cmd,dest)
+            code=bounded_process(cmd,dest,**({"check":check} if check is not None else {}))
             abnormal=code!=0
         except subprocess.TimeoutExpired:
             code=124
@@ -206,7 +220,14 @@ def capture(dest,image,args,mounts,*,entrypoint=None):
     return code
 
 
-def scan_revision(checkout,commit,secret_paths,out,policy,cache,*,synthetic=False,allow_absent=False):
+def scan_revision(checkout,commit,secret_paths,out,policy,cache,*,synthetic=False,allow_absent=False,check=None):
+    def checkpoint():
+        if check is not None:
+            check()
+    def run_capture(*args,**kwargs):
+        checkpoint()
+        return capture(*args,**kwargs,**({"check":check} if check is not None else {}))
+    checkpoint()
     out=Path(out)
     out.mkdir(mode=0o700)
     source,rows=tree(checkout,commit)
@@ -214,6 +235,7 @@ def scan_revision(checkout,commit,secret_paths,out,policy,cache,*,synthetic=Fals
     present=sorted(set(secret_paths)&set(rows))
     if present:
         secret=run_scan(checkout,commit,present,GITLEAKS,out/"secret",synthetic=synthetic)
+        checkpoint()
         require(secret["status"]=="selected_scope_scanned","Restricted scanner did not complete")
         doc=json.loads((out/"secret/gitleaks.sarif").read_bytes())
         doc["runs"][0]["invocations"][0]["toolExecutionNotifications"]=[
@@ -238,13 +260,13 @@ def scan_revision(checkout,commit,secret_paths,out,policy,cache,*,synthetic=Fals
         pmd=root/"pmd.xml";pmd.write_bytes((ROOT/"pmd-product.xml").read_bytes());pmd.chmod(0o444)
         require(hashfile(rules)==policy["rules"]["rules.yml"] and hashfile(pmd)==policy["rules"]["pmd-product.xml"],
                 "Policy changed")
-        capture(out/"semgrep.sarif",images["semgrep"],
+        run_capture(out/"semgrep.sarif",images["semgrep"],
                 ["semgrep","scan","--metrics=off","--disable-version-check","--no-git-ignore","--strict","--config","/policy.yml","--sarif","/src"],
                 mounts+[(rules,"/policy.yml","ro")]);calls+=1
-        capture(out/"bandit.sarif",images["bandit"],["-r","/src","--ini","/dev/null","--exit-zero","-f","sarif"],
+        run_capture(out/"bandit.sarif",images["bandit"],["-r","/src","--ini","/dev/null","--exit-zero","-f","sarif"],
                 mounts,entrypoint="bandit");calls+=1
         if any(p.endswith(".java") for p in selected):
-            capture(out/"pmd.sarif",images["pmd"],["check","-d","/src","-R","/policy.xml","-f","sarif",
+            run_capture(out/"pmd.sarif",images["pmd"],["check","-d","/src","-R","/policy.xml","-f","sarif",
                     "--no-progress","--no-cache","--no-fail-on-violation"],mounts+[(pmd,"/policy.xml","ro")]);calls+=1
         else:
             (out/"pmd.sarif").write_bytes(encode({"version":"2.1.0","runs":[{"tool":{"driver":{"name":"PMD"}},
@@ -258,15 +280,16 @@ def scan_revision(checkout,commit,secret_paths,out,policy,cache,*,synthetic=Fals
         trivy_mounts=mounts+[(local_cache,"/cache","rw")]
         prefix=["--cache-dir","/cache","fs","--disable-telemetry","--offline-scan",
                 "--skip-db-update","--skip-java-db-update","--skip-check-update","--ignorefile","/dev/null"]
-        code=capture(out/"trivy.native.json",images["trivy"],prefix+["--scanners","vuln","--format","json","/src"],trivy_mounts);calls+=1
+        code=run_capture(out/"trivy.native.json",images["trivy"],prefix+["--scanners","vuln","--format","json","/src"],trivy_mounts);calls+=1
         if code==0:
             # Only the native artifact is mounted read-only for conversion.
-            capture(out/"trivy.sarif",images["trivy"],["convert","--format","sarif","/input.json"],
+            run_capture(out/"trivy.sarif",images["trivy"],["convert","--format","sarif","/input.json"],
                     [(out/"trivy.native.json","/input.json","ro")]);calls+=1
-        capture(out/"trivy-iac.sarif",images["trivy"],prefix+["--scanners","misconfig","--format","sarif","/src"],trivy_mounts);calls+=1
-        capture(out/"dependencies.cdx.json",images["trivy"],prefix+["--format","cyclonedx","/src"],trivy_mounts);calls+=1
+        run_capture(out/"trivy-iac.sarif",images["trivy"],prefix+["--scanners","misconfig","--format","sarif","/src"],trivy_mounts);calls+=1
+        run_capture(out/"dependencies.cdx.json",images["trivy"],prefix+["--format","cyclonedx","/src"],trivy_mounts);calls+=1
         require(db_files(local_cache)==policy["trivy_database"],"Trivy database changed during scan")
         require(all(hashfile(src/p)==v for p,v in manifest.items()),"Snapshot changed during scan")
+    checkpoint()
     require(policy_binding(images["bandit"],cache,synthetic)==policy,"Policy, images or database changed")
     # Private manifest: never persist hashes of selected secret files.
     receipt={"schema":"appsec.operational-scan.v1","commit":commit,"policy":digest(encode(policy)),

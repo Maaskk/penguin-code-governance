@@ -60,7 +60,9 @@ def live_java(report, checkout, folder, check, *, context=False):
             code = None
             try:
                 local_image = image_id(image)
-                code = capture(artifact,local_image,args,[(src,"/src","ro"),(policy,mount,"ro")])
+                code = capture(artifact,local_image,args,[(src,"/src","ro"),(policy,mount,"ro")],check=check)
+            except TimeoutError:
+                raise
             except (OSError,ValueError,subprocess.SubprocessError):
                 # A failed invocation must not suppress another scanner or hide partial results.
                 artifact.with_suffix(".exitcode").write_text("1\n")

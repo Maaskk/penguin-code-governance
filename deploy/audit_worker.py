@@ -11,7 +11,7 @@ import audit_jobs as queue
 import store
 from workspace import authorized_report
 from app import audit_execution as engine
-from app.audit_repository import enrollment, scan_pair
+from app.audit_repository import enrollment, scan_pair, scan_full_pair, verify_pair_artifacts
 
 
 class Stopped(Exception):
@@ -63,18 +63,38 @@ def process(job, root, checkout, registry):
                 if queue.digest(report) != expected:
                     raise ValueError("Report changed")
                 restricted = store.secret_paths(report,db)
+                if outputs and job["profile"].startswith("enrolled_"):
+                    collected=outputs["collect"]
+                    item=enrollment(registry,report)
+                    if queue.digest(item)!=collected.get("enrollment_sha256"):
+                        raise ValueError("Enrollment changed since collection")
+                    directory=collected["artifact_directory"]
+                    if Path(directory).name!=directory or not directory.startswith("scan-"):
+                        raise ValueError("Invalid collection directory")
+                    batch=folder/directory
+                    if batch.is_symlink() or not batch.is_dir():
+                        raise ValueError("Missing collection directory")
+                    verify_pair_artifacts(batch,collected)
+                    if job["profile"]=="enrolled_full":
+                        secret_report=authorized_report(db,collected["restricted_report_id"])
+                        if queue.digest(secret_report)!=collected["restricted_report_sha"]:
+                            raise ValueError("Restricted evidence changed")
         except ValueError:
             finish_failure(job,"failed","checkpoint_integrity")
             return
         started = time.time()
         new = None
+        secret_new = None
         if stage == "collect":
-            if job["profile"] == "enrolled_pair":
+            if job["profile"].startswith("enrolled_"):
                 item = enrollment(registry,report)
                 with store.database() as db:
                     restricted |= store.secret_paths(dict(report,commit=item["base"]),db)
                 batch = Path(tempfile.mkdtemp(prefix="scan-",dir=folder))
-                new,body = scan_pair(item,batch,check,restricted)
+                if job["profile"]=="enrolled_full":
+                    new,secret_new,body=scan_full_pair(item,batch,check,restricted)
+                else:
+                    new,body=scan_pair(item,batch,check,restricted)
                 body["enrollment_sha256"] = queue.digest(item)
                 body["artifact_directory"] = batch.name
             elif job["profile"] != "admitted_evidence":
@@ -95,12 +115,14 @@ def process(job, root, checkout, registry):
                                            if k not in ("duration_ms","started_at")}:
                 raise ValueError("Correlation handoff differs")
             local = None
-            if job["profile"] == "enrolled_pair":
+            if job["profile"].startswith("enrolled_"):
                 item = enrollment(registry,report)
                 if queue.digest(item) != outputs["collect"].get("enrollment_sha256"):
                     raise ValueError("Enrollment changed since collection")
                 with store.database() as db:
                     restricted |= store.secret_paths(dict(report,commit=item["base"]),db)
+                if job["profile"]=="enrolled_full":
+                    restricted |= set(item["full_scan"]["secret_paths"])
                 local = item["checkout"]
             body = engine.investigate(report,checkout,folder,job["inference"],check,restricted,local=local)
         else:
@@ -113,6 +135,9 @@ def process(job, root, checkout, registry):
             if current["status"] != "running" or current["version"] != job["version"]:
                 raise Stopped()
             if stage == "collect":
+                if secret_new is not None:
+                    secret_key=store.publish(secret_new,db=db)
+                    body.update(restricted_report_id=secret_key,restricted_report_sha=queue.digest(authorized_report(db,secret_key)))
                 if new is not None:
                     key = store.publish(new,db=db,public_snapshot=job["profile"].startswith("public_java"))
                 body.update(report_id=key,report_sha=queue.digest(authorized_report(db,key)))

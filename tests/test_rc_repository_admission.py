@@ -46,3 +46,14 @@ class RepositoryAdmissionTest(unittest.TestCase):
     def test_secret_scope_rejected_before_scanning(self):
         with self.assertRaises(ValueError):
             scan_pair(self.item,self.root,lambda:None,{"script.py"})
+
+    def test_full_scan_requires_explicit_authorization(self):
+        for full in ({"authorized":False,"secret_paths":["secret.txt"],"trivy_cache":str(self.root)},
+                     {"authorized":True,"secret_paths":["script.py"],"trivy_cache":str(self.root)}):
+            self.write([dict(self.item,bandit_image="sha256:"+"a"*64,full_scan=full)])
+            with self.assertRaises(ValueError):
+                enrollment(self.registry,self.report)
+        valid=dict(self.item,bandit_image="sha256:"+"a"*64,full_scan={
+            "authorized":True,"secret_paths":["secret.txt"],"trivy_cache":str(self.root)})
+        self.write([valid])
+        self.assertEqual(enrollment(self.registry,self.report),valid)

@@ -18,7 +18,7 @@ COLUMNS = "id,run,profile,inference,status,cursor,deadline,issue,report_id,versi
 
 class Admission(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    profile: Literal["admitted_evidence", "public_java_rescan", "public_java_context", "enrolled_pair"] = "admitted_evidence"
+    profile: Literal["admitted_evidence", "public_java_rescan", "public_java_context", "enrolled_pair", "enrolled_full"] = "admitted_evidence"
     inference: Literal["hosted", "offline"] = "offline"
 
 
@@ -69,7 +69,7 @@ def create(run: str, body: Admission, request: Request):
         if body.profile.startswith("public_java") and ((report["repo"],report["commit"]) != PUBLIC or
                 report.get("snapshot_scope") != "public_owasp_digest_cohort"):
             raise HTTPException(422, "Trusted public Java snapshot required")
-        if body.profile == "enrolled_pair" and body.inference != "offline":
+        if body.profile.startswith("enrolled_") and body.inference != "offline":
             raise HTTPException(422, "Enrolled repository scans are local only")
         existing = db.execute("SELECT id FROM audit_jobs WHERE run=? AND profile=? AND inference=?",
                               (run,body.profile,body.inference)).fetchone()

@@ -12,7 +12,7 @@ import stat
 import subprocess
 import tempfile
 
-from .operational_scan import ROOT, SEMGREP, PMD, capture, image_id
+from .operational_scan import ROOT, SEMGREP, PMD, capture, image_id, scan_revision, policy_binding, bundle_pair, checked_scan, hashfile, tree
 from .source_evidence import GitEvidence, OID
 from .review import compare, read_scan
 
@@ -27,7 +27,8 @@ def _unique(pairs):
     return result
 
 def _entry(item):
-    if not isinstance(item,dict) or set(item)!={"repo","checkout","head","base","paths","bandit_image"}:
+    fields={"repo","checkout","head","base","paths","bandit_image"}
+    if not isinstance(item,dict) or set(item) not in (fields,fields|{"full_scan"}):
         raise ValueError("Unexpected registry fields")
     if (not isinstance(item["repo"],str) or not re.fullmatch(r"[\w.-]+/[\w.-]+",item["repo"])
             or not isinstance(item["checkout"],str) or not Path(item["checkout"]).is_absolute()
@@ -42,6 +43,18 @@ def _entry(item):
     image=item["bandit_image"]
     if image is not None and (not isinstance(image,str) or not re.fullmatch(r"sha256:[a-f0-9]{64}",image)):
         raise ValueError("Unpinned Bandit adapter")
+    if "full_scan" in item:
+        full=item["full_scan"]
+        if (not isinstance(full,dict) or set(full)!={"authorized","secret_paths","trivy_cache"}
+                or full["authorized"] is not True or image is None
+                or not isinstance(full["trivy_cache"],str) or not Path(full["trivy_cache"]).is_absolute()):
+            raise ValueError("Explicit full-scope authorization and pinned local inputs required")
+        secret=full["secret_paths"]
+        if (not isinstance(secret,list) or not 1<=len(secret)<=100
+                or any(not isinstance(p,str) or len(p)>512 or not re.fullmatch(r"[A-Za-z0-9_./-]+",p)
+                       or any(c in ("",".","..",".git") for c in p.split("/")) for p in secret)
+                or len(set(secret))!=len(secret) or set(secret)&set(paths)):
+            raise ValueError("Invalid restricted scope")
     return item
 
 def enrollment(registry, report):
@@ -119,7 +132,9 @@ def scan_pair(item,folder,check,restricted):
                     mounts=[(src,"/src","ro")]
                     if rule:
                         mounts.append((ROOT/rule,mount,"ro"))
-                    code=capture(artifact,image_id(image),args,mounts,entrypoint=entrypoint)
+                    code=capture(artifact,image_id(image),args,mounts,entrypoint=entrypoint,check=check)
+                except TimeoutError:
+                    raise
                 except (OSError,ValueError,subprocess.SubprocessError) as err:
                     failure=type(err).__name__
                     artifact.with_suffix(".exitcode").write_text("1\n")
@@ -135,3 +150,57 @@ def scan_pair(item,folder,check,restricted):
                 tools=tools,findings=findings,coverage=coverage)
     return report,dict(scanners=scans,source_manifest=manifest,base=item["base"],head=item["head"],
                        scope="operator_selected_tracked_source_files")
+
+def scan_full_pair(item,folder,check,restricted):
+    """Reuse the tested operational scanner and bundle verifier."""
+    _entry(item)
+    full=item.get("full_scan")
+    if not full or not restricted<=set(full["secret_paths"]):
+        raise ValueError("Full scan authorization or restricted scope missing")
+    secret=full["secret_paths"]
+    cache=Path(full["trivy_cache"])
+    if item["base"]==item["head"]:
+        raise ValueError("Distinct revisions required")
+    known=set()
+    for side in ("base","head"):
+        check()
+        _,rows=tree(item["checkout"],item[side])
+        known.update(rows)
+    if not set(secret)<=known:
+        raise ValueError("Unknown restricted source paths")
+    policy=policy_binding(item["bandit_image"],cache)
+    scans={}
+    for side in ("base","head"):
+        check()
+        scans[side]=scan_revision(item["checkout"],item[side],secret,folder/side,
+                                  policy,cache,allow_absent=True,check=check)
+    pairs={}
+    for label in ("ordinary","restricted"):
+        check()
+        pairs[label]=bundle_pair(folder/"base",folder/"head",folder/label,item["repo"],
+                                 scans["base"],scans["head"],secret=label=="restricted")
+    ordinary=pairs["ordinary"]["report"]
+    restricted_report=pairs["restricted"]["report"]
+    trace={"scope":"operator_authorized_bounded_git_tree","base":item["base"],"head":item["head"],
+           "scanners":{t:{side:{"origin":"worker_execution","artifact":r}
+                         for side,r in receipts.items()} for t,receipts in ordinary["coverage"].items()},
+           "restricted_scanner":{"coverage":restricted_report["coverage"],
+                                 "observations":len(restricted_report["findings"])},
+           "source_manifest":{s:scans[s]["selected"] for s in scans},
+           "operational_receipts":scans,
+           "bundle_digests":{k:v["bundle_sha256"] for k,v in pairs.items()}}
+    return ordinary,restricted_report,trace
+
+def verify_pair_artifacts(folder,body):
+    if "operational_receipts" in body:
+        for side in ("base","head"):
+            checked_scan(folder/side,body["operational_receipts"][side])
+        for label in ("ordinary","restricted"):
+            path=folder/label/"bundle.zip"
+            if path.is_symlink() or not path.is_file() or hashfile(path)!=body["bundle_digests"][label]:
+                raise ValueError("Audit bundle changed")
+    elif body.get("scope")=="operator_selected_tracked_source_files":
+        for tool,sides in body["scanners"].items():
+            for side,entry in sides.items():
+                if read_scan(folder/(side+"-"+tool+".sarif"))[1]!=entry["artifact"]:
+                    raise ValueError("Enrolled scanner evidence changed")
