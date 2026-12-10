@@ -137,8 +137,9 @@ def run(folder,candidate,resolution,post,followup,review_args,*,build=False,
         result["status"]="verified" if checked["status"]=="verified_current_runtime" else (
             "runtime_pending" if build else "semantic_replay_verified_runtime_not_requested")
     if gate["status"]!="verified" and gate.get("gate_directory"):
+        from benchmark.product_pr import SUITES
         result["failed_suite_logs"]=[str(Path(gate["gate_directory"])/(name+".log"))
-                                     for name in gate.get("failed_suites",[]) if name in __import__("benchmark.product_pr",fromlist=["SUITES"]).SUITES]
+                                     for name in gate.get("failed_suites",[]) if name in SUITES]
     result["limitations"]=["old_server_may_reject_new_observation_vocabulary",
                            "no_new_format_publication","no_production_cutover",
                            "historical_dojo_evidence_not_new_live_read","r2_preview_not_active_engine"]

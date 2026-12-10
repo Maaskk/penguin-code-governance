@@ -96,7 +96,10 @@ class ProductReviewAPI(unittest.TestCase):
             with patch.dict(os.environ,REVIEW_ENGINE_PUBLISHERS="writer"):
                 self.assertEqual(self.post(old_path,self.receipt_payload(old_report)).status_code,200)
                 self.assertEqual(self.post(path,envelope,"reader").status_code,403)
-                self.assertEqual(self.post(path,envelope,"other").status_code,404)
+                self.assertEqual(self.post(path,envelope,"other").status_code,403)
+                with patch.dict(os.environ,REVIEW_ENGINE_PUBLISHERS="writer,reader,other"):
+                    self.assertEqual(self.post(path,envelope,"reader").status_code,403)
+                    self.assertEqual(self.post(path,envelope,"other").status_code,404)
                 response=self.post(path,envelope)
                 self.assertEqual(response.status_code,200,response.text)
                 self.assertEqual(self.post(path,envelope).status_code,200)

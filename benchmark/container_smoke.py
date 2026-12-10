@@ -165,6 +165,10 @@ try:
         os.environ["REVIEW_ENGINE_PUBLISHERS"]="recovery-reviewer"
         assert call(path,"reader",envelope)[0]==403
         assert call(path,"other",envelope)[0]==403
+        os.environ["REVIEW_ENGINE_PUBLISHERS"]="recovery-reviewer,reader,other"
+        assert call(path,"reader",envelope)[0]==403
+        assert call(path,"other",envelope)[0]==404
+        os.environ["REVIEW_ENGINE_PUBLISHERS"]="recovery-reviewer"
         status,accepted=call(path,"recovery-reviewer",envelope)
         assert status==200 and accepted["digest"]==envelope["sha256"]
         assert call(path,"recovery-reviewer",envelope)==(200,accepted)
@@ -181,7 +185,8 @@ try:
             status,old=call("/api/workspace/"+old_key+"/product-reviews","reader")
             assert status==200 and old["total"]==1
         result.update(semantic_receipt_http=True,semantic_cases=4,semantic_receipt_idempotent=True,
-                      historical_receipts_readable=True,synthetic_receipt_sha256=envelope["sha256"])
+                      historical_receipts_readable=True,semantic_publisher_denied=True,
+                      semantic_cross_scope_denied=True,synthetic_receipt_sha256=envelope["sha256"])
     mark("completed")
     print(json.dumps(result))
 finally:
@@ -274,6 +279,8 @@ def smoke(image,source,commit,*,consent=False,endpoint=None,fixture=None):
             require(result.get("semantic_receipt_http") is True and result.get("semantic_cases")==4
                     and result.get("semantic_receipt_idempotent") is True
                     and result.get("historical_receipts_readable") is True
+                    and result.get("semantic_publisher_denied") is True
+                    and result.get("semantic_cross_scope_denied") is True
                     and result.get("synthetic_receipt_sha256")==fixture["envelope"]["sha256"],
                     "New receipt HTTP acceptance incomplete")
         require(file_identity(source)["sha256"]==original,"Source checkpoint changed")
