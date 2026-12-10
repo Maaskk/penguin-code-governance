@@ -126,7 +126,7 @@ def build(result,*,intelligence=False):
 def validate_selection(value,count):
     fields={"mode","index_status","exact_records","alias_candidates","accepted_alias_records",
             "rejected_alias_records","source_status_counts"}
-    require(isinstance(value,dict) and set(value)==fields
+    require(isinstance(value,dict) and fields<=set(value)<=fields|{"withdrawal_recovery"}
             and value["mode"]=="source_declared_osv_aliases_v1"
             and value["index_status"] in ("available","index_unavailable","not_cve"))
     for key in ("exact_records","alias_candidates","accepted_alias_records"):
@@ -138,6 +138,13 @@ def validate_selection(value,count):
     require(value["accepted_alias_records"]+sum(rejected.values())==value["alias_candidates"]
             and value["exact_records"]+value["accepted_alias_records"]==count
             and (value["index_status"]=="available" or value["alias_candidates"]==0))
+    if "withdrawal_recovery" in value:
+        recovery=value["withdrawal_recovery"]
+        require(isinstance(recovery,dict) and set(recovery)=={"policy","archive_sha256","verified_absent","explicit_withdrawal_preserved"}
+                and recovery["policy"]=="verified_absent_withdrawal_v1"
+                and isinstance(recovery["archive_sha256"],str) and HASH.fullmatch(recovery["archive_sha256"])
+                and all(type(recovery[k]) is int and 0<=recovery[k]<=count for k in ("verified_absent","explicit_withdrawal_preserved"))
+                and recovery["verified_absent"]+recovery["explicit_withdrawal_preserved"]<=count)
     states=value["source_status_counts"]
     require(isinstance(states,dict) and set(states)<={"affected_range_match","evaluated_nonmatch","unknown","inactive_record"}
             and all(type(n) is int and 0<n<=100 for n in states.values())

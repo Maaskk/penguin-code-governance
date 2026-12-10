@@ -193,10 +193,11 @@ def lookup_specs(taxonomy):
 
 
 def run(bundle,catalog_path,database,repository,commit,*,checkout=None,max_cases=MAX_CASES,
-        secret_bundle=None,provider=None,model=None,intelligence=False,as_of=None,aliases=False):
+        secret_bundle=None,provider=None,model=None,intelligence=False,as_of=None,aliases=False,osv_archive=None):
     require(type(max_cases) is int and 1<=max_cases<=MAX_CASES)
     require(type(intelligence) is bool and (intelligence or as_of is None),"Explicit R3 mode required")
     require(type(aliases) is bool and (intelligence or not aliases),"Explicit R3 alias mode required")
+    require(osv_archive is None or (intelligence and aliases),"Retained OSV recovery requires alias mode")
     require(not (intelligence and provider),"R3 and hosted followup are separate modes")
     intel=None
     if intelligence:
@@ -209,6 +210,9 @@ def run(bundle,catalog_path,database,repository,commit,*,checkout=None,max_cases
     catalog=Catalog(catalog_path)
     snapshot=catalog.sources()["snapshot"]
     catalog_hash=hashfile(catalog_path)
+    if osv_archive is not None:
+        from .legacy_osv import source_digest
+        intel["retained_osv_archive_sha256"]=source_digest(catalog)
     source=GitEvidence(checkout,commit) if checkout is not None else None
     restricted=restricted_files(report)
     secret_hash=None
@@ -293,7 +297,7 @@ def run(bundle,catalog_path,database,repository,commit,*,checkout=None,max_cases
             if intel:
                 from .product_intelligence_runtime import assess_cases
                 result["dependency_intelligence"]=assess_cases(report,previous["A2_correlate"]["selected_cases"],
-                    restricted,catalog_path,snapshot,catalog_hash,intel)
+                    restricted,catalog_path,snapshot,catalog_hash,intel,osv_archive=osv_archive)
             if gateway:
                 result["hosted_followup"]=followup(gateway,events,catalog,snapshot)
             return result
@@ -365,6 +369,7 @@ def main():
     p.add_argument("--model")
     p.add_argument("--authorize-r3-intelligence",action="store_true")
     p.add_argument("--authorize-osv-aliases",action="store_true")
+    p.add_argument("--osv-archive",type=Path,help="Exact retained OSV bulk archive")
     p.add_argument("--as-of",help="Explicit evidence cutoff, never inferred")
     p.add_argument("--output",type=Path,required=True)
     p.add_argument("--receipt-output",type=Path)
@@ -373,7 +378,7 @@ def main():
     require(not a.output.exists() and not a.output.is_symlink(),"New output required")
     result=run(a.bundle,a.catalog,a.database,a.repo,a.commit,checkout=a.checkout,
                max_cases=a.max_cases,secret_bundle=a.secret_bundle,provider=a.provider,model=a.model,
-               intelligence=a.authorize_r3_intelligence,as_of=a.as_of,aliases=a.authorize_osv_aliases)
+               intelligence=a.authorize_r3_intelligence,as_of=a.as_of,aliases=a.authorize_osv_aliases,osv_archive=a.osv_archive)
     a.output.write_bytes(encode(result)+b"\n")
     if a.receipt_output and result["status"]=="review_ready":
         require(not a.receipt_output.exists() and not a.receipt_output.is_symlink(),"New receipt path required")

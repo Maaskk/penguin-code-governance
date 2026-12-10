@@ -157,3 +157,67 @@ class ProductR3RuntimeTest(unittest.TestCase):
         with CatalogBatch(self.f.catalog,"a"*64) as batch:
             with self.assertRaises(SelectionBudget):
                 select(batch,"CVE-2020-1234")
+
+
+    def test_retained_archive_proves_absence_but_not_explicit_empty(self):
+        import hashlib
+        import zipfile
+        from app.vulnerability_catalog import canonical
+        from app.legacy_osv import RetainedArchive,SOURCE,URL
+        from app.product_runtime import hashfile
+        archive=self.f.root/"osv-all.zip"
+        ident="GHSA-fixture"
+        affected=[{"package":{"ecosystem":"PyPI","name":"urllib3"},
+                   "ranges":[{"type":"ECOSYSTEM","events":[{"introduced":"0"},{"fixed":"1.26.6"}]}]}]
+        raw={"id":ident,"aliases":["CVE-2020-1234"],"modified":"2026-01-01T00:00:00Z","affected":affected}
+        for explicit in (False,True):
+            original=dict(raw)
+            if explicit:
+                original["withdrawn"]=""
+            with zipfile.ZipFile(archive,"w") as z:
+                z.writestr(ident+".json",json.dumps(original))
+            sha=hashfile(archive)
+            body={"id":ident,"withdrawn":"","affected_retained":True,"affected_packages":affected,
+                  "aliases":raw["aliases"],"modified":raw["modified"],
+                  "record_sha256":hashlib.sha256(canonical(original).encode()).hexdigest()}
+            with closing(sqlite3.connect(self.f.catalog)) as db,db:
+                db.execute("DELETE FROM entries WHERE kind='osv'")
+                db.execute("DELETE FROM catalog_links WHERE kind='osv'")
+                db.execute("INSERT INTO entries VALUES(?,?,?,?,?)",("osv",ident,SOURCE,"Fixture",json.dumps(body)))
+                db.execute("INSERT INTO catalog_links VALUES(?,?,?,?)",("osv","CVE-2020-1234",ident,SOURCE))
+                db.execute("INSERT OR REPLACE INTO sources VALUES(?,?)",(SOURCE,json.dumps(
+                    {"name":SOURCE,"kind":"osv","url":URL,"sha256":sha,"version":"archive_sha256:"+sha})))
+            self.f.db=self.f.root/("raw-"+str(explicit)+".sqlite")
+            result=self.f.invoke(intelligence=True,aliases=True,osv_archive=archive)
+            self.assertEqual(result["status"],"review_ready")
+            key=self.native(result)["id"]
+            row=result["outputs"]["A3_investigate"]["dependency_intelligence"][key]
+            self.assertEqual(row["aggregate"],"unknown" if explicit else "affected_range_match")
+            self.assertEqual(row["selection"]["withdrawal_recovery"]["verified_absent"],int(not explicit))
+            self.assertEqual(row["selection"]["withdrawal_recovery"]["explicit_withdrawal_preserved"],int(explicit))
+            report=load_bundle(self.f.bundle,"fixture/repo",self.f.commit)
+            validate(build(result,intelligence=True),report)
+            self.assertEqual(result["outputs"]["A4_review"]["automatic_decisions"],0)
+        with self.assertRaises(ValueError):
+            with RetainedArchive(archive,"0"*64):
+                pass
+
+    def test_retained_archive_rejects_projection_or_record_mismatch(self):
+        import hashlib
+        import zipfile
+        from app.vulnerability_catalog import canonical
+        from app.legacy_osv import RetainedArchive,SOURCE
+        from app.product_runtime import hashfile
+        path=self.f.root/"raw.zip"
+        raw={"id":"GHSA-fixture","affected":[],"aliases":[],"modified":"2026-01-01T00:00:00Z"}
+        with zipfile.ZipFile(path,"w") as z:
+            z.writestr("GHSA-fixture.json",json.dumps(raw))
+        row={"id":raw["id"],"source":SOURCE,"format":"osv","record":{
+            "withdrawn":"","record_sha256":"0"*64},"provenance":{}}
+        with RetainedArchive(path,hashfile(path)) as archive:
+            with self.assertRaises(ValueError):
+                archive.recover(row)
+            row["record"]["record_sha256"]=hashlib.sha256(canonical(raw).encode()).hexdigest()
+            with self.assertRaises(ValueError):
+                archive.recover(row)
+            self.assertEqual(archive.recover(dict(row,source="osv:other"))[1],"not_candidate")

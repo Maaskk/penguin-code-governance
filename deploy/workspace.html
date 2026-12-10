@@ -135,6 +135,12 @@ function intelligencePanel(panel) {
               ['Exact records',evidence.selection.exact_records],
               ['Accepted source-declared aliases',evidence.selection.accepted_alias_records],
               ['Alias index',evidence.selection.index_status.replaceAll('_',' ')]]);
+            if(evidence.selection.withdrawal_recovery){
+              const recovery=evidence.selection.withdrawal_recovery;
+              fields(card,[['Archive-proven absent withdrawal',recovery.verified_absent],
+                ['Explicit withdrawal preserved',recovery.explicit_withdrawal_preserved],
+                ['Retained archive SHA-256',recovery.archive_sha256]]);
+            }
             for(const [state,n] of Object.entries(evidence.selection.source_status_counts))
               element(card,'p','Source evidence: '+state.replaceAll('_',' ')+' · '+n);
             for(const [reason,n] of Object.entries(evidence.selection.rejected_alias_records))

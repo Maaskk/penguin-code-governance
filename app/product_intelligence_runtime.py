@@ -4,6 +4,7 @@ Only exact native-observation links from verified bundles. No network,
 source transfer, inferred mapping, raw advisory output, or reviewer decision.
 """
 from collections import Counter
+from contextlib import nullcontext
 from importlib.metadata import version
 from pathlib import Path
 import re
@@ -20,7 +21,7 @@ KINDS=("advisories","cve_records","osv")
 IDENT=re.compile(r"[A-Za-z0-9:_.-]{1,160}")
 FILES=("product_intelligence_runtime.py","advisory_identity.py","dependency_assessment.py",
        "dependency_mapping.py","intelligence_cli.py","snapshot_session.py","cpe_snapshot.py",
-       "cpe_lookup.py","cpe_documents.py","cpe_profile.py","osv_retained.py","advisory_selection.py")
+       "cpe_lookup.py","cpe_documents.py","cpe_profile.py","osv_retained.py","advisory_selection.py","legacy_osv.py")
 
 
 def require(ok,message):
@@ -37,7 +38,7 @@ def configuration(as_of,*,aliases=False):
             "selection":"source_declared_osv_aliases_v1" if aliases else "exact_ids"}
 
 
-def assess_cases(report,selected,restricted,catalog,snapshot,physical,config):
+def assess_cases(report,selected,restricted,catalog,snapshot,physical,config,*,osv_archive=None):
     """Return only compact per-case evidence after the verified batch exits."""
     result={}
     tasks=[]
@@ -73,7 +74,11 @@ def assess_cases(report,selected,restricted,catalog,snapshot,physical,config):
         tasks.append((key,component,ident))
     if not tasks:
         return result
-    with CatalogBatch(Path(catalog),snapshot,expected_sha256=physical) as batch:
+    archive_context=nullcontext(None)
+    if osv_archive is not None:
+        from .legacy_osv import RetainedArchive
+        archive_context=RetainedArchive(osv_archive,config["retained_osv_archive_sha256"])
+    with CatalogBatch(Path(catalog),snapshot,expected_sha256=physical) as batch, archive_context as archive:
         for key,component,ident in tasks:
             selection=None
             if config["selection"]=="source_declared_osv_aliases_v1":
@@ -92,6 +97,17 @@ def assess_cases(report,selected,restricted,catalog,snapshot,physical,config):
                     continue
                 selectors=[{"kind":kind,"id":record_id,"source":source} for kind,record_id,source in found]
                 records=batch.records(selectors)
+            if archive is not None:
+                outcomes=Counter()
+                recovered=[]
+                for record in records:
+                    value,state=archive.recover(record)
+                    recovered.append(value)
+                    outcomes[state]+=1
+                records=recovered
+                selection["withdrawal_recovery"]={"policy":"verified_absent_withdrawal_v1",
+                    "archive_sha256":archive.expected,"verified_absent":outcomes["verified_absent"],
+                    "explicit_withdrawal_preserved":outcomes["explicit_withdrawal_preserved"]}
             scope={"repository":report["repo"],"revision":report["commit"],
                    "inventory_sha256":digest(encoded(inv).encode()),"component_ref":component["source_ref"]}
             inputs=prepare_inputs({"admitted_report":report,"scope":scope,"snapshot":snapshot,

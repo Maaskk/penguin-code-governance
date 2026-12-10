@@ -27,7 +27,7 @@ def require(ok,message):
         raise ValueError(message)
 
 
-def replay(folder,operational,catalog,*,aliases=False):
+def replay(folder,operational,catalog,*,aliases=False,osv_archive=None):
     from benchmark.intelligence_bundle_matrix import accepted_reports
     from app.product_runtime import run,hashfile,runtime_hash
     from app.product_receipt import build,validate
@@ -42,7 +42,7 @@ def replay(folder,operational,catalog,*,aliases=False):
         path=operational/"job"/("review_"+role)
         result=run(path/"ordinary/bundle.zip",catalog,folder/(role+".sqlite"),
                    report["repo"],report["commit"],secret_bundle=path/"restricted/bundle.zip",
-                   intelligence=True,aliases=aliases)
+                   intelligence=True,aliases=aliases,osv_archive=osv_archive)
         require(result["status"]=="review_ready" and result["model_requests"]==0
                 and result["fresh_scanner_runs"]==0 and result["contract"]["catalog_sha256"]==physical
                 and result["contract"]["snapshot"]==old["snapshot"]
@@ -71,6 +71,8 @@ def replay(folder,operational,catalog,*,aliases=False):
                      "exact_catalog_records":sum(x.get("selection",{}).get("exact_records",x["catalog_records"]) for x in completed),
                      "accepted_alias_records":sum(x.get("selection",{}).get("accepted_alias_records",0) for x in completed),
                      "source_status_counts":dict(sum((Counter(x.get("selection",{}).get("source_status_counts",{})) for x in completed),Counter())),
+                     "archive_proven_absent_withdrawals":sum(x.get("selection",{}).get("withdrawal_recovery",{}).get("verified_absent",0) for x in completed),
+                     "explicit_withdrawals_preserved":sum(x.get("selection",{}).get("withdrawal_recovery",{}).get("explicit_withdrawal_preserved",0) for x in completed),
                      "reason_counts":dict(sum((Counter(x["reason_counts"]) for x in completed),Counter())),
                      "a4_evidence_matched":True,"product_receipt_v1_valid":True,"product_receipt_v2_valid":True,
                      "automatic_decisions":0}
@@ -216,7 +218,7 @@ def workspace_replay(folder,operational,receipts,*,baseline_docs=None):
             "external_writes":0,"production_approved":False}
 
 
-def accept(folder,python,operational,catalog,*,alias_baseline=None):
+def accept(folder,python,operational,catalog,*,alias_baseline=None,osv_archive=None):
     candidate=revision()
     result={"schema":"appsec.r3-worker-acceptance.v1","engine_commit":candidate,
             "status":"incomplete","output":str(folder),"production_approved":False}
@@ -254,7 +256,7 @@ def accept(folder,python,operational,catalog,*,alias_baseline=None):
         result["suites_total"]=len(rows)
         result["suites"]=rows
         result["failed_suites"]=[x["suite"] for x in rows if not x["passed"]]
-        if result["tests_total"]!=148 or result["failed_suites"]:
+        if result["tests_total"]!=150 or result["failed_suites"]:
             result["replay"]={"status":"blocked"}
             return result
         output=folder/"replay";output.mkdir(mode=0o700)
@@ -263,7 +265,8 @@ def accept(folder,python,operational,catalog,*,alias_baseline=None):
             rc=subprocess.run([str(python),"-m","benchmark.r3_worker_acceptance",
                                "--replay-output",str(output),"--operational",str(Path(operational).absolute()),
                                "--catalog",str(Path(catalog).absolute()),"--authorize-r3-worker"]+
-                              (["--alias-baseline",str(Path(alias_baseline).absolute())] if alias_baseline is not None else []),
+                              (["--alias-baseline",str(Path(alias_baseline).absolute())] if alias_baseline is not None else [])+
+                              (["--osv-archive",str(Path(osv_archive).absolute())] if osv_archive is not None else []),
                               cwd=stage,env=env,stdout=stream,stderr=subprocess.STDOUT,
                               stdin=subprocess.DEVNULL,timeout=1800,check=False).returncode
         if rc:
@@ -296,6 +299,7 @@ def main():
     p.add_argument("--operational",type=Path,required=True)
     p.add_argument("--catalog",type=Path,required=True)
     p.add_argument("--replay-output",type=Path)
+    p.add_argument("--osv-archive",type=Path,help="Retained OSV archive; no downloads")
     p.add_argument("--alias-baseline",type=Path,help="Accepted exact-ID R3 checkpoint; enables one-hop alias assessment")
     p.add_argument("--authorize-r3-worker",action="store_true",required=True)
     a=p.parse_args()
@@ -303,7 +307,7 @@ def main():
     if a.replay_output:
         try:
             with worker_environment():
-                result=replay(a.replay_output,a.operational,a.catalog,aliases=a.alias_baseline is not None)
+                result=replay(a.replay_output,a.operational,a.catalog,aliases=a.alias_baseline is not None,osv_archive=a.osv_archive)
         except Exception as exc:
             result=failure(exc)
         print(json.dumps(result,indent=2))
@@ -313,7 +317,7 @@ def main():
                                  dir=private_dir(Path.home()/".penguin-experiments")))
     print("Evidence: "+str(folder),file=sys.stderr,flush=True)
     try:
-        result=accept(folder,a.python,a.operational,a.catalog,alias_baseline=a.alias_baseline)
+        result=accept(folder,a.python,a.operational,a.catalog,alias_baseline=a.alias_baseline,osv_archive=a.osv_archive)
     except Exception as exc:
         result=failure(exc)|{"output":str(folder),"production_approved":False}
     persist(folder,"receipt",result)
