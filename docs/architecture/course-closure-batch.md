@@ -44,3 +44,16 @@ four-provider workflow, and optionally the independent CodeQL pilot. A provider
 failure is reported and does not prevent the CodeQL phase. Each run has its own
 private output directory. No provider key is printed. Use an isolated Python
 venv with requirements-course.txt and requirements-intelligence.txt.
+
+## VPS provider migration and resource guard
+The original course run on d57b823 received a valid Groq plan (430 tokens)
+and Gemini HTTP 404. The course now explicitly selects gemini-3.5-flash-lite
+and uses thinkingLevel=minimal; the previous gateway default is preserved
+for historical catalog requests. The new model is allowlisted, not an
+automatic fallback. Existing consent controls remain required. Metadata
+access alone does not establish free-tier generation eligibility.
+CodeQL supports an explicit reduced pilot budget of 2048 MB / one thread
+or 4096 MB / two threads, with 1024 MB additional available-memory reserve.
+The CLI's RAM option is a target, not a hard OS memory limit. Use a separate
+cgroup-limited process on the shared VPS. Low-memory runs may be incomplete.
+No other services, containers, or volumes are deleted or stopped.

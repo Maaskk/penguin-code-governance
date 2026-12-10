@@ -30,11 +30,23 @@ def correlate(rows,alerts):
             "codeql_rule_counts":dict(Counter(a["rule"] for a in alerts)),
             "semantic_equivalence":"not_assessed","unmatched_not_false_negatives":True}
 
+def available_memory_mb():
+    for line in Path("/proc/meminfo").read_text().splitlines():
+        if line.startswith("MemAvailable:"):
+            return int(line.split()[1])//1024
+    raise ValueError("Available memory not reported")
+
+
+def memory_budget(available,ram):
+    return ram in (2048,4096) and available>=ram+1024
+
+
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("checkout",type=Path)
     p.add_argument("--codeql",type=Path,required=True)
     p.add_argument("--authorize-public-scan",action="store_true",required=True)
+    p.add_argument("--ram-mb",type=int,choices=(2048,4096),default=4096)
     a=p.parse_args()
     require(platform.system()=="Linux","Run on Linux VPS")
     codeql=a.codeql.resolve(strict=True)
@@ -53,6 +65,10 @@ def main():
             proc=subprocess.run([str(codeql),*args],stdout=log,stderr=subprocess.STDOUT,env=env,timeout=1800)
         require(proc.returncode==0,"CodeQL stage failed: "+name)
     try:
+        result["phase"]="resources"
+        result["memory_available_mb"]=available_memory_mb()
+        result["requested_ram_mb"]=a.ram_mb
+        require(memory_budget(result["memory_available_mb"],a.ram_mb),"Insufficient available memory and reserve")
         result["phase"]="source"
         report=load_report()
         source=GitEvidence(a.checkout,PIN)
@@ -68,11 +84,11 @@ def main():
         result["phase"]="version"; cmd("version",["version","--format=json"])
         result["phase"]="database"
         cmd("database",["database","create",str(folder/"database"),"--language=java","--build-mode=none",
-                        "--source-root="+str(snapshot),"--threads=2","--ram=4096"])
+                        "--source-root="+str(snapshot),"--threads="+str(1 if a.ram_mb==2048 else 2),"--ram="+str(a.ram_mb)])
         result["phase"]="analysis"
         sarif=folder/"codeql.sarif"
         cmd("analysis",["database","analyze",str(folder/"database"),"codeql/java-queries",
-                        "--format=sarifv2.1.0","--output="+str(sarif),"--threads=2","--ram=4096"])
+                        "--format=sarifv2.1.0","--output="+str(sarif),"--threads="+str(1 if a.ram_mb==2048 else 2),"--ram="+str(a.ram_mb)])
         alerts,receipt=read_scan(sarif)
         # Normalize only paths proved to belong to the exact admitted snapshot.
         known={x["path"] for x in files}; normalized=[]; excluded=0

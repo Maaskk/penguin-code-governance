@@ -38,6 +38,8 @@ def config(provider,model=None):
     model=model or DEFAULTS[provider]
     if provider=="OpenRouter":
         require(isinstance(model,str) and re.fullmatch(r"[A-Za-z0-9._-]+/[A-Za-z0-9._-]+:free",model),"Explicit free model required")
+    elif provider=="Gemini":
+        require(model in (DEFAULTS[provider],"gemini-3.5-flash-lite"),"Model outside validated adapter scope")
     else:
         require(model==DEFAULTS[provider],"Model outside validated adapter scope")
     host={"Groq":"api.groq.com","OpenRouter":"openrouter.ai","Gemini":"generativelanguage.googleapis.com"}.get(provider)
@@ -122,7 +124,7 @@ def request_for(cfg,menu):
         path="/v1beta/models/"+model+":generateContent"
         body={"systemInstruction":{"parts":[{"text":PROMPT}]},"contents":[{"role":"user","parts":[{"text":content}]}],
               "generationConfig":{"temperature":0,"maxOutputTokens":50,"responseMimeType":"application/json",
-                                  "thinkingConfig":{"thinkingBudget":0}}}
+                                  "thinkingConfig":({"thinkingLevel":"minimal"} if model=="gemini-3.5-flash-lite" else {"thinkingBudget":0})}}
     else:
         path={"Groq":"/openai/v1/chat/completions","OpenRouter":"/api/v1/chat/completions",
               "Alibaba":"/compatible-mode/v1/chat/completions"}[provider]

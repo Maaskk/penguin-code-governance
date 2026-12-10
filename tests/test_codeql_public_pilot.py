@@ -20,3 +20,10 @@ class CodeQLPublicPilotTest(unittest.TestCase):
         r=[{"file":"A.java","line":3}]
         a=[{"file":"B.java","line":3,"rule":"java/example"}]
         self.assertEqual(correlate(r,a)["same_start_location_candidates"],0)
+
+    def test_memory_reserve(self):
+        from benchmark.codeql_public_pilot import memory_budget
+        self.assertFalse(memory_budget(3100,4096))
+        self.assertTrue(memory_budget(3100,2048))
+        self.assertFalse(memory_budget(3000,2048))
+        self.assertFalse(memory_budget(9000,8192))

@@ -111,6 +111,11 @@ def context(stage,view,outputs):
             ctx.update(critique=outputs["critic"]["value"],goal="Revise initial assessment with verified evidence and critique.")
     return ctx
 
+def course_config(provider):
+    # Explicit course migration; keep historical catalog default unchanged.
+    return gateway.config(provider,"gemini-3.5-flash-lite" if provider=="Gemini" else None)
+
+
 def request_for(cfg,stage,view,outputs):
     system=PROMPT+" Schema: "+encode(model(stage).model_json_schema()).decode()
     content=encode(context(stage,view,outputs)).decode()
@@ -119,7 +124,7 @@ def request_for(cfg,stage,view,outputs):
         path="/v1beta/models/"+cfg["model"]+":generateContent"
         body={"systemInstruction":{"parts":[{"text":system}]},"contents":[{"role":"user","parts":[{"text":content}]}],
               "generationConfig":{"temperature":0,"maxOutputTokens":LIMIT,"responseMimeType":"application/json",
-                                  "thinkingConfig":{"thinkingBudget":0}}}
+                                  "thinkingConfig":({"thinkingLevel":"minimal"} if cfg["model"]=="gemini-3.5-flash-lite" else {"thinkingBudget":0})}}
     else:
         path={"Groq":"/openai/v1/chat/completions","OpenRouter":"/api/v1/chat/completions",
               "Alibaba":"/compatible-mode/v1/chat/completions"}[provider]
@@ -143,7 +148,8 @@ def parse(cfg,stage,data):
         candidates=data["candidates"]
         require(len(candidates)==1 and candidates[0]["finishReason"]=="STOP","Incomplete Gemini response")
         parts=candidates[0]["content"]["parts"]
-        require(len(parts)==1 and set(parts[0])=={"text"},"Invalid Gemini content")
+        require(len(parts)==1 and isinstance(parts[0],dict) and "text" in parts[0]
+                and set(parts[0])<=({"text","thoughtSignature"} if cfg["model"]=="gemini-3.5-flash-lite" else {"text"}),"Invalid Gemini content")
         raw=parts[0]["text"]; actual=data["modelVersion"]; usage=data["usageMetadata"]
         p=usage["promptTokenCount"]; answer=usage["candidatesTokenCount"]; thinking=usage.get("thoughtsTokenCount",0)
         require(type(answer) is int and type(thinking) is int and answer>=0 and thinking>=0,"Usage invalid")

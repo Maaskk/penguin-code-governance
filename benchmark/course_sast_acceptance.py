@@ -12,7 +12,7 @@ from app.sast_feedback_baseline import run as baseline,case_for,markdown
 from app.product_runtime import source_anchor
 from app.product_investigation import inspect_case
 from app.source_evidence import GitEvidence
-from app.course_sast import run,hosted,require,expected,DESC,MODEL_STAGES,MULTI
+from app.course_sast import run,hosted,require,expected,DESC,MODEL_STAGES,MULTI,course_config
 from app import provider_gateway as gateway
 from app.trusted_pr import worker_environment
 from app.workspace_recovery import private_dir,file_identity
@@ -61,11 +61,12 @@ def main():
     result={"schema":"appsec.course-sast-acceptance.v1","status":"incomplete","output":str(folder),
             "model_requests":0,"automatic_decisions":0,"production_approved":False,"new_scans":0}
     try:
-        configs={s:gateway.config(provider) for s,provider in routes.items()}
+        configs={s:course_config(provider) for s,provider in routes.items()}
+        result["configured_models"]={s:c["model"] for s,c in configs.items()}
         credentials={k:os.environ[k] for k in ENV_KEYS if k in os.environ} if a.authorize_hosted else {}
         if a.authorize_hosted:
             result["phase"]="provider_preflight"
-            result["provider_readiness"]={provider:gateway.readiness(gateway.config(provider)) for provider in set(routes.values())}
+            result["provider_readiness"]={cfg["provider"]:gateway.readiness(cfg) for cfg in configs.values()}
             require(all(v=="ready" for v in result["provider_readiness"].values()),"Provider preflight incomplete")
         def choose(*args):
             with patch.dict(os.environ,credentials):

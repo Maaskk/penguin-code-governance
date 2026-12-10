@@ -66,3 +66,24 @@ class CourseSastTest(unittest.TestCase):
             out=run(Path(t)/"job.sqlite",ROW,source,mode="scripted_fixture",configs=configs(),chooser=fail)
             self.assertEqual(out["outputs"]["verify"]["status"],"incomplete_model_sequence")
             self.assertEqual(out["outputs"]["verify"]["tool_executions"],0)
+
+    def test_course_gemini_model_migration(self):
+        cfg=course_config("Gemini")
+        self.assertEqual(cfg["model"],"gemini-3.5-flash-lite")
+        self.assertEqual(gateway.config("Gemini")["model"],"gemini-2.5-flash-lite")
+        path,raw=request_for(cfg,"zero_shot",view_for(ROW),{})
+        self.assertEqual(path,"/v1beta/models/gemini-3.5-flash-lite:generateContent")
+        self.assertEqual(json.loads(raw)["generationConfig"]["thinkingConfig"],{"thinkingLevel":"minimal"})
+        with patch.dict("os.environ",{"APPSEC_HOSTED_OPT_IN":"yes","APPSEC_PUBLIC_BENCHMARK_CONSENT":"yes",
+                                     "APPSEC_GEMINI_FREE_CONFIRMED":"yes","GEMINI_API_KEY":"fixture"},clear=True):
+            self.assertEqual(gateway.readiness(cfg),"ready")
+
+    def test_new_gemini_signature_not_retained(self):
+        cfg=course_config("Gemini"); x=expected(view_for(ROW))
+        data={"modelVersion":cfg["model"],"candidates":[{"finishReason":"STOP","content":{"parts":[
+              {"text":json.dumps(x),"thoughtSignature":"opaque-not-retained"}]}}],
+              "usageMetadata":{"promptTokenCount":100,"candidatesTokenCount":40,"thoughtsTokenCount":2,"totalTokenCount":142}}
+        result=parse(cfg,"zero_shot",data)
+        self.assertEqual(result["value"],x)
+        self.assertEqual(result["completion_tokens"],42)
+        self.assertNotIn("opaque-not-retained",json.dumps(result))
