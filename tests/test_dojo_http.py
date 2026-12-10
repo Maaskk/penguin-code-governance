@@ -220,3 +220,46 @@ class DojoHTTPTest(unittest.TestCase):
         self.assertEqual(r["status"], "incomplete")
         self.assertEqual(len(self.server.posts), 4)
         self.assertEqual(r["steps"][-1]["history"]["status"], "unexpected_lifecycle_actions")
+
+
+    def audit_fixture(self):
+        result=self.run_pilot(reimport=True)
+        self.assertEqual(result["status"],"synthetic_lifecycle_verified")
+        return {"scope":{"products":{"id":PRODUCT,"name":"Synthetic product"},
+                         "engagements":{"id":ENGAGEMENT,"name":"Synthetic engagement"}},
+                "accepted_artifacts":[{k:fixture(None,t)[0][k] for k in
+                                       ("tool","artifact_sha256","observations")} for t in TOOLS],
+                "lifecycle":result}
+
+    def test_receipt_audit_no_http_or_outbox_mutation(self):
+        from benchmark.dojo_receipt_audit import lifecycle
+        saved=self.audit_fixture()
+        counts=(len(self.server.posts),len(self.server.gets))
+        before=self.outbox.read_bytes()
+        with patch("benchmark.dojo_receipt_audit.load_fixture",side_effect=fixture):
+            result=lifecycle(self.root,self.base,saved,self.outbox)
+        self.assertEqual(result["history_records"],6)
+        self.assertEqual(result["finding_sets_preserved"],3)
+        self.assertEqual(self.outbox.read_bytes(),before)
+        self.assertEqual((len(self.server.posts),len(self.server.gets)),counts)
+
+    def test_receipt_audit_rejects_same_count_different_finding_set(self):
+        from benchmark.dojo_receipt_audit import lifecycle
+        saved=self.audit_fixture()
+        saved["lifecycle"]["steps"][3]["history"]["action_identity_sha256"]["untouched"]="f"*64
+        with patch("benchmark.dojo_receipt_audit.load_fixture",side_effect=fixture):
+            with self.assertRaises(ValueError):
+                lifecycle(self.root,self.base,saved,self.outbox)
+        self.assertEqual(len(self.server.posts),6)
+
+    def test_receipt_audit_rejects_unbound_outbox_row(self):
+        from benchmark.dojo_receipt_audit import lifecycle
+        import sqlite3
+        from contextlib import closing
+        saved=self.audit_fixture()
+        with closing(sqlite3.connect(self.outbox)) as db, db:
+            db.execute("UPDATE sarif_outbox SET plan_sha256=?",("f"*64,))
+        with patch("benchmark.dojo_receipt_audit.load_fixture",side_effect=fixture):
+            with self.assertRaises(ValueError):
+                lifecycle(self.root,self.base,saved,self.outbox)
+        self.assertEqual(len(self.server.posts),6)
