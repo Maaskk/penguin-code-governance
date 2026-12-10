@@ -393,6 +393,15 @@ class PullRequestTest(unittest.TestCase):
             original=file_identity(source)
             with patch.object(store,"DB",source),patch.dict(os.environ,{}):
                 target,_=prepare(*args,"reviewer","long-fixture-password-123")
+                # The real browser inbox can lazily initialize these tables.
+                # Preserve them even if no receipt has yet been submitted.
+                import integration
+                from contextlib import closing
+                import sqlite3
+                with closing(sqlite3.connect(target)) as db,db:
+                    for create in (integration.execution_table,integration.pipeline_table,
+                                   integration.hosted_table,integration.delegation_table):
+                        create(db)
                 initial=snapshot(*args)
                 fid=initial["reports"]["ordinary"]["cases"][0]["id"]
                 decision={"case":fid,"expected_version":0,"status":"deferred","priority":"warning",

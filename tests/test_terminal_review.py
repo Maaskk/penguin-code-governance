@@ -199,3 +199,52 @@ class TerminalReviewTest(unittest.TestCase):
                     gate_check=Mock(return_value={"status":"verified"}),enrich_check=publish)
             self.assertEqual(doc["review"]["status"],"incomplete")
             publish.assert_not_called()
+
+
+    def test_enrichment_inventory_preserves_known_integration_tables(self):
+        import sqlite3
+        from contextlib import closing
+        from benchmark.enriched_review import inventory,compare_rows,PUBLISHER
+        from app.product_receipt import encode
+        # Exercise every currently recognized optional receipt table. No
+        # private data or scanner execution is needed for this contract.
+        with closing(sqlite3.connect(":memory:")) as db:
+            for name in ("reports","events","users","scopes","pr_reviews","pr_currentness",
+                         "engine_receipts","pipeline_attempts","hosted_claim_receipts",
+                         "delegation_receipts","pipelines","submissions"):
+                db.execute('CREATE TABLE "'+name+'" (value TEXT)')
+                db.execute('INSERT INTO "'+name+'" VALUES (?)',("fixture",))
+            db.execute("CREATE TABLE product_reviews(run,digest,body,publisher,recorded_at)")
+            db.executemany("INSERT INTO product_reviews VALUES (?,?,?,?,?)",
+                           [("ordinary","a","old","local-pr-operator","date"),
+                            ("restricted","b","old","local-pr-operator","date")])
+            before=inventory(db)
+            envelope={"sha256":"c"*64,"receipt":{}}
+            db.execute("INSERT INTO product_reviews VALUES (?,?,?,?,?)",
+                       ("ordinary",envelope["sha256"],encode(envelope).decode(),PUBLISHER,"date"))
+            compare_rows(before,inventory(db),"ordinary",envelope)
+            for name in ("engine_receipts","pipeline_attempts","hosted_claim_receipts","delegation_receipts"):
+                db.execute("SAVEPOINT fixture")
+                db.execute('UPDATE "'+name+'" SET value=?',("changed",))
+                with self.assertRaises(ValueError):
+                    compare_rows(before,inventory(db),"ordinary",envelope)
+                db.execute("ROLLBACK TO fixture")
+                db.execute("RELEASE fixture")
+
+    def test_enrichment_inventory_rejects_unknown_and_missing_tables(self):
+        import sqlite3
+        from contextlib import closing
+        from benchmark.enriched_review import inventory
+        with closing(sqlite3.connect(":memory:")) as db:
+            for name in ("reports","events","users","scopes","pr_reviews","pr_currentness","product_reviews"):
+                db.execute('CREATE TABLE "'+name+'" (value TEXT)')
+            inventory(db)
+            # The old LIKE 'sqlite_%' filter also hid sqliteX names.
+            for name in ("unknown_receipts","sqliteXunknown"):
+                db.execute('CREATE TABLE "'+name+'" (value TEXT)')
+                with self.assertRaises(ValueError):
+                    inventory(db)
+                db.execute('DROP TABLE "'+name+'"')
+            db.execute("DROP TABLE product_reviews")
+            with self.assertRaises(ValueError):
+                inventory(db)

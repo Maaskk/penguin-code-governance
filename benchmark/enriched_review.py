@@ -28,7 +28,8 @@ from benchmark.product_cycle import persist,read_doc
 
 PUBLISHER="local-semantic-replay-operator"
 TABLES={"reports","events","users","scopes","product_reviews","pr_reviews",
-        "pr_currentness","pipelines","submissions"}
+        "pr_currentness","pipelines","submissions","engine_receipts",
+        "pipeline_attempts","hosted_claim_receipts","delegation_receipts"}
 MAX_CATALOG=8*1024**3
 
 
@@ -45,7 +46,7 @@ def quiet(path):
 
 def inventory(db):
     """Exact private table contents; never serialize these rows to a receipt."""
-    tables={r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")}
+    tables={r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table' AND substr(name,1,7) != 'sqlite_'")}
     require({"reports","events","users","scopes","product_reviews","pr_reviews","pr_currentness"}<=tables<=TABLES,
             "Unexpected workspace schema")
     return {t:db.execute('SELECT * FROM "'+t+'" ORDER BY rowid LIMIT 10001').fetchall()
