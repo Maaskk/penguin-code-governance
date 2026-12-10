@@ -1,0 +1,37 @@
+name: RC release companion acceptance
+on:
+  push:
+    branches: [ossama/rc-backend-recovery]
+    paths:
+      - app/release_companions.py
+      - .github/workflows/rc-release-companions.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  fixtures:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        tool: [spotbugs, cosign, zap]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - name: Install pinned runtime dependencies
+        run: python -m pip --isolated install --index-url https://pypi.org/simple -r requirements-course.txt -r requirements-intelligence.txt
+      - name: Run authored release fixture
+        env:
+          TOOL: ${{ matrix.tool }}
+          APPSEC_HOSTED_OPT_IN: 'no'
+        run: |
+          set -euo pipefail
+          umask 077
+          root="$(mktemp -d)"
+          trap 'rm -rf "$root"' EXIT
+          python -m app.release_companions "$TOOL" --revision "$GITHUB_SHA" --output "$root/fixture"
