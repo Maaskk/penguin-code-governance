@@ -120,3 +120,5 @@ Separate worktree D:\Downloads\Penguin\workspaces\penguin-r4-intelligence, branc
 Tested implementation 108764aa5562cc23fd80438c9d083b21bb2a4ae0: **195 tests across 20 suites, 0 failures/errors/skips** (unchanged R3 136 + R4 59). All 59 R4 and previous 52 review vectors reran successfully. Actual 1/10/100/1000-entry measurements completed; 1000 entries took 65.752211 s with 2,865,000 summed tool-output bytes. All 258 tested code-file hashes match the immutable revision.
 
 Original R3 policy, tests, source and evidence remain unchanged. No active platform, frontend, deploy, CI, agent runtime, accepted catalog or review storage changes. No official downloads, network/model requests, private reports, machine-wide configuration changes, merge or deployment. See docs/HAMZA_R4_HANDOVER.md and docs/research/hamza-intelligence-r4/ for exact reproduction, limits and independent-review evidence.
+
+R4 delivery: [draft PR #10](https://github.com/Maaskk/penguin-code-governance/pull/10) targets the R3 branch under HamzaElhaddaji. Tested implementation 108764a; documentation checkpoint d0a235f. No merge or deployment.

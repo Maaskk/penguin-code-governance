@@ -76,5 +76,9 @@
     "docs\\research\\hamza-intelligence-r4\\r3-tests.log": "79737cb3f042cc77d1eaa86dd545208ae89cae9f39b5d748b421964ff57c64a2",
     "docs\\research\\hamza-intelligence-r4\\r4-tests.json": "6ce14e68fb0f63221d94a22bd534828e5bfbeac87a86024dceb386dc234a0e16",
     "docs\\research\\hamza-intelligence-r4\\r4-tests.log": "acc1e21b6c4364f19b02322f0c5b1894dee6c4921f8cbe58f2e13ca5fc5b1f45"
-  }
+  },
+  "pr_url": "https://github.com/Maaskk/penguin-code-governance/pull/10",
+  "target_branch": "hamza/r3-intelligence-readiness",
+  "target_revision": "91c1ff8373193f40175ac4b9e9f6f0b89305d97c",
+  "documentation_checkpoint": "d0a235f"
 }

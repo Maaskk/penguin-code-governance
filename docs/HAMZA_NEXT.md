@@ -54,3 +54,5 @@ Resume `hamza/r4-intelligence-evidence` in the separate D: worktree penguin-r4-i
 3. Preserve R3 receipt/policy semantics and store companions alongside them. Never upgrade old lossy projections or turn source absence/nonmatch into safety.
 4. Official multi-member checksum/header semantics and archive authorization remain outside this offline package. No live full-feed or private-report work is authorized.
 5. Reproduce using `python scripts/intelligence_r4_acceptance.py --output NEW_PRIVATE_DIRECTORY` with private POSIX TMPDIR/output and existing pinned libraries. Linux/WSL passed; R4 macOS/native Windows and operational integration remain untested.
+
+Review [draft PR #10](https://github.com/Maaskk/penguin-code-governance/pull/10) into the R3 branch. Owner acceptance remains pending; do not merge or wire into active agents without platform coordination.

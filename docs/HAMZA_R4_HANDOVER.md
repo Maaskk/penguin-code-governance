@@ -156,3 +156,7 @@ The first baseline's tests passed but its Git metadata step failed on Windows wo
 | U04 | `test_intelligence_r4_publication.PublicationTest.test_U04_special_files_and_input_budget` |
 | U05 | `test_intelligence_r4_publication.PublicationTest.test_U05_public_cli_and_recompute` |
 | U06 | `test_intelligence_r4_publication.PublicationTest.test_U06_authored_example_and_private_error` |
+
+## Draft delivery
+
+[Draft PR #10](https://github.com/Maaskk/penguin-code-governance/pull/10) opened under HamzaElhaddaji against `hamza/r3-intelligence-readiness` at exact base 91c1ff8. Documentation checkpoint d0a235f; tested implementation remains 108764a. PR #9 and its branch are unchanged. No merge, owner acceptance or deployment.
