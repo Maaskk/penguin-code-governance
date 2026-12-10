@@ -207,3 +207,17 @@ class FeedPreflightTest(unittest.TestCase):
         value["evidence"]["compressed"]["bytes"] = 1
         self.assertEqual(manifest, before)
         self.assertFalse(verify_preflight(value, manifest, archive))
+
+    def test_F19_metadata_sizes_consistent_without_archive(self):
+        manifest, _ = fixture("ordered_members")
+        manifest["aggregate"]["bytes"] += 1
+        with self.assertRaises(ValueError):
+            preflight(manifest)
+        manifest, _ = fixture()
+        manifest["expanded_tar"]["bytes"] = 1
+        with self.assertRaises(ValueError):
+            preflight(manifest)
+        manifest, _ = fixture()
+        manifest["aggregate"]["sha256"] = "0" * 64
+        with self.assertRaises(ValueError):
+            preflight(manifest)

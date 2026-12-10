@@ -114,6 +114,8 @@ def run(output):
     os.umask(0o077)
     output = Path(output).absolute()
     output.mkdir(parents=True, exist_ok=False, mode=0o700)
+    if stat.S_IMODE(output.stat().st_mode) & 0o077:
+        raise ValueError("private_output_directory_required")
     baseline_paths = set(git("ls-tree", "-r", "--name-only", BASE).splitlines())
     changed = set(git("diff", "--name-only", BASE).splitlines())
     allowed_original = {"docs/HAMZA_PROGRESS.md", "docs/HAMZA_NEXT.md"}

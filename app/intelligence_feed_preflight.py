@@ -153,6 +153,10 @@ def validate_manifest(manifest):
         )
     if manifest["complete"] and all_headers:
         require(offset == expected_total, "incomplete_chunk_sequence")
+    member_bytes = sum(row["bytes"] for row in members)
+    require(
+        member_bytes <= manifest["expanded_tar"]["bytes"], "members_exceed_tar_size"
+    )
     aggregate = manifest["aggregate"]
     require(
         isinstance(aggregate, dict) and set(aggregate) == {"domain", "bytes", "sha256"},
@@ -170,6 +174,16 @@ def validate_manifest(manifest):
     else:
         integer(aggregate["bytes"], MAX_EXPANDED)
         hex_digest(aggregate["sha256"])
+        if aggregate["domain"] == "expanded_tar":
+            require(
+                {k: aggregate[k] for k in ("bytes", "sha256")}
+                == manifest["expanded_tar"],
+                "inconsistent_expanded_domain",
+            )
+        else:
+            require(
+                aggregate["bytes"] == member_bytes, "inconsistent_member_aggregate_size"
+            )
     return manifest
 
 
