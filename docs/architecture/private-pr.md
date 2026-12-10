@@ -50,3 +50,7 @@ New execution contracts opt into `selected_scope_receipt: 1`. After verifying sc
 ### Durable currentness receipts
 
 Successful currentness checks can now be stored in pr_currentness within the same transaction as local admission. Exact schema, fixed semantics, expected identity and UTC check timestamp (120-second freshness at admission, 5-second clock tolerance) are validated; unknown fields are rejected. Exact receipt replay is idempotent and the historical dossier ID/body is unchanged. A separate repository-scoped GET /api/workspace/pr-reviews/{ident}/currentness lists historical local-operator observations, not live PR status. No origin attestation, no signature, no raw GitHub body or token. Older admissions have empty history. trusted_pr records the second live identity check, and deploy/pr_admission records its optional check. This is still an operator trust boundary; remote PR can move after the read. Recovery includes the new table and checks its parent PR reference.
+
+### Public repository guard
+
+Legacy raw artifact upload and legacy manual VPS publication are now additionally gated on an explicitly private repository. A public or missing visibility flag cannot authorize either path, even if stale opt-in variables are set. This is defense in depth, not a guarantee against modified PR workflows. Keep raw audit data outside public Actions and prefer independently trusted local private admission. Previously retained artifacts and logs are not removed by these guards.
