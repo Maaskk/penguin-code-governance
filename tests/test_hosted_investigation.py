@@ -1,0 +1,73 @@
+import json
+import os
+import unittest
+from unittest.mock import patch
+from app import provider_gateway as gateway
+from app.hosted_investigation import public_menu,request_for,choose_hosted,selected,TOOL_ORDER
+
+PLAN={"tasks":[{"case":"private-case-"+str(i),"tool":tool,"reason":"private-reason"} for tool in TOOL_ORDER for i in range(4)]}
+ENV={"APPSEC_HOSTED_OPT_IN":"yes","APPSEC_PUBLIC_BENCHMARK_CONSENT":"yes",
+     "APPSEC_GROQ_FREE_CONFIRMED":"yes","GROQ_API_KEY":"fixture-secret"}
+
+class HostedInvestigationTest(unittest.TestCase):
+    def test_anonymous_menu(self):
+        view,groups=public_menu(PLAN)
+        raw=request_for(gateway.config("Groq"),view)
+        self.assertNotIn(b"private",raw)
+        self.assertEqual(len(groups),3)
+        self.assertTrue(all(len(v)==3 for v in groups.values()))
+
+    def test_feedback_changes_menu(self):
+        view,_=public_menu(PLAN,{"message":{"tool":TOOL_ORDER[0]},
+            "response":{"response":{"results":[{"observation":{"status":"projection_observed"}}]}}})
+        self.assertEqual(len(view["choices"]),2)
+        self.assertNotIn(TOOL_ORDER[0],[x["tool"] for x in view["choices"]])
+        self.assertEqual(view["prior_outcomes"],[{"status":"projection_observed","count":1}])
+
+    def test_request_rejects_extra_metadata(self):
+        view,_=public_menu(PLAN)
+        view["repository"]="private"
+        with self.assertRaises(ValueError):
+            request_for(gateway.config("Groq"),view)
+
+    def test_free_opt_in_and_no_transport(self):
+        view,_=public_menu(PLAN)
+        with patch.dict(os.environ,{},clear=True),patch("app.hosted_investigation.http.client.HTTPSConnection") as conn:
+            result=choose_hosted(gateway.config("Groq"),view)
+            self.assertFalse(result["attempted"])
+            conn.assert_not_called()
+
+    def test_hosted_response_selects_real_group(self):
+        cfg=gateway.config("Groq");view,groups=public_menu(PLAN)
+        response={"model":cfg["model"],"choices":[{"finish_reason":"stop","message":{"content":"{\"action\":\"t2\"}"}}],
+                  "usage":{"prompt_tokens":100,"completion_tokens":8,"total_tokens":108}}
+        with patch.dict(os.environ,ENV,clear=True),patch("app.hosted_investigation.http.client.HTTPSConnection") as conn:
+            connection=conn.return_value
+            connection.getresponse.return_value.status=200
+            connection.getresponse.return_value.read.return_value=json.dumps(response).encode()
+            decision=choose_hosted(cfg,view)
+            self.assertEqual(decision["status"],"accepted")
+            self.assertEqual(selected(PLAN,view,groups,decision,"hosted",cfg,1)["tool"],TOOL_ORDER[1])
+            connection.request.assert_called_once()
+            self.assertNotIn(b"fixture-secret",connection.request.call_args.args[2])
+
+    def test_no_retry_on_http_failure(self):
+        view,_=public_menu(PLAN)
+        with patch.dict(os.environ,ENV,clear=True),patch("app.hosted_investigation.http.client.HTTPSConnection") as conn:
+            connection=conn.return_value
+            connection.getresponse.return_value.status=429
+            connection.getresponse.return_value.read.return_value=b"{}"
+            decision=choose_hosted(gateway.config("Groq"),view)
+            self.assertEqual(decision["status"],"failed_or_uncertain")
+            connection.request.assert_called_once()
+
+    def test_invalid_selection_rejected(self):
+        cfg=gateway.config("Groq");view,groups=public_menu(PLAN)
+        with self.assertRaises(ValueError):
+            selected(PLAN,view,groups,{"status":"accepted","attempted":False,"action":"arbitrary",
+                "request_sha256":None},"offline_policy",cfg,1)
+
+    def test_stop_does_not_select(self):
+        cfg=gateway.config("Groq");view,groups=public_menu(PLAN)
+        self.assertIsNone(selected(PLAN,view,groups,{"status":"accepted","attempted":False,
+            "action":"stop","request_sha256":None},"offline_policy",cfg,1))
