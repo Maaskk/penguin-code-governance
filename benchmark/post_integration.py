@@ -2,7 +2,8 @@
 
 Fresh platform gate, historical intelligence log recheck, existing Dojo receipt
 and runtime audit, and nonempty dependency-bundle assessment attempt. No new
-imports, scope writes, scans, installs, token issuance or private export.
+imports, scope writes, scans, installs or private export. Optional separately
+authorized local token acquisition permits GET-only history rechecking.
 """
 import argparse
 import hashlib
@@ -70,6 +71,7 @@ def synthetic_assessment(folder,python,operational,catalog,candidate):
             "Matrix receipt differs")
     metadata.update(status=result["status"],assessment_count=result["assessment_count"],
                     catalog_checked=result["catalog_checked"],
+                    durable_stage_bindings_verified=result["durable_stage_bindings_verified"],
                     assessment_status_counts=result["assessment_status_counts"],
                     comparison=result["comparison"],receipt_directory=str(output),
                     revisions={role:{k:r[k] for k in ("components","native_observations","candidate_links",
@@ -121,7 +123,7 @@ def run(folder,candidate,followup,dojo_directory,dojo_project,operational,catalo
     review_ok=review_args is None or result["review"]["status"]=="verified_read_only"
     if review_ok and all(result[k] for k in ("platform_gate_verified","live_dojo_receipt_verified","positive_dependency_assessment_verified")):
         result["status"]="verified"
-    elif result["platform_gate_verified"] and result["live_dojo_receipt_verified"]:
+    elif result["platform_gate_verified"] and result["live_dojo_receipt_verified"] and review_ok:
         result["status"]="intelligence_pending"
     result["limitations"]=["intelligence_preview_not_active_engine","local_evidence_not_attestation",
                            "no_production_cutover","no_current_finding_state_claim"]

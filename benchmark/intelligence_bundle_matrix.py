@@ -7,6 +7,7 @@ physical digest are bound to both receipts. No claim of full coverage or closure
 """
 import argparse
 from collections import Counter
+from contextlib import closing
 import json
 import os
 from pathlib import Path
@@ -14,7 +15,8 @@ from pathlib import Path
 from app.product_dojo import ACCEPTED_RECEIPT, ACCEPTED_SNAPSHOT, REPO, TOOLS, load_fixture
 from app.operational_pipeline import checked_review, STAGES
 from app.product_receipt import validate
-from app.workspace_recovery import private_dir
+from app.workspace_recovery import private_dir,private_file,connect_read,file_identity
+from app.durable_workflow import encode,digest
 from benchmark.product_cycle import read_doc,persist
 
 
@@ -23,11 +25,47 @@ def require(ok,message):
         raise ValueError(message)
 
 
+def check_pipeline(job,result):
+    """Bind the historical JSON output to every completed durable stage."""
+    path=private_file(Path(job)/"pipeline.sqlite")
+    def quiet():
+        require(path.stat().st_nlink==1 and not any(
+            Path(str(path)+s).exists() or Path(str(path)+s).is_symlink()
+            for s in ("-wal","-shm","-journal")),"Independent quiescent pipeline required")
+    quiet()
+    identity=file_identity(path)
+    with closing(connect_read(path)) as db:
+        db.execute("BEGIN")
+        require(db.execute("PRAGMA integrity_check(1)").fetchone()==("ok",),"Pipeline integrity failure")
+        raw=db.execute("SELECT contract FROM job WHERE id=1").fetchone()[0]
+        require(isinstance(raw,bytes) and 0<len(raw)<=1024*1024,"Invalid pipeline contract")
+        wrapped=json.loads(raw)
+        require(wrapped["stage_order"]==list(STAGES) and raw==encode(wrapped),"Invalid stage contract")
+        contract=wrapped["execution_contract"]
+        require(contract["schema"]=="appsec.operational-contract.v1"
+                and contract["repository"]==REPO and contract["synthetic"] is True
+                and contract["snapshot"]==ACCEPTED_SNAPSHOT
+                and digest(encode(contract))==result["contract_sha256"],"Pipeline identity differs")
+        require(set(result["outputs"])==set(STAGES)
+                and contract["revisions"]=={r:result["outputs"]["scan_"+r]["commit"]
+                                          for r in ("baseline","introduced","corrected")},
+                "Stage or revision inventory differs")
+        records=db.execute("SELECT position,status,body,sha256 FROM stages ORDER BY position").fetchall()
+        require(len(records)==len(STAGES),"Incomplete durable pipeline")
+        for i,(position,status,body,checksum) in enumerate(records):
+            require(position==i and status=="completed" and isinstance(body,bytes)
+                    and body==encode(result["outputs"][STAGES[i]]) and digest(body)==checksum,
+                    "Stored operational stage differs")
+    quiet()
+    require(file_identity(path)==identity,"Pipeline changed during audit")
+    return contract,identity["sha256"]
+
+
 def accepted_reports(folder):
     folder=private_dir(folder)
     summary=read_doc(folder/"summary.json")
     require(summary["schema"]=="appsec.operational-acceptance.v1"
-            and summary["engine_commit"].startswith("3fe38f3")
+            and summary["engine_commit"]=="3fe38f33bfaf8fce1020678447f62a5c0ecdfc4f"
             and summary["status"]=="operational_checks_passed"
             and summary["production_approved"] is False and summary["model_requests"]==0
             and summary["fresh_acceptance"]["status"]=="verified"
@@ -40,6 +78,7 @@ def accepted_reports(folder):
             and result["production_approved"] is False and result["model_requests"]==result["external_writes"]==0,
             "Expected completed operational pipeline")
     job=private_dir(folder/"job")
+    contract,pipeline_sha=check_pipeline(job,result)
     for tool in TOOLS:
         load_fixture(job,tool)
     reports={}
@@ -55,9 +94,10 @@ def accepted_reports(folder):
                 "Accepted dependency capture incomplete")
         reports[role]=(report,body,envelope["sha256"])
     require(reports["introduced"][2]==ACCEPTED_RECEIPT
-            and reports["introduced"][1]["catalog_sha256"]==reports["corrected"][1]["catalog_sha256"],
+            and reports["introduced"][1]["catalog_sha256"]==reports["corrected"][1]["catalog_sha256"]
+            ==contract["catalog_sha256"],
             "Accepted receipt or catalog binding differs")
-    return reports
+    return reports,pipeline_sha
 
 
 def compare_candidates(before,after):
@@ -67,7 +107,8 @@ def compare_candidates(before,after):
     new={row["purl"]:row for row in after if row.get("purl")}
     require(len(old)==len(before) and len(new)==len(after),"Ambiguous candidate component identity")
     result={"common_exact_components":len(set(old)&set(new)),
-            "introduced_candidate_components":len(set(new)-set(old)),
+            "newly_observed_candidate_components":len(set(new)-set(old)),
+            "selection_only":True,
             "not_reobserved_candidate_components":len(set(old)-set(new)),
             "common_same_assessment_status":0,"common_different_assessment_status":0,
             "common_unassessed":0,"automatic_closures":0}
@@ -91,7 +132,7 @@ def matrix(folder,catalog,output):
     private_dir(catalog.parent)
     require(catalog.is_file() and not catalog.is_symlink() and catalog.stat().st_nlink==1
             and 0<catalog.stat().st_size<=MAX_CATALOG,"Bounded independent catalog required")
-    reports=accepted_reports(folder)
+    reports,pipeline_sha=accepted_reports(folder)
     data={}
     selections={}
     for role,(report,body,receipt) in reports.items():
@@ -125,10 +166,11 @@ def matrix(folder,catalog,output):
     counts=Counter(row["aggregate"] for r in data.values() for row in r["assessments"]
                    if row["status"]=="verified_assessment")
     assessments=sum(counts.values())
-    require(accepted_reports(folder)==reports,"Accepted scanner bundles changed")
+    require(accepted_reports(folder)==(reports,pipeline_sha),"Accepted scanner bundles or pipeline changed")
     result={"schema":"appsec.intelligence-bundle-matrix.v1",
             "status":"verified_nonempty_assessment" if assessments else "no_assessable_exact_links",
             "synthetic_scanner_bundles":True,"catalog_checked":catalog_checked,
+            "pipeline_sha256":pipeline_sha,"durable_stage_bindings_verified":len(STAGES),
             "assessment_count":assessments,"assessment_status_counts":dict(counts),
             "revisions":data,"comparison":comparison,"original_bundles_unchanged":True,
             "scanner_invocations":0,"model_requests":0,"external_writes":0,

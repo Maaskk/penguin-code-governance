@@ -192,3 +192,21 @@ class OperationalPipelineTest(unittest.TestCase):
         with self.assertRaises(subprocess.TimeoutExpired):
             bounded_process([sys.executable,"-c","import time;time.sleep(5)"],
                             self.root/"slow",limit=32,timeout=0.2)
+
+
+    def test_historical_stage_matrix_rejects_changed_json_without_writes(self):
+        from benchmark.intelligence_bundle_matrix import check_pipeline
+        from app.workspace_recovery import file_identity
+        first=self.invoke()
+        self.assertEqual(first["status"],"review_ready")
+        path=self.job/"pipeline.sqlite"
+        before=file_identity(path)
+        with patch("benchmark.intelligence_bundle_matrix.ACCEPTED_SNAPSHOT","a"*64):
+            contract,checksum=check_pipeline(self.job,first)
+            self.assertEqual(checksum,before["sha256"])
+            self.assertEqual(contract["revisions"],self.revisions)
+            first["outputs"]["review_introduced"]["ordinary"]["observations"]+=1
+            with self.assertRaises(ValueError):
+                check_pipeline(self.job,first)
+        self.assertEqual(file_identity(path),before)
+        self.assertEqual(len(self.calls),3)
