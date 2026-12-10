@@ -4,6 +4,7 @@ The historical bulk importer projected a missing field to an empty string.
 Only the bound original record can distinguish absence from malformed data.
 No catalog mutation, extraction, network access or global timestamp relaxation.
 """
+from contextlib import closing
 import hashlib
 import json
 import os
@@ -24,7 +25,7 @@ HASH=re.compile(r"[a-f0-9]{64}")
 
 
 def source_digest(catalog):
-    with catalog.connect() as db:
+    with closing(catalog.connect()) as db:
         row=db.execute("SELECT body FROM sources WHERE name=?",(SOURCE,)).fetchone()
         require(row is not None,"Legacy OSV source receipt missing")
         meta=json.loads(row[0])

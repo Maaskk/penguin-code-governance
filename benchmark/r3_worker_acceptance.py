@@ -218,6 +218,25 @@ def workspace_replay(folder,operational,receipts,*,baseline_docs=None):
             "external_writes":0,"production_approved":False}
 
 
+def discover_archive(catalog):
+    """Only look for the historical bulk importer output, never download a feed."""
+    from app.legacy_osv import source_digest,MAX_ARCHIVE
+    from app.vulnerability_catalog import Catalog
+    from app.product_runtime import hashfile
+    expected=source_digest(Catalog(catalog))
+    root=private_dir(Path.home()/".penguin-experiments")
+    paths=sorted(root.glob("product-b2-intelligence-*/raw/osv-all.zip"))
+    require(len(paths)<=32,"Retained archive discovery budget")
+    matches=[]
+    for path in paths:
+        if path.is_symlink() or path.parent.is_symlink() or path.parent.parent.is_symlink():
+            continue
+        if path.is_file() and 0<path.stat().st_size<=MAX_ARCHIVE and hashfile(path)==expected:
+            matches.append(path)
+    require(matches,"No digest-matching retained OSV archive; no normalization performed")
+    return matches[0]
+
+
 def accept(folder,python,operational,catalog,*,alias_baseline=None,osv_archive=None):
     candidate=revision()
     result={"schema":"appsec.r3-worker-acceptance.v1","engine_commit":candidate,
@@ -299,7 +318,9 @@ def main():
     p.add_argument("--operational",type=Path,required=True)
     p.add_argument("--catalog",type=Path,required=True)
     p.add_argument("--replay-output",type=Path)
-    p.add_argument("--osv-archive",type=Path,help="Retained OSV archive; no downloads")
+    archives=p.add_mutually_exclusive_group()
+    archives.add_argument("--osv-archive",type=Path,help="Retained OSV archive; no downloads")
+    archives.add_argument("--discover-osv-archive",action="store_true",help="Locate exact historical bulk archive by source digest")
     p.add_argument("--alias-baseline",type=Path,help="Accepted exact-ID R3 checkpoint; enables one-hop alias assessment")
     p.add_argument("--authorize-r3-worker",action="store_true",required=True)
     a=p.parse_args()
@@ -317,7 +338,18 @@ def main():
                                  dir=private_dir(Path.home()/".penguin-experiments")))
     print("Evidence: "+str(folder),file=sys.stderr,flush=True)
     try:
-        result=accept(folder,a.python,a.operational,a.catalog,alias_baseline=a.alias_baseline,osv_archive=a.osv_archive)
+        archive=a.osv_archive
+        if a.discover_osv_archive:
+            print("CHECK retained OSV archive",file=sys.stderr,flush=True)
+            try:
+                archive=discover_archive(a.catalog)
+            except Exception as exc:
+                persist(folder,"receipt",{"status":"incomplete","phase":"retained_osv_discovery",
+                    "reason":type(exc).__name__,"output":str(folder),"production_approved":False})
+                print(json.dumps(read_doc(folder/"receipt.json"),indent=2))
+                return 2
+        require(archive is None or a.alias_baseline is not None,"Retained archive requires alias baseline")
+        result=accept(folder,a.python,a.operational,a.catalog,alias_baseline=a.alias_baseline,osv_archive=archive)
     except Exception as exc:
         result=failure(exc)|{"output":str(folder),"production_approved":False}
     persist(folder,"receipt",result)
