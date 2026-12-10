@@ -6,6 +6,7 @@ permissions:
   contents: read
 jobs:
   scan:
+    if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -21,17 +22,19 @@ jobs:
           persist-credentials: false
       - name: Scan snapshots with the base branch policy
         run: bash base/app/scan.sh
-      - name: Build portable report
-        id: report
+      - name: Build private temporary report
         env:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           PR_NUMBER: ${{ github.event.number }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
           python3 base/app/review.py --input input --output report --repo "$GITHUB_REPOSITORY" --commit "$HEAD_SHA" --title "Pull request #$PR_NUMBER" --tools semgrep bandit
-          echo "new=$(jq '[.findings[] | select(.state=="New")] | length' report/report.json)" >> "$GITHUB_OUTPUT"
-          echo "status=$(jq -r  'if all(.tools[]; .=="complete") then "complete" else "incomplete" end'  report/report.json)" >> "$GITHUB_OUTPUT"
-      - uses: actions/upload-artifact@v4
+          mkdir -m 700 status
+          python3 base/app/ci_status.py status report/report.json status/status.json --repo "$GITHUB_REPOSITORY" --number "$PR_NUMBER" --base "$BASE_SHA" --head "$HEAD_SHA"
+      - name: Upload metadata only
+        uses: actions/upload-artifact@v4
         with:
-          name: penguin-${{ steps.report.outputs.status }}-${{ steps.report.outputs.new }}
-          path: report/
-          retention-days: 14
+          name: penguin-status
+          path: status/status.json
+          retention-days: 7
+          if-no-files-found: error
