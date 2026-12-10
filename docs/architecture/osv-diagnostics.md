@@ -11,3 +11,12 @@ not claim the cause is known if the checks cannot distinguish it. Counts
 describe evaluations, not necessarily distinct records or vulnerabilities.
 Requires the previously pinned intelligence interpreter. No downloads,
 model calls, new scanner runs, or production state.
+
+## Interval refinement (opt-in)
+Pass the accepted diagnostic directory via --prior-diagnostics to reproduce
+all four historical diagnoses and classify exact interval failures using the
+original comparator. Error messages are never emitted. A counterfactual
+reordering is attempted only for individually valid closed fixed/last_affected
+pairs, and only when the unchanged evaluator accepts their sorted disjoint
+order. It is not admitted to the assessment and never changes an unknown
+status. Overlap, invalid bounds and unsupported versions remain unresolved.

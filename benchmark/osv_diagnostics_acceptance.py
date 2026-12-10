@@ -1,5 +1,7 @@
 """Opt-in diagnosis of accepted malformed OSV records, no data mutation."""
 import argparse
+from collections import Counter
+from copy import deepcopy
 import json
 import os
 from pathlib import Path
@@ -23,6 +25,7 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     for name in ("operational","exact-baseline","recovered","source-followup","catalog"):
         p.add_argument("--"+name,type=Path,required=True)
+    p.add_argument("--prior-diagnostics",type=Path,help="Reproduce accepted diagnostics and explain interval failures")
     p.add_argument("--authorize-osv-diagnostics",action="store_true",required=True)
     a=p.parse_args()
     os.umask(0o077)
@@ -48,6 +51,13 @@ def main():
                 output=read_doc(prior/(role+".json"))
                 require(output["status"]=="review_ready" and output["outputs"]["A4_verify"]==previous["roles"][role],
                         "Historical source receipt differs")
+            old=None
+            if a.prior_diagnostics:
+                old=private_dir(a.prior_diagnostics)
+                checkpoint=read_doc(old/"receipt.json")
+                require(checkpoint["engine_commit"]=="14b97e8a33b07de20226c5dd5c17a8725fbd9061" and checkpoint["status"]=="verified_osv_diagnostics" and checkpoint["historical_evidence_unchanged"] is True,"Accepted diagnostic checkpoint required")
+                for name in ("receipt.json","introduced.json","corrected.json"):
+                    path=private_file(old/name);files[path]=file_identity(path)
             result["phase"]="unit_tests"
             print("CHECK OSV diagnostic unit tests",file=sys.stderr,flush=True)
             with (folder/"tests.log").open("xb") as log:
@@ -63,14 +73,28 @@ def main():
             archives=bind_archives(cat,paths)
             result["phase"]="diagnostics"
             print("CHECK original archive evidence and accepted assessment digests",file=sys.stderr,flush=True)
-            roles=investigate(fixtures,a.catalog,archives)
+            roles=investigate(fixtures,a.catalog,archives,explain_ranges=old is not None)
             require(all(row["malformed_records"]==2 for row in roles.values()),"Expected two malformed records per revision")
+            if old is not None:
+                details=[]
+                for role,rows in roles.items():
+                    stripped=deepcopy(rows)
+                    for row in stripped["cases"]:
+                        for record in row["diagnostics"]:
+                            details.append(record.pop("range_detail"))
+                    require(stripped==read_doc(old/(role+".json")),"Accepted diagnostic details differ")
+                require(len(details)==4,"Expected four interval diagnostics")
+                result["range_diagnostic_counts"]=dict(Counter(d["category"] for d in details))
+                result["disjoint_reordering_candidates"]=sum(d["reorder_candidate"] for d in details)
+                result["counterfactual_range_counts"]=dict(Counter(d["hypothetical_range_result"] for d in details if d["reorder_candidate"]))
+                result["accepted_diagnostics_reproduced"]=True
+                result["policy_changed"]=False
             from benchmark.intelligence_bundle_matrix import accepted_reports
             require(all(file_identity(path)==value for path,value in files.items())
                     and accepted_reports(a.operational)==history and revision()==result["engine_commit"],"Historical evidence changed")
             for role,rows in roles.items():
                 persist(folder,role,rows)
-            result.update(status="verified_osv_diagnostics",phase="completed",unit_tests=6,
+            result.update(status="verified_osv_diagnostics",phase="completed",unit_tests=12,
                           roles={role:{k:v for k,v in row.items() if k!="cases"} for role,row in roles.items()},
                           historical_evidence_unchanged=True)
     except Exception as exc:

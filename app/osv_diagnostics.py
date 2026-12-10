@@ -21,7 +21,7 @@ MAX_CASES=8
 ERRORS=(ValueError,TypeError,KeyError,AttributeError)
 
 
-def diagnostic(component,advisory,*,as_of=None):
+def diagnostic(component,advisory,*,as_of=None,explain_ranges=False):
     """Locate a failed check; do not reinterpret the original assessment."""
     ident=identity(component)
     status,reasons=osv_status(ident,advisory,as_of=as_of)
@@ -63,6 +63,9 @@ def diagnostic(component,advisory,*,as_of=None):
                 try:
                     interval_match(interval.get("events"),installed,mode)
                 except ERRORS:
+                    if explain_ranges:
+                        from .osv_range_diagnostics import explain_interval
+                        return explain_interval(interval.get("events"),installed,mode)
                     return "range_events_or_bounds_invalid"
         for version in versions:
             try:
@@ -91,7 +94,7 @@ def targeted(report,envelope):
     return result
 
 
-def investigate(fixtures,catalog,archives):
+def investigate(fixtures,catalog,archives,*,explain_ranges=False):
     first=next(iter(fixtures.values()))["envelopes"][-1]["receipt"]
     physical,snapshot=first["catalog_sha256"],first["snapshot"]
     results={}
@@ -131,10 +134,14 @@ def investigate(fixtures,catalog,archives):
                         continue
                     record=by_key[(observation["source"],observation["id"])]
                     require(observation["status"]=="unknown" and record["format"]=="osv","Unexpected malformed source")
-                    diagnostics.append({"record_sha256":observation["record_sha256"],
+                    entry={"record_sha256":observation["record_sha256"],
                         "raw_record_digest":record["record"].get("record_sha256"),
                         "category":diagnostic(component,record["record"],as_of=evidence["as_of"]),
-                        "status":"unknown"})
+                        "status":"unknown"}
+                    if explain_ranges and entry["category"]=="range_events_or_bounds_invalid":
+                        entry["range_detail"]=diagnostic(component,record["record"],as_of=evidence["as_of"],explain_ranges=True)
+                        require(isinstance(entry["range_detail"],dict) and entry["range_detail"]["category"]!="no_interval_failure","Range diagnostic differs")
+                    diagnostics.append(entry)
                 require(len(diagnostics)==evidence["reason_counts"][REASON],"Malformed record count differs")
                 rows.append({"case":case,"assessment_sha256":assessed["sha256"],
                     "diagnostics":diagnostics,"aggregate":body["aggregate"],"review_required":True})
