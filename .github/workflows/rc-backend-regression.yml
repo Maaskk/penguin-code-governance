@@ -32,7 +32,7 @@ jobs:
           set -euo pipefail
           python -m unittest discover -s tests -p 'test_rc_*.py' -v
           python -m unittest discover -s tests -p 'test_intelligence_r4_*.py' -v
-          for suite in test_operational_pipeline test_native_sast_tools test_course_sast test_course_evidence_report test_review test_product_dojo test_ci_status; do
+          for suite in test_operational_pipeline test_native_sast_tools test_course_sast test_course_evidence_report test_review test_product_dojo test_dojo_live_acceptance test_dojo_pilot test_ci_status; do
             test -f "tests/$suite.py"
             python -m unittest discover -s tests -p "$suite.py" -v
           done

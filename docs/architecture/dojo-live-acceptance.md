@@ -28,3 +28,17 @@ records, zero replay writes and zero private repository exports. No actual
 DefectDojo parser acceptance until this runs on the operator's instance.
 
 Reconciliation now rejects duplicate finding-action rows and background import acknowledgements. It records SHA-256 over sorted numeric finding identities per action, not raw finding contents. For each reimport, the exact originally created finding set must be observed as untouched, with no created, closed or reactivated findings. Equal counts alone no longer establish lifecycle success.
+
+## RC worker continuation (I01)
+
+Use the existing exact bound, running disposable instance only. The fixed
+`--rc-worker-lifecycle` profile admits only RC_ACCEPTED_RECEIPT and creates
+one distinct scope and `synthetic-lifecycle-rc-worker` outbox/receipt. It
+requires the original completed lifecycle and binds its unchanged receipt
+hash before and after the import. The legacy profile accepts only its
+original receipt. Neither profile permits replay of a partially attempted
+scope creation. No installation or new scanner calls. A stopped or replaced
+service fails closed; never bypass the binding. Use the same flag with
+`python -m benchmark.dojo_receipt_audit` for an independent offline audit.
+Do not use the flag to retry an uncertain attempt. Real RC lifecycle remains
+pending until executed on the operator's already authorized instance.

@@ -18,7 +18,7 @@ import urllib.request
 from .dojo_install import (bound_plan,read_json,local_prefix,pinned_images,runtime_binding,
                            inventory,http_check,MAX_PLAN,NoRedirect,require)
 from .dojo_pilot import pilot,local_endpoint
-from .product_dojo import TOOLS,load_fixture,positive
+from .product_dojo import TOOLS,load_fixture,positive,ACCEPTED_RECEIPT,RC_ACCEPTED_RECEIPT
 from .workspace_recovery import private_dir
 
 MAX_RESPONSE=1024*1024
@@ -81,21 +81,38 @@ def api(base,path,*,token=None,body=None):
     return doc
 
 
-def names(project):
-    suffix=project.removeprefix("penguin-dojo-pilot-")
+def lifecycle_folder(directory, rc_worker=False):
+    return directory/("synthetic-lifecycle-rc-worker" if rc_worker else "synthetic-lifecycle")
+
+
+def original_lifecycle_digest(directory, project, plan_digest):
+    original=private_dir(lifecycle_folder(directory))
+    saved,checksum=read_json(original/"receipt.json",MAX_PLAN)
+    require(saved["schema"]=="appsec.dojo-live-acceptance.v1"
+            and saved["status"]=="synthetic_lifecycle_verified" and saved["phase"]=="completed"
+            and saved["project"]==project and saved["release_plan_sha256"]==plan_digest
+            and saved["production_approved"] is False and saved["private_repository_exports"]==0,
+            "Completed original synthetic lifecycle required")
+    return checksum
+
+
+def names(project, rc_worker=False):
+    suffix=project.removeprefix("penguin-dojo-pilot-")+("-rc-worker" if rc_worker else "")
     return ("Penguin synthetic type "+suffix,"Penguin synthetic product "+suffix,
             "Penguin synthetic engagement "+suffix)
 
 
 def execute(directory,project,job,*,consent=False,issue_admin_token=False,token=None,
-            instance=live_instance,request=api,run_pilot=pilot):
+            rc_worker=False,instance=live_instance,request=api,run_pilot=pilot):
     require(consent is True,"Explicit disposable scope creation and synthetic export consent required")
     require(type(issue_admin_token) is bool and (issue_admin_token != (token is not None)),
             "Choose exactly one local token mode")
     # Fail on any changed or non-accepted report before making network requests.
     fixtures=[load_fixture(job,tool)[0] for tool in TOOLS]
+    require(type(rc_worker) is bool and all(f["receipt"]==(RC_ACCEPTED_RECEIPT if rc_worker else ACCEPTED_RECEIPT)
+                                           for f in fixtures), "Lifecycle profile does not match accepted artifact receipt")
     directory,base,plan_digest,password=instance(directory,project)
-    folder=directory/"synthetic-lifecycle"
+    folder=lifecycle_folder(directory,rc_worker)
     require(not folder.exists() and not folder.is_symlink(),
             "A lifecycle attempt already exists; inspect its receipt, do not retry")
     result={"schema":"appsec.dojo-live-acceptance.v1","status":"incomplete",
@@ -104,6 +121,9 @@ def execute(directory,project,job,*,consent=False,issue_admin_token=False,token=
             "token_issuance_attempted":False,"scope_writes_attempted":0,"scope_reads_attempted":0,
             "production_approved":False,"private_repository_exports":0,
             "automatic_retry_authorized":False}
+    if rc_worker:
+        result["profile"]="rc_worker"
+        result["original_lifecycle_sha256"]=original_lifecycle_digest(directory,project,plan_digest)
     # Token errors precede any scope writes. No credential or raw response is logged.
     try:
         if issue_admin_token:
@@ -141,7 +161,7 @@ def execute(directory,project,job,*,consent=False,issue_admin_token=False,token=
         return ident
     try:
         # Never select a pre-existing scope by name, never auto-create in import.
-        type_name,product_name,engagement_name=names(project)
+        type_name,product_name,engagement_name=names(project,rc_worker)
         description="Disposable Penguin accepted synthetic SARIF lifecycle; no private repository data."
         tid=create("product_types",{"name":type_name,"description":description,
                                     "critical_product":False,"key_product":False},{})
@@ -154,6 +174,9 @@ def execute(directory,project,job,*,consent=False,issue_admin_token=False,token=
         # Re-bind before sending artifacts. No writes to an unexpected endpoint.
         _,again,checksum,_=instance(directory,project)
         require(again==base and checksum==plan_digest,"Dedicated runtime identity changed")
+        if rc_worker:
+            require(original_lifecycle_digest(directory,project,plan_digest)==result["original_lifecycle_sha256"],
+                    "Original lifecycle receipt changed")
         result["phase"]="synthetic_import_reimport"
         save()
         checked=run_pilot(job,pid,product_name,eid,engagement_name,mode="execute",base=base,token=token,
@@ -162,6 +185,9 @@ def execute(directory,project,job,*,consent=False,issue_admin_token=False,token=
         require(checked["status"]=="synthetic_lifecycle_verified" and checked["remote_writes_attempted"]==6
                 and len(checked["steps"])==6 and all(s["replay_zero_writes"] is True for s in checked["steps"]),
                 "Synthetic lifecycle incomplete")
+        if rc_worker:
+            require(original_lifecycle_digest(directory,project,plan_digest)==result["original_lifecycle_sha256"],
+                    "Original lifecycle receipt changed")
         result["phase"]="completed"
         result["status"]="synthetic_lifecycle_verified"
         result["limitations"]=["accepted_synthetic_only","local_disposable_instance_only",
@@ -181,6 +207,7 @@ def main():
     p.add_argument("--project",required=True)
     p.add_argument("--job",type=Path,required=True)
     p.add_argument("--authorize-synthetic-lifecycle",action="store_true",required=True)
+    p.add_argument("--rc-worker-lifecycle",action="store_true",help="One separate scope for the exact accepted RC worker receipt")
     modes=p.add_mutually_exclusive_group(required=True)
     modes.add_argument("--authorize-local-admin-token",action="store_true")
     modes.add_argument("--prompt-token",action="store_true")
@@ -192,7 +219,7 @@ def main():
             require(sys.stdin.isatty(),"Interactive terminal required")
             token=getpass.getpass("Disposable DefectDojo API token: ")
         r=execute(a.directory,a.project,a.job,consent=a.authorize_synthetic_lifecycle,
-                  issue_admin_token=a.authorize_local_admin_token,token=token)
+                  issue_admin_token=a.authorize_local_admin_token,token=token,rc_worker=a.rc_worker_lifecycle)
     except KeyboardInterrupt:
         r={"status":"cancelled","production_approved":False}
     except Exception as exc:
