@@ -92,7 +92,8 @@ def run(folder,candidate,accepted,args,*,historical_check=accepted_semantics,gat
         try:
             doc=fn()
         except Exception as exc:
-            doc={"status":"incomplete","reason":type(exc).__name__}
+            from benchmark.next_acceptance import failure
+            doc=failure(exc)
         persist(folder,name,doc)
         result[name]=doc
         return doc

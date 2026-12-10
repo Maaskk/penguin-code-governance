@@ -12,3 +12,10 @@ unknown/missing tables and the actual deployment table constructors in
 the sealed PR fixture. Actual local table names have not yet been
 observed. No deployment files or active runtime changed. Two additional
 platform tests, expected 326 / 50; execute fresh gate and real enrichment.
+
+R3 platform preview staged as 8e27da0, based on 4e6ef6a. Exact 31
+collaborator additions plus 3 bridge files; no existing platform blob replaced.
+Independent archive acceptance target 142 tests across 17 suites, including six
+admitted-intelligence bridge tests. Explicit optional cutoff, no implicit
+historical migration, no component publication until catalog exit checks.
+New runner remains unexecuted on the operator machine.
