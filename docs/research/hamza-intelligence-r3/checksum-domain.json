@@ -1,0 +1,20 @@
+{
+  "mode": "authored_fixture_not_official",
+  "hashes": {
+    "compressed": "b939434410228af671a688133fcfdfd2ffe8ccbdf3ef83d2cc84c1c6310c4f27",
+    "expanded_tar": "56fe08cb8157a1e1c2b00195877a2cbb5d3d0d5c8f862c67554752bfa2f61033",
+    "member": "ec8baf61e23c4094debb1c642aa580ed38b3a686bbaa27236d13c09cca113889"
+  },
+  "bytes": {
+    "compressed": 200,
+    "expanded_tar": 10240,
+    "member": 105
+  },
+  "official_status": "blocked_unverified_tar_member_aggregation_and_chunk_headers",
+  "official_documentation": [
+    "https://nvd.nist.gov/vuln/data-feeds",
+    "https://www.nist.gov/itl/nvd"
+  ],
+  "documentation_review_date": "2026-12-10",
+  "archive_downloads": 0
+}

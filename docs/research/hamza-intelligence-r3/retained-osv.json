@@ -1,0 +1,29 @@
+{
+  "schema": "appsec.osv-retained.v1",
+  "source": "osv:authored",
+  "id": "x_AUTHORED-R3",
+  "format": "osv",
+  "captured_at": "2026-12-10T00:00:00Z",
+  "completeness": "exact_retained_record",
+  "raw_sha256": "ec8baf61e23c4094debb1c642aa580ed38b3a686bbaa27236d13c09cca113889",
+  "raw_base64": "eyJpZCI6InhfQVVUSE9SRUQtUjMiLCJhZmZlY3RlZCI6W3sicGFja2FnZSI6eyJlY29zeXN0ZW0iOiJucG0iLCJuYW1lIjoiZXhhbXBsZSJ9LCJ2ZXJzaW9ucyI6WyIxLjIuMCJdfV19",
+  "projection": {
+    "id": "x_AUTHORED-R3",
+    "affected": [
+      {
+        "package": {
+          "ecosystem": "npm",
+          "name": "example"
+        },
+        "versions": [
+          "1.2.0"
+        ]
+      }
+    ]
+  },
+  "limitations": [
+    "source_identity_is_local_assertion",
+    "not_comprehensive_advisory_coverage",
+    "retention_not_semantic_validity"
+  ]
+}

@@ -1,0 +1,188 @@
+{
+  "mode": "authored_scale_fixtures",
+  "sources": {
+    "1000": {
+      "parser": "cpe-json-2.0-subset-v1",
+      "catalog_snapshot": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "sources": {
+        "dictionary": {
+          "size": 270943,
+          "compressed_size": 6078,
+          "sha256": "c2fca2e365d1e98cb2791731cf25721779a1615c34db81e3da11d6fcb03ffa98",
+          "version": "2026-01-01T00:00:00Z",
+          "raw_fields": {
+            "lastModifiedDate": "2026-01-01T00:00:00Z",
+            "size": "270943",
+            "gzSize": "6078",
+            "sha256": "c2fca2e365d1e98cb2791731cf25721779a1615c34db81e3da11d6fcb03ffa98"
+          },
+          "compressed_sha256": "bf8bd19656acd40f3a548ad357f29ebf7c9a3812d4342f99f01f41a07b96ccc8",
+          "meta_sha256": "6da107887404fb5a0c28874c2202a271f594ba2abeff906483384953eb72fbe0"
+        },
+        "match": {
+          "size": 401,
+          "compressed_size": 221,
+          "sha256": "aa29f2a87821c440c960d5b30d982bd90579ae85a06eca0dc788f048ba3e81e7",
+          "version": "2026-01-01T00:00:00Z",
+          "raw_fields": {
+            "lastModifiedDate": "2026-01-01T00:00:00Z",
+            "size": "401",
+            "gzSize": "221",
+            "sha256": "aa29f2a87821c440c960d5b30d982bd90579ae85a06eca0dc788f048ba3e81e7"
+          },
+          "compressed_sha256": "99ec9118d17a602d7a673da90564b6200f28f6b86063b5d51df655b388409965",
+          "meta_sha256": "fa81a7fcb385ce8da7c52aedd3ef35f0c0ecdc767fd5ea5bbf3102b6dda9dcf1"
+        }
+      },
+      "resource_profile": {
+        "compressed_bytes": 67108864,
+        "expanded_bytes": 134217728,
+        "record_bytes": 1048576,
+        "records_per_source": 1000000,
+        "transaction_rows": 1000,
+        "deadline_seconds": 600,
+        "reserve_bytes": 536870912,
+        "hash_domain": "gzip_expanded",
+        "source_mode": "authored_fixture",
+        "integrity_evidence_ref": null
+      },
+      "counts": {
+        "dictionary": {
+          "parsed": 1000,
+          "unique": 1000,
+          "duplicates": 0
+        },
+        "match": {
+          "parsed": 1,
+          "unique": 1,
+          "duplicates": 0
+        }
+      },
+      "unresolved_links": 0,
+      "snapshot": "a2c2fab947b4fb43523c4d16363e69ac9e19bd95252549f399f1543e488cd3d4",
+      "complete": true
+    },
+    "10000": {
+      "parser": "cpe-json-2.0-subset-v1",
+      "catalog_snapshot": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "sources": {
+        "dictionary": {
+          "size": 2718945,
+          "compressed_size": 57885,
+          "sha256": "081f7fecf160366a16215a0fd6e0390e6437d61da5883cd40b6f576d87b6cb85",
+          "version": "2026-01-01T00:00:00Z",
+          "raw_fields": {
+            "lastModifiedDate": "2026-01-01T00:00:00Z",
+            "size": "2718945",
+            "gzSize": "57885",
+            "sha256": "081f7fecf160366a16215a0fd6e0390e6437d61da5883cd40b6f576d87b6cb85"
+          },
+          "compressed_sha256": "f3e52fa30d4f895c54c3901591e8e581d8a03f156f4e52cb597ff24b02d038c9",
+          "meta_sha256": "2457a58745121715d7f04cfa430628dacad29cd5ef09497007bd403e25f13e24"
+        },
+        "match": {
+          "size": 401,
+          "compressed_size": 221,
+          "sha256": "aa29f2a87821c440c960d5b30d982bd90579ae85a06eca0dc788f048ba3e81e7",
+          "version": "2026-01-01T00:00:00Z",
+          "raw_fields": {
+            "lastModifiedDate": "2026-01-01T00:00:00Z",
+            "size": "401",
+            "gzSize": "221",
+            "sha256": "aa29f2a87821c440c960d5b30d982bd90579ae85a06eca0dc788f048ba3e81e7"
+          },
+          "compressed_sha256": "99ec9118d17a602d7a673da90564b6200f28f6b86063b5d51df655b388409965",
+          "meta_sha256": "fa81a7fcb385ce8da7c52aedd3ef35f0c0ecdc767fd5ea5bbf3102b6dda9dcf1"
+        }
+      },
+      "resource_profile": {
+        "compressed_bytes": 67108864,
+        "expanded_bytes": 134217728,
+        "record_bytes": 1048576,
+        "records_per_source": 1000000,
+        "transaction_rows": 1000,
+        "deadline_seconds": 600,
+        "reserve_bytes": 536870912,
+        "hash_domain": "gzip_expanded",
+        "source_mode": "authored_fixture",
+        "integrity_evidence_ref": null
+      },
+      "counts": {
+        "dictionary": {
+          "parsed": 10000,
+          "unique": 10000,
+          "duplicates": 0
+        },
+        "match": {
+          "parsed": 1,
+          "unique": 1,
+          "duplicates": 0
+        }
+      },
+      "unresolved_links": 0,
+      "snapshot": "be25804519ab2cdc681eebe6bf0a1cf6c8b8df34f1cd255d8eb46c1867a36f4a",
+      "complete": true
+    },
+    "100000": {
+      "parser": "cpe-json-2.0-subset-v1",
+      "catalog_snapshot": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "sources": {
+        "dictionary": {
+          "size": 27288947,
+          "compressed_size": 575802,
+          "sha256": "45c1f792075cf487dfbf940c95f9eefb5ad091405f4f6fe794aeba9a7780097e",
+          "version": "2026-01-01T00:00:00Z",
+          "raw_fields": {
+            "lastModifiedDate": "2026-01-01T00:00:00Z",
+            "size": "27288947",
+            "gzSize": "575802",
+            "sha256": "45c1f792075cf487dfbf940c95f9eefb5ad091405f4f6fe794aeba9a7780097e"
+          },
+          "compressed_sha256": "305de8f0ead5adb71726704b8ba7f2ebb839b125d100559c626033556dae4be0",
+          "meta_sha256": "ee5e4269b53bf110c37c4baa296ee524a85af00db0e89431f8d59332d0ea533b"
+        },
+        "match": {
+          "size": 401,
+          "compressed_size": 221,
+          "sha256": "aa29f2a87821c440c960d5b30d982bd90579ae85a06eca0dc788f048ba3e81e7",
+          "version": "2026-01-01T00:00:00Z",
+          "raw_fields": {
+            "lastModifiedDate": "2026-01-01T00:00:00Z",
+            "size": "401",
+            "gzSize": "221",
+            "sha256": "aa29f2a87821c440c960d5b30d982bd90579ae85a06eca0dc788f048ba3e81e7"
+          },
+          "compressed_sha256": "99ec9118d17a602d7a673da90564b6200f28f6b86063b5d51df655b388409965",
+          "meta_sha256": "fa81a7fcb385ce8da7c52aedd3ef35f0c0ecdc767fd5ea5bbf3102b6dda9dcf1"
+        }
+      },
+      "resource_profile": {
+        "compressed_bytes": 67108864,
+        "expanded_bytes": 134217728,
+        "record_bytes": 1048576,
+        "records_per_source": 1000000,
+        "transaction_rows": 1000,
+        "deadline_seconds": 600,
+        "reserve_bytes": 536870912,
+        "hash_domain": "gzip_expanded",
+        "source_mode": "authored_fixture",
+        "integrity_evidence_ref": null
+      },
+      "counts": {
+        "dictionary": {
+          "parsed": 100000,
+          "unique": 100000,
+          "duplicates": 0
+        },
+        "match": {
+          "parsed": 1,
+          "unique": 1,
+          "duplicates": 0
+        }
+      },
+      "unresolved_links": 0,
+      "snapshot": "6e88e3fa2fbed31b724efd582c60a31a2f1fcaaf433ba98bf455f10033fd5980",
+      "complete": true
+    }
+  }
+}
