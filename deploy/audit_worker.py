@@ -129,6 +129,8 @@ def process(job, root, checkout, registry, telemetry=None):
                 body = engine.investigate(report,checkout,folder,job["inference"],check,restricted,local=local)
             else:
                 body = engine.write_up(report,outputs["investigate"])
+                if "ecosystem" in outputs["collect"]:
+                    body["ecosystem"]=outputs["collect"]["ecosystem"]["tools"]
             check()
             body.update(started_at=started,duration_ms=round((time.time()-started)*1000))
             with store.database() as db:

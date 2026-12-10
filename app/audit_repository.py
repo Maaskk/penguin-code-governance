@@ -15,6 +15,7 @@ import tempfile
 from .operational_scan import ROOT, SEMGREP, PMD, capture, image_id, scan_revision, policy_binding, bundle_pair, checked_scan, hashfile, tree
 from .source_evidence import GitEvidence, OID
 from .review import compare, read_scan
+from . import ecosystem
 
 LIMIT = 256 * 1024
 
@@ -45,12 +46,14 @@ def _entry(item):
         raise ValueError("Unpinned Bandit adapter")
     if "full_scan" in item:
         full=item["full_scan"]
-        if (not isinstance(full,dict) or set(full) not in ({"authorized","secret_paths","trivy_cache"},{"authorized","secret_paths","trivy_cache","synthetic"})
+        if (not isinstance(full,dict) or not {"authorized","secret_paths","trivy_cache"}<=set(full) or not set(full)<={"authorized","secret_paths","trivy_cache","synthetic","ecosystem"}
                 or full["authorized"] is not True or image is None
                 or not isinstance(full["trivy_cache"],str) or not Path(full["trivy_cache"]).is_absolute()):
             raise ValueError("Explicit full-scope authorization and pinned local inputs required")
         if "synthetic" in full and (full["synthetic"] is not True or item["repo"]!="synthetic/operational-fixture"):
             raise ValueError("Synthetic marker policy restricted to authored fixture")
+        if "ecosystem" in full:
+            ecosystem.validate(full["ecosystem"])
         secret=full["secret_paths"]
         if (not isinstance(secret,list) or not 1<=len(secret)<=100
                 or any(not isinstance(p,str) or len(p)>512 or not re.fullmatch(r"[A-Za-z0-9_./-]+",p)
@@ -192,9 +195,13 @@ def scan_full_pair(item,folder,check,restricted):
            "source_manifest":{s:scans[s]["selected"] for s in scans},
            "operational_receipts":scans,
            "bundle_digests":{k:v["bundle_sha256"] for k,v in pairs.items()}}
+    if "ecosystem" in full:
+        trace["ecosystem"]=ecosystem.run(item,folder/"ecosystem",ordinary,scans,check)
     return ordinary,restricted_report,trace
 
 def verify_pair_artifacts(folder,body):
+    if "ecosystem" in body:
+        ecosystem.verify(folder/"ecosystem",body["ecosystem"])
     if "operational_receipts" in body:
         for side in ("base","head"):
             checked_scan(folder/side,body["operational_receipts"][side])

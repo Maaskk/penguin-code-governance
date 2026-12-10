@@ -194,13 +194,16 @@ def bounded_process(command,dest,*,limit=MAX_RAW,timeout=300,check=None):
             raise
 
 
-def capture(dest,image,args,mounts,*,entrypoint=None,check=None):
+def capture(dest,image,args,mounts,*,entrypoint=None,check=None,container_env=None):
     job="penguin-operational-"+uuid.uuid4().hex
     cmd=["docker","run","--name",job,"--rm","--pull=never","--network","none",
          "--cpus=2","--memory=2g","--pids-limit=256","--cap-drop=ALL","--security-opt=no-new-privileges"]
     for src,target,mode in mounts:
         require(":" not in str(src),"Unsupported mount path")
         cmd+=["-v",f"{src}:{target}:{mode}"]
+    if container_env is not None:
+        require(container_env=={"OSV_SCANNER_LOCAL_DB_CACHE_DIRECTORY":"/osv"},"Unsupported scanner environment")
+        cmd+=["-e","OSV_SCANNER_LOCAL_DB_CACHE_DIRECTORY=/osv"]
     if entrypoint:
         cmd+=["--entrypoint",entrypoint]
     cmd+=[image,*args]
