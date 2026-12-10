@@ -3,6 +3,7 @@
 Only exact native-observation links from verified bundles. No network,
 source transfer, inferred mapping, raw advisory output, or reviewer decision.
 """
+from collections import Counter
 from importlib.metadata import version
 from pathlib import Path
 import re
@@ -12,6 +13,7 @@ from .dependency_assessment import POLICY, assess, verify, strict_timestamp
 from .dependency_inventory import validate_inventory
 from .durable_workflow import digest
 from .intelligence_cli import CatalogBatch, prepare_inputs
+from .product_receipt import R3_REASONS
 
 PINS={"packaging":"25.0","semantic-version":"2.10.0","packageurl-python":"0.17.6"}
 KINDS=("advisories","cve_records","osv")
@@ -89,7 +91,15 @@ def assess_cases(report,selected,restricted,catalog,snapshot,physical,config):
             require(body["policy"]==config["policy"] and body["review_required"] is True
                     and body["catalog_database_sha256"]==physical and body["as_of"]==config["as_of"],
                     "R3 assessment binding differs")
+            counts=Counter()
+            for record in body["advisory_results"]:
+                codes=record["reason_codes"]
+                for reason in codes[:2]:
+                    counts[reason if reason in R3_REASONS else "other_bounded_reason"]+=1
+            if not selectors:
+                counts["missing_exact_records"]=1
             result[key].update(status="verified_assessment",aggregate=body["aggregate"],
+                               reason_counts=dict(counts),
                                assessment_sha256=receipt["sha256"],input_sha256=body["input_sha256"],
                                catalog_records=len(selectors),policy=body["policy"],
                                as_of=body["as_of"])

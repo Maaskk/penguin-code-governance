@@ -57,6 +57,9 @@ def replay(folder,operational,catalog):
                 "A4 dependency evidence differs")
         new=build(result)
         validate(new,report)
+        v2=build(result,intelligence=True)
+        validate(v2,report)
+        persist(folder,role+"-intelligence",v2)
         require(new["receipt"]["report_binding"]==old["report_binding"],"Original report binding changed")
         completed=[x for x in evidence.values() if x["status"]=="verified_assessment"]
         require(completed and all(x["policy"]==POLICY and x["as_of"] is None for x in completed),
@@ -66,7 +69,8 @@ def replay(folder,operational,catalog):
                      "assessment_status_counts":dict(Counter(x["aggregate"] for x in completed)),
                      "tool_status_counts":dict(Counter(x["status"] for x in evidence.values())),
                      "exact_catalog_records":sum(x["catalog_records"] for x in completed),
-                     "a4_evidence_matched":True,"product_receipt_v1_valid":True,
+                     "reason_counts":dict(sum((Counter(x["reason_counts"]) for x in completed),Counter())),
+                     "a4_evidence_matched":True,"product_receipt_v1_valid":True,"product_receipt_v2_valid":True,
                      "automatic_decisions":0}
     require(accepted_reports(operational)==(reports,pipeline) and hashfile(catalog)==physical,
             "Historical scanner or catalog evidence changed")
@@ -114,7 +118,7 @@ def accept(folder,python,operational,catalog):
         result["suites_total"]=len(rows)
         result["suites"]=rows
         result["failed_suites"]=[x["suite"] for x in rows if not x["passed"]]
-        if result["tests_total"]!=145 or result["failed_suites"]:
+        if result["tests_total"]!=146 or result["failed_suites"]:
             result["replay"]={"status":"blocked"}
             return result
         output=folder/"replay";output.mkdir(mode=0o700)

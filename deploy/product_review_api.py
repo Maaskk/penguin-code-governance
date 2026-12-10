@@ -37,7 +37,9 @@ async def ingest(key:str,request:Request):
             body,cases=validate(envelope,report)
             restricted=secret_paths(report,db)
             for r in body["cases"]:
-                if cases[r["id"]]["paths"]&restricted and r["semantic_status"]=="syntactic_observation":
+                if (cases[r["id"]]["paths"]&restricted or cases[r["id"]]["restricted"]) and (
+                        r["semantic_status"]=="syntactic_observation" or
+                        r.get("dependency_intelligence",{}).get("status","restricted")!="restricted"):
                     raise ValueError("Restricted source evidence")
         except (ValueError,TypeError,KeyError,AttributeError,RecursionError):
             raise HTTPException(422,"Invalid or restricted product receipt")

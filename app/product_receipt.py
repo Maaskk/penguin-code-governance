@@ -13,6 +13,18 @@ else:
     from product_governance import GUIDANCE
 
 SCHEMA="appsec.product-review-receipt.v1"
+R3_SCHEMA="appsec.product-review-receipt.v2"
+R3_POLICY="dependency-assessment-identity-time-v3"
+R3_STATUSES={"no_exact_candidate","restricted","unsupported_advisory_identity","deferred_selector_budget","verified_assessment"}
+R3_AGGREGATES={"affected_range_match","conflict","unknown","evaluated_nonmatch","inactive_record"}
+R3_REASONS={"invalid_withdrawal_date","withdrawal_as_of_required","withdrawal_after_as_of","withdrawn",
+    "incomplete_affected_projection","raw_affected_data_missing","malformed_or_contradictory_osv",
+    "package_identity_not_established","supported_osv_evidence","unsupported_or_incomplete_osv",
+    "malformed_nvd","rejected","configuration_and_bound_target_match","complete_relevant_configuration_nonmatch",
+    "target_or_environment_unresolved","unsupported_or_invalid_nvd","component_identity_unknown",
+    "unsupported_source_projection","reviewed_mapping_missing","complete_configuration_missing",
+    "component_mapping_context_missing","missing_exact_records","other_bounded_reason"}
+
 STAGES=["A1_intake","A2_correlate","A3_investigate","A4_review"]
 STATUSES={"syntactic_observation","insufficient_evidence","not_routed","restricted","budget_deferred"}
 OBSERVATIONS={"assert_statement","weak_digest_named_call","weak_digest_literal_only",
@@ -75,7 +87,7 @@ def case_bindings(report):
     return cases
 
 
-def build(result):
+def build(result,*,intelligence=False):
     require(result["status"]=="review_ready" and result["completed"]==STAGES
             and result["review_required"] is True and result["production_approved"] is False)
     a2=result["outputs"]["A2_correlate"]
@@ -95,12 +107,57 @@ def build(result):
                      "catalog_receipts":sorted(set(i["lookup_receipts"])),
                      "attention":q["attention"],"guidance":q["guidance"]["code"]})
     contract=result["contract"]
-    body={"schema":SCHEMA,"repo":contract["repository"],"commit":contract["commit"],
+    if intelligence:
+        require("dependency_intelligence" in contract)
+        evidence=a3["dependency_intelligence"]
+        require(set(evidence)=={c["id"] for c in selected.values() if c["kind"]=="dependency_observation"}
+                and {q["case"]:q["dependency_intelligence"] for q in a4["queue"] if "dependency_intelligence" in q}==evidence)
+        for row in rows:
+            if row["id"] in evidence:
+                row["dependency_intelligence"]=evidence[row["id"]]
+    body={"schema":R3_SCHEMA if intelligence else SCHEMA,"repo":contract["repository"],"commit":contract["commit"],
           "report_binding":contract["report_binding"],"bundle_sha256":contract["bundle_sha256"],
           "catalog_sha256":contract["catalog_sha256"],"snapshot":contract["snapshot"],
           "runtime_sha256":contract["runtime_sha256"],"total_cases":a2["total_cases"],
           "deferred_cases":a2["deferred_cases"],"cases":rows,"review_required":True}
     return {"sha256":digest(body),"receipt":body}
+
+
+def validate_intelligence(row,report,case):
+    from datetime import datetime
+    base={"status","applicability","review_required"}
+    require(isinstance(row,dict) and base<=set(row) and row["status"] in R3_STATUSES
+            and row["applicability"]=="not_assessed" and row["review_required"] is True)
+    if row["status"]!="verified_assessment":
+        require(set(row)==base)
+        return
+    require(set(row)==base|{"aggregate","assessment_sha256","input_sha256","catalog_records","policy","as_of","reason_counts"}
+            and row["aggregate"] in R3_AGGREGATES and row["policy"]==R3_POLICY
+            and type(row["catalog_records"]) is int and 0<=row["catalog_records"]<=100)
+    for key in ("assessment_sha256","input_sha256"):
+        require(isinstance(row[key],str) and HASH.fullmatch(row[key]))
+    cutoff=row["as_of"]
+    if cutoff is not None:
+        require(isinstance(cutoff,str) and len(cutoff)<=32 and re.fullmatch(
+            r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]{1,6})?(?:Z|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])",cutoff)
+            and not cutoff.endswith("-00:00"))
+        datetime.fromisoformat(cutoff.replace("Z","+00:00"))
+    reasons=row["reason_counts"]
+    require(isinstance(reasons,dict) and 0<len(reasons)<=len(R3_REASONS) and set(reasons)<=R3_REASONS
+            and all(type(v) is int and 0<v<=100 for v in reasons.values()))
+    count=row["catalog_records"]
+    require((count==0 and reasons=={"missing_exact_records":1} and row["aggregate"]=="unknown")
+            or (count>0 and "missing_exact_records" not in reasons and 0<sum(reasons.values())<=2*count))
+    # Independently require a unique native observation with an exact linked
+    # component and matching installed version. This does not attest the digest.
+    inv=report["dependency_inventory"]
+    native=[r["source_ref"] for r in case["refs"] if r["tool"]=="trivy-native"]
+    require(len(native)==1)
+    links=[r["component_ref"] for r in inv["candidate_links"] if r["vulnerability_ref"]==native[0]]
+    vulnerabilities=[r for r in inv["vulnerabilities"] if r["source_ref"]==native[0]]
+    components=[r for r in inv["components"] if r["source_ref"] in links]
+    require(len(links)==len(vulnerabilities)==len(components)==1 and bool(components[0]["version"])
+            and components[0]["version"]==vulnerabilities[0]["package"]["installed_version"])
 
 
 def validate(envelope,report):
@@ -109,7 +166,7 @@ def validate(envelope,report):
     body=envelope["receipt"]
     require(isinstance(body,dict) and set(body)=={"schema","repo","commit","report_binding","bundle_sha256",
         "catalog_sha256","snapshot","runtime_sha256","total_cases","deferred_cases","cases","review_required"})
-    require(envelope["sha256"]==digest(body) and body["schema"]==SCHEMA and body["review_required"] is True)
+    require(envelope["sha256"]==digest(body) and body["schema"] in (SCHEMA,R3_SCHEMA) and body["review_required"] is True)
     require(body["repo"]==report["repo"] and body["commit"]==report["commit"] and body["report_binding"]==binding(report))
     for k in ("report_binding","bundle_sha256","catalog_sha256","snapshot","runtime_sha256"):
         require(isinstance(body[k],str) and HASH.fullmatch(body[k]))
@@ -120,12 +177,16 @@ def validate(envelope,report):
             body["deferred_cases"]==len(cases)-len(rows))
     seen=set()
     for r in rows:
-        require(isinstance(r,dict) and set(r)=={"id","refs","semantic_status","observations","citation_ids",
-            "catalog_receipts","attention","guidance"})
+        fields={"id","refs","semantic_status","observations","citation_ids","catalog_receipts","attention","guidance"}
+        require(isinstance(r,dict) and fields<=set(r)<=fields|{"dependency_intelligence"})
         ident=r["id"]
         require(isinstance(ident,str) and ident in cases and ident not in seen)
         seen.add(ident)
         c=cases[ident]
+        has_intel=body["schema"]==R3_SCHEMA and c["kind"]=="dependency_observation"
+        require(("dependency_intelligence" in r)==has_intel)
+        if has_intel:
+            validate_intelligence(r["dependency_intelligence"],report,c)
         require(encode(r["refs"])==encode(c["refs"]))
         require(r["semantic_status"] in STATUSES and r["guidance"] in GUIDANCE and
                 r["attention"] in ("known_exploitation_reference","scanner_priority_review"))
@@ -156,6 +217,8 @@ def visible(envelope,report,restricted_paths):
                  legacy_case=c["legacy_case"],review_required=True,applicability="not_assessed")
         if restricted:
             row.update(semantic_status="restricted",observations=[],citation_ids=[],guidance="secret")
+            if "dependency_intelligence" in row:
+                row["dependency_intelligence"]={"status":"restricted","applicability":"not_assessed","review_required":True}
         row["guidance_text"]=GUIDANCE[row["guidance"]]
         rows.append(row)
     # The original digest identifies the stored receipt, not this redacted view.

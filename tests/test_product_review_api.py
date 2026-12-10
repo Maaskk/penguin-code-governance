@@ -159,3 +159,56 @@ class ProductReviewAPI(unittest.TestCase):
                 append_receipt(target,key,report,current,set())
             self.assertEqual(file_identity(target),before)
             self.assertEqual(file_identity(source),original)
+
+
+    def test_r3_v2_publication_scope_replay_and_restriction(self):
+        from copy import deepcopy
+        from app.dependency_inventory import project
+        from test_dependency_inventory import fixture_payloads
+        _,report=self.fixture()
+        report["dependency_inventory"]=project(fixture_payloads())
+        # Use same path for native observation and restricted companion.
+        # Fixture payload is rebuilt rather than mutating the validated projection.
+        payload=fixture_payloads()
+        native=json.loads(payload["trivy"][0])
+        native["Results"][0]["Target"]="Example.java"
+        payload["trivy"]=(json.dumps(native).encode(),0)
+        report["dependency_inventory"]=project(payload)
+        key=store.publish(report)
+        path="/api/workspace/"+key+"/product-reviews"
+        old=self.receipt_payload(report)
+        old["receipt"]["total_cases"]=2
+        old["receipt"]["deferred_cases"]=1
+        old["sha256"]=digest(old["receipt"])
+        body=deepcopy(old)
+        body["receipt"]["schema"]="appsec.product-review-receipt.v2"
+        ident,c=next((i,c) for i,c in case_bindings(report).items() if c["kind"]=="dependency_observation")
+        evidence={"status":"verified_assessment","applicability":"not_assessed","review_required":True,
+                  "aggregate":"unknown","assessment_sha256":"1"*64,"input_sha256":"2"*64,
+                  "catalog_records":1,"policy":"dependency-assessment-identity-time-v3","as_of":None,
+                  "reason_counts":{"reviewed_mapping_missing":1}}
+        body["receipt"]["cases"].append({"id":ident,"refs":c["refs"],"semantic_status":"not_routed",
+             "observations":[],"citation_ids":[],"catalog_receipts":[],"attention":"scanner_priority_review",
+             "guidance":"dependency","dependency_intelligence":evidence})
+        body["receipt"]["deferred_cases"]=0
+        body["sha256"]=digest(body["receipt"])
+        with patch.dict(os.environ,REVIEW_ENGINE_PUBLISHERS="writer,reader,other"):
+            self.assertEqual(self.post(path,old).status_code,200)
+            self.assertEqual(self.post(path,body,"reader").status_code,403)
+            self.assertEqual(self.post(path,body,"other").status_code,404)
+            accepted=self.post(path,body)
+            self.assertEqual(accepted.status_code,200,accepted.text)
+            self.assertEqual(self.post(path,body).json(),accepted.json())
+            bad=deepcopy(body)
+            bad["receipt"]["cases"][-1]["dependency_intelligence"]["reason_counts"]={"injected_raw_text":1}
+            bad["sha256"]=digest(bad["receipt"])
+            self.assertEqual(self.post(path,bad).status_code,422)
+            items=self.api.get(path,auth=("reader",self.password)).json()["items"]
+            self.assertEqual(len(items),2)
+            self.assertEqual(items[0]["cases"][-1]["dependency_intelligence"],evidence)
+            self.assertNotIn("dependency_intelligence",items[1]["cases"][0])
+            self.assertEqual(self.api.get(path,auth=("other",self.password)).status_code,404)
+            self.fixture("gitleaks")
+            restricted=self.api.get(path,auth=("reader",self.password)).json()["items"][0]["cases"][-1]
+            self.assertEqual(restricted["dependency_intelligence"],{"status":"restricted","applicability":"not_assessed","review_required":True})
+            self.assertEqual(self.post(path,body).status_code,422)

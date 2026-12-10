@@ -40,6 +40,11 @@ class ProductR3RuntimeTest(unittest.TestCase):
         self.assertEqual(result["model_requests"],0)
         report=load_bundle(self.f.bundle,"fixture/repo",self.f.commit)
         validate(build(result),report)
+        v2=build(result,intelligence=True)
+        validate(v2,report)
+        self.assertEqual(next(r for r in v2["receipt"]["cases"] if r["id"]==key)["dependency_intelligence"],evidence)
+        self.assertIn("supported_osv_evidence",evidence["reason_counts"])
+        self.assertIn("reviewed_mapping_missing",evidence["reason_counts"])
         with patch("app.product_intelligence_runtime.assess_cases",side_effect=AssertionError("no repeat")):
             again=self.f.invoke(intelligence=True,as_of="2026-12-10T00:00:00Z")
         self.assertEqual(again["executed_stages_this_invocation"],[])
@@ -67,3 +72,23 @@ class ProductR3RuntimeTest(unittest.TestCase):
                               hashfile(self.f.catalog),configuration(None))
         self.assertEqual(rows[case["id"]]["status"],"restricted")
         self.assertNotIn("assessment_sha256",rows[case["id"]])
+
+
+    def test_v2_reason_allowlist_and_scope(self):
+        from copy import deepcopy
+        from app.product_receipt import digest,visible
+        result=self.f.invoke(intelligence=True)
+        report=load_bundle(self.f.bundle,"fixture/repo",self.f.commit)
+        key=self.native(result)["id"]
+        envelope=build(result,intelligence=True)
+        for change in ({"reason_counts":{"raw private prose":1}},{"applicability":"confirmed"},
+                       {"catalog_records":True},{"assessment_sha256":"bad"}):
+            bad=deepcopy(envelope)
+            row=next(r for r in bad["receipt"]["cases"] if r["id"]==key)
+            row["dependency_intelligence"].update(change)
+            bad["sha256"]=digest(bad["receipt"])
+            with self.assertRaises(ValueError):
+                validate(bad,report)
+        view=visible(envelope,report,{self.native(result)["file"]})
+        row=next(r for r in view["cases"] if r["id"]==key)
+        self.assertEqual(row["dependency_intelligence"],{"status":"restricted","applicability":"not_assessed","review_required":True})
