@@ -303,6 +303,7 @@ def main():
     p.add_argument("--head",required=True)
     p.add_argument("--review-id",required=True)
     p.add_argument("--authorize-local-human-review",action="store_true",required=True)
+    p.add_argument("--enrichment",type=Path,help="Read verified enriched evidence alongside original human session")
     p.add_argument("--decision-file",type=Path)
     p.add_argument("--reviewer")
     p.add_argument("--authorize-operator-decision",action="store_true")
@@ -312,11 +313,15 @@ def main():
     try:
         require(bool(a.decision_file)==bool(a.authorize_operator_decision)==bool(a.reviewer),
                 "Decision file, reviewer and separate explicit consent must be supplied together")
+        require(not (a.enrichment and a.decision_file),"Evidence overlay is read-only; decisions use original session")
         if a.decision_file:
             require(sys.stdin.isatty(),"Interactive terminal required")
             doc=decision_input(a.decision_file)
             result=record(*args,doc,a.reviewer,getpass.getpass("Existing reviewer password: "),
                           consent=a.authorize_operator_decision)
+        elif a.enrichment:
+            from benchmark.enriched_review import overlay
+            result=overlay(a.enrichment,*args,consent=True)
         else:
             result=snapshot(*args)
     except KeyboardInterrupt:
@@ -325,7 +330,7 @@ def main():
         result={"status":"incomplete","reason":type(exc).__name__,
                 "production_approved":False,"automatic_retry_authorized":False}
     print(json.dumps(result,indent=2))
-    return 0 if result["status"] in ("verified_read_only","operator_decision_recorded") else 2
+    return 0 if result["status"] in ("verified_read_only","verified_read_only_overlay","operator_decision_recorded") else 2
 
 
 if __name__=="__main__":

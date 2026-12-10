@@ -365,5 +365,66 @@ class PullRequestTest(unittest.TestCase):
                 self.assertEqual(c.get("/api/workspace/pr-reviews/list").status_code,403)
 
 
+    def test_enrichment_preserves_actual_session_events_and_later_decisions(self):
+        from app.pr_remote import scope,currentness_receipt
+        from app.trusted_pr import minimal_metadata
+        from benchmark.local_review import prepare
+        from benchmark.terminal_review import snapshot,record
+        from benchmark.enriched_review import enrich,overlay
+        from app.workspace_recovery import file_identity
+        previous_umask=os.umask(0o077)
+        try:
+            # Simulate a historical runtime identity without rewriting any
+            # already sealed artifact. Actual scanner processes are fixtures.
+            with patch("app.product_runtime.runtime_hash",return_value="a"*64):
+                self.assertEqual(self.invoke()["status"],"review_ready")
+            head=self.revisions["introduced"]
+            dossier,reports=load_completed(self.job,REPO,7,head)
+            expected=scope(dossier["pr"])
+            receipt=currentness_receipt(expected,minimal_metadata(expected))
+            sys.path[:0]=[str(ROOT/"app"),str(ROOT/"deploy")]
+            import store,pr_store
+            source=self.root/"enrichment-source.sqlite"
+            with patch.object(store,"DB",source):
+                result=pr_store.admit(dossier,reports,currentness=receipt)
+                source.chmod(0o600)
+            session=self.root/"enrichment-session"
+            args=(self.job,source,session,REPO,7,head,result["id"])
+            original=file_identity(source)
+            with patch.object(store,"DB",source),patch.dict(os.environ,{}):
+                target,_=prepare(*args,"reviewer","long-fixture-password-123")
+                initial=snapshot(*args)
+                fid=initial["reports"]["ordinary"]["cases"][0]["id"]
+                decision={"case":fid,"expected_version":0,"status":"deferred","priority":"warning",
+                          "reason":"SYNTHETIC FIXTURE: first review"}
+                record(*args,decision,"reviewer","long-fixture-password-123",consent=True)
+                before=file_identity(target)
+                output=self.root/"enriched";output.mkdir(mode=0o700)
+                enriched=enrich(output,*args,consent=True)
+                self.assertEqual(enriched["status"],"verified_local_copy")
+                self.assertEqual(enriched["human_events_preserved"],1)
+                self.assertEqual(enriched["matched_replay_cases"],1)
+                self.assertEqual(file_identity(target),before)
+                self.assertEqual(enriched["current_decision_counts"],{"deferred":1})
+                frozen=file_identity(output/"workspace.sqlite")
+                decision.update(expected_version=1,reason="SYNTHETIC FIXTURE: second review")
+                record(*args,decision,"reviewer","long-fixture-password-123",consent=True)
+                view=overlay(output,*args,consent=True)
+                self.assertEqual(view["human_events_at_enrichment"],1)
+                self.assertEqual(view["current_session_human_events"],2)
+                self.assertEqual(view["triage_queue"][0]["target_version"],2)
+                self.assertEqual(view["decision_target_session"],"original_review_session")
+                self.assertEqual(file_identity(output/"workspace.sqlite"),frozen)
+                self.assertEqual(file_identity(source),original)
+                self.assertEqual(len(self.calls),2)
+                self.assertNotIn("SYNTHETIC FIXTURE",str(view))
+                with self.assertRaises(ValueError):
+                    enrich(output,*args,consent=True)
+                with self.assertRaises(ValueError):
+                    overlay(output,*args[:-1],"f"*64,consent=True)
+        finally:
+            os.umask(previous_umask)
+
+
 # Avoid unittest discovering the imported fixture class as another suite.
 del Fixture

@@ -16,8 +16,7 @@ import tempfile
 from app.durable_workflow import digest,encode
 from app.product_pr import load_completed
 from app.product_receipt import build,validate,visible,encode as receipt_encode
-from app.product_runtime import run,hashfile
-from app.source_evidence import GitEvidence
+from app.product_runtime import run,hashfile,runtime_hash
 from app.trusted_pr import worker_environment
 from app.workspace_recovery import (backup,restore,verify,private_dir,private_file,
                                     file_identity,connect_read,inspect,sync_file)
@@ -25,7 +24,7 @@ from benchmark.local_review import source_binding
 from benchmark.semantic_replay import replay
 from benchmark.terminal_review import snapshot,triage_queue
 from benchmark.verify_private_pr import verify_admission
-from benchmark.product_cycle import persist
+from benchmark.product_cycle import persist,read_doc
 
 PUBLISHER="local-semantic-replay-operator"
 TABLES={"reports","events","users","scopes","product_reviews","pr_reviews",
@@ -111,6 +110,7 @@ def compare_replay(envelope,report,observed,selected,runtime,restricted):
 def enrich(folder,job,database,session,repo,number,head,review_id,*,consent=False):
     require(consent is True,"Explicit local copy publication consent required")
     folder=private_dir(folder); job=private_dir(job)
+    require(not any(folder.iterdir()),"New empty output directory required")
     database=private_file(database); session=private_dir(session)
     target=private_file(session/"workspace.sqlite")
     require(folder not in (job,session,database.parent) and job not in folder.parents and session not in folder.parents,
@@ -193,6 +193,72 @@ def enrich(folder,job,database,session,repo,number,head,review_id,*,consent=Fals
                            "syntax_not_exploitability","historical_not_live_currentness","no_automatic_closure"]}
     persist(folder,"receipt",result)
     return result
+
+
+def overlay(folder,job,database,session,repo,number,head,review_id,*,consent=False):
+    """Join a verified immutable enriched receipt to the *current* human session.
+
+    The enriched copy is frozen; the original session remains the decision
+    target. Later human events in that session are deliberately not discarded.
+    No source replay or worker execution on this read-only path.
+    """
+    require(consent is True,"Explicit local evidence overlay consent required")
+    folder=private_dir(folder)
+    summary_path=private_file(folder/"receipt.json",2*1024*1024)
+    worker_path=private_file(folder/"worker-receipt.json",256*1024)
+    copy=private_file(folder/"workspace.sqlite")
+    target=private_file(private_dir(session)/"workspace.sqlite")
+    database=private_file(database)
+    require(not copy.samefile(target) and not copy.samefile(database),"Independent enriched copy required")
+    for p in (copy,target,database):
+        quiet(p)
+    identities={p:file_identity(p) for p in (summary_path,worker_path,copy,target,database)}
+    doc=read_doc(summary_path)
+    require(doc["schema"]=="appsec.enriched-review.v1" and doc["status"]=="verified_local_copy"
+            and doc["workspace_review_id"]==review_id and doc["head"]==head
+            and doc["workspace_sha256"]==identities[copy]["sha256"]
+            and doc["production_approved"] is False and doc["new_receipts"]==1
+            and doc["historical_receipts_preserved"]==2
+            and all(doc[k] is True for k in ("source_unchanged","session_unchanged","catalog_unchanged")),
+            "Enriched copy identity differs")
+    checkpoint=folder/"session-backup"
+    sealed=verify(checkpoint)
+    envelope=read_doc(worker_path)
+    require(envelope["sha256"]==doc["new_receipt_sha256"]
+            and envelope["receipt"]["runtime_sha256"]==doc["worker_runtime_sha256"]==runtime_hash(),
+            "Current worker receipt identity differs; new enrichment required")
+    with worker_environment():
+        live=snapshot(job,database,session,repo,number,head,review_id)
+        _,reports=load_completed(job,repo,number,head)
+        report,old=reports["ordinary"]
+        require(old["sha256"]==doc["original_receipt_sha256"]
+                and all(envelope["receipt"][k]==old["receipt"][k] for k in
+                        ("repo","commit","report_binding","bundle_sha256","catalog_sha256","snapshot","total_cases","deferred_cases")),
+                "Original and enriched report scope differs")
+        validate(envelope,report)
+        audit=verify_admission(job,copy,repo,number,head,review_id)
+        run_id=live["reports"]["ordinary"]["run_id"]
+        require(audit["reports"]["ordinary"]["run_id"]==run_id and
+                audit["human_events"]==doc["human_events_preserved"],"Frozen copy scope differs")
+        with closing(connect_read(checkpoint/"workspace.sqlite")) as a,closing(connect_read(copy)) as b:
+            a.execute("BEGIN");b.execute("BEGIN")
+            compare_rows(inventory(a),inventory(b),run_id,envelope)
+        restricted={r["file"] for r in reports["restricted"][0]["findings"]}
+        view=visible(envelope,report,restricted)
+        queue=triage_queue(live["reports"]["ordinary"]["cases"],view)
+        require(verify(checkpoint)==sealed and
+                snapshot(job,database,session,repo,number,head,review_id)==live and
+                all(file_identity(p)==v for p,v in identities.items()),"Overlay inputs changed")
+    return {"schema":"appsec.enriched-review-overlay.v1","status":"verified_read_only_overlay",
+            "workspace_review_id":review_id,"head":head,"original_receipt_sha256":old["sha256"],
+            "new_receipt_sha256":envelope["sha256"],"human_events_at_enrichment":doc["human_events_preserved"],
+            "current_session_human_events":live["session_human_events"],
+            "current_decision_counts":live["reports"]["ordinary"]["current_decision_counts"],
+            "triage_queue":queue,"decision_target_session":"original_review_session",
+            "source_unchanged":True,"session_unchanged":True,"enriched_copy_unchanged":True,
+            "scanner_invocations":0,"model_requests":0,"external_writes":0,"automatic_decisions":0,
+            "production_approved":False,"limitations":["local_consistency_not_attestation",
+            "syntax_not_exploitability","historical_not_live_currentness","no_automatic_decisions"]}
 
 
 def main():
