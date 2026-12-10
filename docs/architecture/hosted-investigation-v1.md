@@ -26,3 +26,11 @@ HTTP status, fixed diagnostic categories and reported usage if validated. No
 raw provider message or credential is retained. A rejected HTTP 200 response
 is distinguished from transport failure when possible. Existing failed runs
 can be inspected through their private planner.json, without retrying.
+
+## Operator TLS settings
+The hosted acceptance CLI preserves SSL_CERT_FILE and SSL_CERT_DIR from the
+trusted operator environment only for the scoped provider call. The scanner,
+unit-test subprocesses and local workflow remain isolated. No proxy variables
+or unrelated credentials are restored. Standard HTTPS certificate and hostname
+verification remains enabled; this does not bypass TLS validation. A prior
+attempt lacking HTTP status does not prove a certificate failure.

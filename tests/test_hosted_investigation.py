@@ -94,3 +94,10 @@ class HostedInvestigationTest(unittest.TestCase):
             self.assertEqual(decision["diagnostic"],{"category":"transport_error","exception_type":"TimeoutError"})
             self.assertNotIn("private-fixture-message",json.dumps(decision))
             conn.return_value.request.assert_called_once()
+
+    def test_hosted_environment_preserves_only_provider_and_ca_settings(self):
+        from benchmark.hosted_investigation_acceptance import hosted_environment
+        original=dict(ENV,SSL_CERT_FILE="/trusted/ca.pem",SSL_CERT_DIR="/trusted/certs",
+                      HTTPS_PROXY="private-proxy",GITHUB_TOKEN="private-token",PYTHONPATH="other")
+        result=hosted_environment(original)
+        self.assertEqual(result,dict(ENV,SSL_CERT_FILE="/trusted/ca.pem",SSL_CERT_DIR="/trusted/certs"))

@@ -18,6 +18,13 @@ from benchmark.next_acceptance import failure
 from benchmark.release_rehearsal import ROOT
 
 ENV_KEYS=("GROQ_API_KEY","APPSEC_HOSTED_OPT_IN","APPSEC_PUBLIC_BENCHMARK_CONSENT","APPSEC_GROQ_FREE_CONFIRMED")
+TLS_KEYS=("SSL_CERT_FILE","SSL_CERT_DIR")
+
+
+def hosted_environment(environ):
+    # Trusted operator certificate configuration only, scoped to HTTPS.
+    # Do not preserve proxy settings, GitHub credentials, or arbitrary env.
+    return {k:environ[k] for k in ENV_KEYS+TLS_KEYS if k in environ}
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
@@ -26,7 +33,7 @@ def main():
     p.add_argument("--authorize-hosted-planner",action="store_true")
     a=p.parse_args()
     mode="hosted" if a.authorize_hosted_planner else "offline_policy"
-    credentials={k:os.environ[k] for k in ENV_KEYS if k in os.environ} if mode=="hosted" else {}
+    credentials=hosted_environment(os.environ) if mode=="hosted" else {}
     os.umask(0o077)
     folder=Path(tempfile.mkdtemp(prefix="hosted-investigation-",dir=private_dir(Path.home()/".penguin-experiments")))
     print("Evidence: "+str(folder),file=sys.stderr,flush=True)
@@ -61,7 +68,7 @@ def main():
                                      "-p","test_hosted_investigation.py","-v"],cwd=ROOT,stdout=log,
                                      stderr=subprocess.STDOUT,timeout=120)
             require(proc.returncode==0,"Planner tests failed")
-            result["unit_tests"]=10
+            result["unit_tests"]=11
             result["phase"]="planner"
             print("CHECK "+mode+" investigation",file=sys.stderr,flush=True)
             with VerifiedDatabase(a.catalog,expected_sha256=x["envelopes"][-1]["receipt"]["catalog_sha256"]) as session:
