@@ -35,7 +35,7 @@ def accepted(cycle):
             "Expected exact historical accepted cycle")
     gate=private_dir(cycle/"gate")
     # New follow-up tests belong to the next engine, not the historical gate.
-    suites=tuple(s for s in SUITES if s!="test_followup_acceptance")
+    suites=tuple(s for s in SUITES if s not in ("test_followup_acceptance","test_intelligence_resolution"))
     require(len(suites)==48,"Expected historical suite inventory")
     receipt=verify(gate,ENGINE,suites)
     require(receipt["tests_passed"]==269 and receipt["suites_passed"]==48
