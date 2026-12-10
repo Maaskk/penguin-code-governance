@@ -1,0 +1,16 @@
+{
+  "mode": "authored_offline_fixture",
+  "verified": true,
+  "tampering_rejected": {
+    "scope": true,
+    "source": true,
+    "catalog_snapshot": true,
+    "input": true,
+    "physical_digest": true
+  },
+  "inventory_unchanged": true,
+  "assessment_sha256": "a3687fde99d037812f32be67958ecce40d7d3da04d6b2411c3f14c695257d3ea",
+  "original_source_sha256": "b429520dc71315c79502309432b9de081ef5f731eba3919cf230f426bd4070a3",
+  "catalog_mode": "authored logical identifier; no database used",
+  "admitted_report_mode": "authored report wrapper; not operational server admission"
+}

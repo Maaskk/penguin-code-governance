@@ -1,4 +1,6 @@
 __pycache__/
+.venv-intelligence/
+intelligence-output/
 
 node_modules/
 .venv/
