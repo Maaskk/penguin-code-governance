@@ -154,14 +154,18 @@ def correlate(report):
 def source_anchor(source,case,restricted):
     if case["file"] in restricted or any(e["tool"]=="gitleaks" for e in case["evidence"]):
         return {"status":"restricted","citation":None}
-    if case["kind"]!="scanner_finding" or not all(e["tool"] in ("semgrep","bandit","pmd") for e in case["evidence"]):
+    route=route_for(case)
+    docker=route is not None and route[0]=="dockerfile"
+    allowed=("semgrep","bandit","pmd","trivy-iac") if docker else ("semgrep","bandit","pmd")
+    if case["kind"]!="scanner_finding" or not all(e["tool"] in allowed for e in case["evidence"]):
         return {"status":"not_source_location","citation":None}
     if source is None:
         return {"status":"checkout_not_supplied","citation":None}
-    if not case["line"]:
+    if not case["line"] and not docker:
         return {"status":"no_line","citation":None}
     try:
-        c=source.lookup(case["file"],case["line"],case["line"])
+        line=case["line"] or 1
+        c=source.lookup(case["file"],line,line)
         if not source.verify(c):
             return {"status":"unverified","citation":None}
         return {"status":"verified_location_not_semantics",

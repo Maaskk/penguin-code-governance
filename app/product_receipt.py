@@ -18,7 +18,11 @@ STATUSES={"syntactic_observation","insufficient_evidence","not_routed","restrict
 OBSERVATIONS={"assert_statement","weak_digest_named_call","weak_digest_literal_only",
     "shell_true","yaml_loader_named","pickle_load_named","eval_named_call","tls_verify_false",
     "sql_plus_expression","temporary_name_call","print_named_call","legacy_cipher_named_call",
-    "sql_named_call_other_argument","sql_local_may_dependency"}
+    "sql_named_call_other_argument","sql_local_may_dependency",
+    "urlopen_named_call","urlopen_literal_http_scheme","urlopen_literal_other_scheme","password_like_literal",
+    "docker_stage_user_missing","docker_stage_root_user","docker_stage_numeric_nonroot_user",
+    "docker_stage_named_or_dynamic_user","docker_stage_healthcheck_missing",
+    "docker_stage_healthcheck_disabled","docker_stage_healthcheck_declared"}
 HASH=re.compile(r"[0-9a-f]{64}")
 MAX_BYTES=262144
 

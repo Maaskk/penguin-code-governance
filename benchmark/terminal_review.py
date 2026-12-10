@@ -19,7 +19,7 @@ from app.durable_workflow import digest,encode
 from app.product_receipt import visible
 from app.product_governance import GUIDANCE
 from app.product_runtime import correlate
-from app.product_investigation import route_for,PY_RULES,JAVA_RULES
+from app.product_investigation import route_for,PY_RULES,JAVA_RULES,DOCKER_RULES,dockerfile_path
 from app.trusted_pr import worker_environment
 from app.workspace_recovery import private_dir,private_file,connect_read,file_identity
 from benchmark.local_review import check_session,guarded,require
@@ -98,7 +98,7 @@ def route_diagnostics(report,receipt,restricted_paths):
         path=case["file"]
         file_kind=("python" if path.endswith(".py") else "java" if path.endswith(".java")
                    else "yaml" if path.endswith((".yaml",".yml")) else "json" if path.endswith(".json")
-                   else "dockerfile" if Path(path).name.lower().startswith("dockerfile") else "other")
+                   else "dockerfile" if dockerfile_path(path) else "other")
         route=route_for(case)
         rules=[]
         for e in case["evidence"]:
@@ -106,7 +106,7 @@ def route_diagnostics(report,receipt,restricted_paths):
             tool=e["tool"]
             if tool=="bandit" and re.fullmatch(r"B[0-9]{3}",rule):
                 public_id=rule
-            elif tool=="trivy-iac" and re.fullmatch(r"AVD-[A-Z]{2,12}-[0-9]{4,8}",rule):
+            elif tool=="trivy-iac" and (rule in DOCKER_RULES or re.fullmatch(r"AVD-[A-Z]{2,12}-[0-9]{4,8}",rule)):
                 public_id=rule
             elif ((tool in ("semgrep","bandit") and rule in PY_RULES)
                     or (tool in ("semgrep","pmd") and rule in JAVA_RULES)):

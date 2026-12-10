@@ -15,6 +15,10 @@ GUIDANCE={
     "assert":"Do not rely on assertions for authorization or mandatory input validation; use explicit checks.",
     "cipher":"Determine the security requirement and replace legacy encryption with an appropriate authenticated encryption design.",
     "print":"Check diagnostic output for sensitive data; use controlled logging with redaction.",
+    "urlopen":"Verify URL provenance, allowed schemes and destinations, redirects and the network trust boundary; a named call alone does not establish unsafe access.",
+    "password_literal":"Review locally whether the password-like literal is a placeholder, comparison or real credential; never disclose it. Rotate a confirmed exposed credential.",
+    "docker_user":"Check the effective image user and deployment overrides; use an appropriate non-root identity and least privilege. A stage without USER may inherit an image user.",
+    "docker_healthcheck":"Check inherited image healthchecks and deployment probes. Add an appropriate healthcheck where required; absence of a stage directive is not proof of runtime unhealthiness.",
     "generic":"Verify the scanner claim, establish reachability and trust boundaries, remediate confirmed issues and re-scan."
 }
 

@@ -25,15 +25,21 @@ PY_RULES={
     "review-python-tls-disabled":"tls",
     "review-python-sql-concat":"sql",
     "review-python-mktemp":"temp",
-    "python-debug-output":"print",
+    "python-debug-output":"print", "B310":"urlopen", "B105":"password_literal",
 }
 JAVA_RULES={"weak-java-digest":"digest","WeakDigestLiteral":"digest",
             "review-java-sql-concat":"sql","review-java-des":"cipher"}
+DOCKER_RULES={"DS-0002":"docker_user","AVD-DS-0002":"docker_user","DS002":"docker_user",
+              "DS-0026":"docker_healthcheck","AVD-DS-0026":"docker_healthcheck","DS026":"docker_healthcheck"}
 OBSERVATIONS={
     "assert_statement","weak_digest_named_call","weak_digest_literal_only",
     "shell_true","yaml_loader_named","pickle_load_named","eval_named_call",
     "tls_verify_false","sql_plus_expression","temporary_name_call","print_named_call",
     "legacy_cipher_named_call","sql_named_call_other_argument","sql_local_may_dependency",
+    "urlopen_named_call","urlopen_literal_http_scheme","urlopen_literal_other_scheme",
+    "password_like_literal","docker_stage_user_missing","docker_stage_root_user",
+    "docker_stage_numeric_nonroot_user","docker_stage_named_or_dynamic_user",
+    "docker_stage_healthcheck_missing","docker_stage_healthcheck_disabled","docker_stage_healthcheck_declared",
 }
 STATUSES={"syntactic_observation","insufficient_evidence","not_routed","restricted","budget_deferred"}
 MAX_SEMANTIC_CASES=8
@@ -52,8 +58,68 @@ def flag(node,key,value):
     return any(k.arg==key and isinstance(k.value,ast.Constant) and k.value.value is value for k in node.keywords)
 
 
+PASSWORD_NAME=re.compile(r"(?:^|_)(?:password|passwd|pass|pwd|secret|token)(?:_|$)",re.I)
+URL_CALLS={"urllib.request.urlopen","urllib.request.urlretrieve","urllib.urlopen","urllib.urlretrieve",
+           "urllib2.urlopen","urllib2.Request","urllib.request.URLopener","urllib.request.FancyURLopener"}
+
+
+def imported_names(tree):
+    # Lexical import evidence only; no claim about control-flow or name binding.
+    names={}
+    for node in ast.walk(tree):
+        if isinstance(node,ast.Import):
+            for alias in node.names:
+                key=alias.asname or alias.name.split(".")[0]
+                value=alias.name if alias.asname else key
+                names.setdefault(key,set()).add(value)
+        elif isinstance(node,ast.ImportFrom) and node.level==0 and node.module:
+            for alias in node.names:
+                if alias.name!="*":
+                    names.setdefault(alias.asname or alias.name,set()).add(node.module+"."+alias.name)
+    return {k:next(iter(v)) for k,v in names.items() if len(v)==1}
+
+
+def password_target(node):
+    if isinstance(node,(ast.Name,ast.Attribute)):
+        return bool(PASSWORD_NAME.search(node.id if isinstance(node,ast.Name) else node.attr))
+    if isinstance(node,ast.Subscript) and isinstance(node.slice,ast.Constant) and isinstance(node.slice.value,str):
+        return bool(PASSWORD_NAME.search(node.slice.value))
+    return False
+
+
+def password_hits(tree,line):
+    hits=[]
+    def add(value,target):
+        if (isinstance(value,ast.Constant) and isinstance(value.value,str)
+                and value.value and value.lineno==line and password_target(target)):
+            hits.append(value)
+    for node in ast.walk(tree):
+        if isinstance(node,ast.Assign):
+            for target in node.targets:
+                add(node.value,target)
+        elif isinstance(node,ast.AnnAssign):
+            add(node.value,node.target)
+        elif isinstance(node,ast.Compare):
+            for left,right in zip([node.left]+node.comparators,node.comparators):
+                add(right,left)
+                add(left,right)
+        elif isinstance(node,ast.Dict):
+            for key,value in zip(node.keys,node.values):
+                if isinstance(key,ast.Constant) and isinstance(key.value,str) and PASSWORD_NAME.search(key.value):
+                    if isinstance(value,ast.Constant) and isinstance(value.value,str) and value.value and value.lineno==line:
+                        hits.append(value)
+    unique={id(n):n for n in hits}
+    if len(unique)!=1:
+        return None
+    node=next(iter(unique.values()))
+    return "password_like_literal",line,node.end_lineno
+
+
 def python_observation(raw,line,route):
     tree=ast.parse(raw.decode("utf-8"))
+    if route=="password_literal":
+        return password_hits(tree,line)
+    aliases=imported_names(tree) if route=="urlopen" else {}
     hits=[]
     for node in ast.walk(tree):
         if getattr(node,"lineno",None)!=line:
@@ -64,7 +130,17 @@ def python_observation(raw,line,route):
             continue
         n=name(node.func)
         obs=None
-        if route=="digest" and n in ("hashlib.md5","hashlib.sha1"):
+        if route=="urlopen":
+            first,sep,rest=n.partition(".")
+            resolved=aliases.get(first,first)+(sep+rest if sep else "")
+            if resolved in URL_CALLS:
+                obs="urlopen_named_call"
+                value=node.args[0] if node.args else next((k.value for k in node.keywords if k.arg=="url"),None)
+                if isinstance(value,ast.Constant) and isinstance(value.value,str):
+                    scheme=re.match(r"^([A-Za-z][A-Za-z0-9+.-]*):",value.value)
+                    if scheme:
+                        obs="urlopen_literal_http_scheme" if scheme[1].lower() in ("http","https") else "urlopen_literal_other_scheme"
+        elif route=="digest" and n in ("hashlib.md5","hashlib.sha1"):
             obs="weak_digest_named_call"
         elif route=="shell" and n=="subprocess.run" and flag(node,"shell",True):
             obs="shell_true"
@@ -118,6 +194,110 @@ def java_observation(raw,line,route):
         return (parts[0],first,last),sorted(set(additional))[:8]
 
 
+def dockerfile_path(path):
+    name=Path(path).name.lower()
+    return name=="dockerfile" or name.startswith("dockerfile.") or name.endswith(".dockerfile")
+
+
+def docker_stages(raw):
+    """Conservative lexical Dockerfile subset, not a build or image evaluator.
+
+    Reject heredocs, custom escape syntax, ONBUILD and uncertain continuations.
+    Stage ranges include every instruction; no inherited base-image assumptions.
+    """
+    if len(raw)>256*1024 or b"\0" in raw or b"\r" in raw.replace(b"\r\n",b""):
+        return None
+    lines=raw.decode("utf-8").splitlines()
+    if not 0<len(lines)<=2000:
+        return None
+    stages=[]; pending=None
+    allowed={"FROM","ARG","RUN","COPY","ADD","USER","HEALTHCHECK","WORKDIR","ENV","CMD",
+             "ENTRYPOINT","LABEL","EXPOSE","VOLUME","STOPSIGNAL","SHELL","MAINTAINER"}
+    for number,line in enumerate(lines,1):
+        if len(line)>4096:
+            return None
+        stripped=line.strip()
+        if re.match(r"#\s*escape\s*=",stripped,re.I):
+            return None
+        if not stripped or stripped.startswith("#"):
+            if pending is not None:
+                return None
+            continue
+        if "<<" in stripped:
+            return None
+        if pending is None:
+            first=number
+            text=stripped
+        else:
+            first,text=pending
+            text+=" "+stripped
+        if text.endswith("\\"):
+            if text.endswith("\\\\"):
+                return None
+            pending=(first,text[:-1])
+            continue
+        pending=None
+        match=re.fullmatch(r"([A-Za-z]+)\s+(.+)",text)
+        if not match:
+            return None
+        op,arg=match[1].upper(),match[2].strip()
+        if op not in allowed:
+            return None
+        if op=="FROM":
+            if stages:
+                stages[-1]["end"]=first-1
+            stages.append({"start":first,"end":len(lines),"instructions":[]})
+        elif not stages:
+            if op!="ARG":
+                return None
+        else:
+            stages[-1]["instructions"].append((op,arg,first,number))
+    return stages if pending is None and stages else None
+
+
+def docker_observation(raw,line,route):
+    stages=docker_stages(raw)
+    if not stages:
+        return None
+    if line==0:
+        if len(stages)!=1:
+            return None
+        stage=stages[0]
+    else:
+        selected=[s for s in stages if s["start"]<=line<=s["end"]]
+        if len(selected)!=1:
+            return None
+        stage=selected[0]
+    if stage["end"]-stage["start"]>=80:
+        return None
+    instructions=stage["instructions"]
+    if route=="docker_user":
+        values=[r[1] for r in instructions if r[0]=="USER"]
+        if not values:
+            obs="docker_stage_user_missing"
+        else:
+            value=values[-1]
+            if re.fullmatch(r"(?:root|0+)(?::[A-Za-z0-9_.-]+)?",value):
+                obs="docker_stage_root_user"
+            elif re.fullmatch(r"[1-9][0-9]*(?::[A-Za-z0-9_.-]+)?",value):
+                obs="docker_stage_numeric_nonroot_user"
+            else:
+                obs="docker_stage_named_or_dynamic_user"
+    elif route=="docker_healthcheck":
+        values=[r[1] for r in instructions if r[0]=="HEALTHCHECK"]
+        if not values:
+            obs="docker_stage_healthcheck_missing"
+        elif values[-1].upper()=="NONE":
+            obs="docker_stage_healthcheck_disabled"
+        elif re.search(r"(?:^|\s)CMD(?:\s|$)",values[-1],re.I):
+            obs="docker_stage_healthcheck_declared"
+        else:
+            return None
+    else:
+        return None
+    return obs,stage["start"],stage["end"]
+
+
 def route_for(case):
     routes=set()
     if case["kind"]!="scanner_finding":
@@ -129,6 +309,8 @@ def route_for(case):
             routes.add(("python",PY_RULES[rule]))
         elif case["file"].endswith(".java") and tool in ("semgrep","pmd") and rule in JAVA_RULES:
             routes.add(("java",JAVA_RULES[rule]))
+        elif dockerfile_path(case["file"]) and tool=="trivy-iac" and rule in DOCKER_RULES:
+            routes.add(("dockerfile",DOCKER_RULES[rule]))
     return next(iter(routes)) if len(routes)==1 else None
 
 
@@ -147,7 +329,8 @@ def inspect_case(source,case,anchor,*,allowed=True):
         return dict(result,status="insufficient_evidence")
     result["status"]="insufficient_evidence"
     try:
-        c=source.lookup(case["file"],case["line"],case["line"])
+        line=case["line"] or (1 if language=="dockerfile" else 0)
+        c=source.lookup(case["file"],line,line)
         if not source.verify(c) or {k:c[k] for k in CITATION_KEYS}!=anchor["citation"]:
             return result
         raw=source._git("cat-file","blob",c["blob"])
@@ -158,12 +341,15 @@ def inspect_case(source,case,anchor,*,allowed=True):
         extra=[]
         if language=="python":
             observation=python_observation(raw,case["line"],operation)
+        elif language=="dockerfile":
+            observation=docker_observation(raw,case["line"],operation)
         else:
             observation,extra=java_observation(raw,case["line"],operation)
         if not observation:
             return result
         obs,first,last=observation
-        if obs not in OBSERVATIONS or not first==case["line"] or not first<=last<first+80:
+        located=(first<=case["line"]<=last or case["line"]==0) if language=="dockerfile" else first==case["line"]
+        if obs not in OBSERVATIONS or not located or not first<=last<first+80:
             return result
         citations=[source.lookup(case["file"],first,last)]
         for n in extra:
