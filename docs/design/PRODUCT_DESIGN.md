@@ -1,0 +1,24 @@
+# Product design direction: evidence-first security operations
+
+Proposed visual direction, 2026-12-08. Penguin is our team name, not yet an approved product brand. Keep "Security workspace" as working title. Audience: AppSec engineers and developers reviewing immutable revisions, not a marketing landing page.
+
+## Audit of actual React branch b03f5dd
+
+Preserve authenticated same-origin React routes, keyboard palette, filters and pagination, Monaco, evidence checks, optimistic writes, audit history, retry-safe intake and classic fallback. The 1440 screenshot in docs/design/screenshots shows three equally styled boxes, large empty space, a generic brand symbol, no visual severity hierarchy, long unformatted hash and a verified-source 503. That screenshot is an honest failure state, not the showcase. Capture a second screenshot with real source. Hamza's progress log reports 203 tests (159 passed, 44 skipped), 7 root Node tests, 2 frontend tests, build/lint and 3 Chrome journeys; no Docker build or remote CI verification. These are reported prior results, not a new run.
+
+## Visual system
+
+- Neutral charcoal canvas #111317, nav #171a20, panel #191d24, raised #232933, border #343b46. Accent #a7baff reserved for current selection/actions; warn #e6b96a, error #ff9a9a, verified #82d9b4 only when evidence actually verified. No gradient/glow.
+- System sans initially (no network font); 13–14 body, 12 metadata, 23–26 title, monospace IDs/code. 4/8/12/16/24 spacing, 6px control radii, sharp tables, short line lengths. Compact density, visible keyboard focus, text alongside status color. Icons from local SVG geometry.
+- Persistent 220px grouped navigation, breadcrumb/context bar, compact page heading and inline state. Make lists feel like tools, not marketing cards. Large main content; semantic dividers, no ornamental metric blocks.
+- Investigation flagship: observation rail, large central exact source + original scanner claim, review inspector to the right. Source state prominent; source unavailable is not a clean scan. Keep raw reference expandable. Human decision separately labeled. On tablet inspector goes below; on mobile panels stack. Real evidence, not illustrations.
+- Inbox: one primary worklist, compact filters, clear row severity and status, repository and revision context. Agent Studio next iteration: actual invocation/receipt timeline, not JSON-first walls or fake animations. Vulnerability intelligence: searchable CVE/CWE/ASVS list and details, source freshness, aliases, CVSS provenance and unknown applicability. Real catalog API from integration branch required. Repository scans, pipeline, SBOM, release, compliance, provider management and reports remain separate functional views, not placeholder nav routes.
+- No invented company logos or counts. No premium/free tier decoration. Show meaningful empty, loading, stale, unauthorized, error, unavailable, blocked and success states. Never present scanner candidate as confirmed vulnerability.
+
+## Workflow and review gate
+
+Research references: https://github.com/Leonxlnx/taste-skill ; https://github.com/anthropics/skills/tree/main/skills/frontend-design ; https://playwright.dev/docs/test-snapshots ; https://linear.app/docs/inbox ; https://docs.github.com/en/code-security/concepts/code-scanning/code-scanning-alerts ; https://docs.sentry.io/product/issues/issue-details/ . Taste skill is optional for Codex; inspect its pinned source and scripts before installing. Its marketing-page advice should not override AppSec workbench UX. This repository-specific skill is self-contained and has no external executable dependency.
+
+Preview branch starts at Hamza b03f5dd (before 36 integration commits). No merge yet. First design candidate changes shell, inbox, investigation, shared styles, fixture capture. Keep all old route names and API mutations. Then integrate with current backend via coordinated merge, especially overlapping deploy/server.py, deploy/integration.py and Dockerfile. Review catalog/delegation APIs and DTOs, not blind overwrite. Capture both unavailable and verified-source room, inbox and Agent Studio at desktop/tablet/mobile; user and Hamza review the actual renders. Build/lint and browser acceptance required, including 409 retention, role scopes and accessibility. No production switch until accepted.
+
+Run pnpm --dir frontend install --frozen-lockfile, pnpm --dir frontend exec prettier --write src, pnpm --dir frontend run lint, pnpm --dir frontend test, pnpm --dir frontend run build; then the existing disposable browser journey from frontend/README.md with REVIEW_TEST_REACT=1 and REACT_SCREENSHOTS set. Formatter must not alter API contracts. New visual candidate has not been browser-rendered in assistant environment; prior screenshots are from Hamza, not proof of redesign quality.
