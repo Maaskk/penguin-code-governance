@@ -92,6 +92,11 @@ class VerifiedDatabase:
             entry = self.path.lstat()
             check(stat.S_ISREG(entry.st_mode), "Snapshot is not a regular file")
             check(0 < entry.st_size <= self.max_bytes, "Snapshot size budget exceeded")
+            check(
+                not hasattr(entry, "st_blocks")
+                or entry.st_blocks * 512 >= entry.st_size,
+                "Sparse snapshot rejected",
+            )
             fd = os.open(
                 self.path,
                 os.O_RDONLY
@@ -114,6 +119,13 @@ class VerifiedDatabase:
                 "Snapshot size budget exceeded",
             )
             self.identity = fingerprint(descriptor)
+            self.stream.seek(0)
+            check(
+                self.stream.read(16) == b"SQLite format 3\x00",
+                "Invalid SQLite snapshot header",
+            )
+            self.stream.seek(18)
+            check(self.stream.read(2) == b"\x01\x01", "WAL-format snapshot rejected")
             self.sha256 = self._digest()
             self._check_identity()
             check(

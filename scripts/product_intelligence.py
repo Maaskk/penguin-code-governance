@@ -51,6 +51,7 @@ def main():
         "test_cpe_snapshot.py",
         "test_intelligence_r2.py",
         "test_intelligence_r3.py",
+        "test_intelligence_r3_native.py",
         "test_intelligence_r3_sources.py",
         "test_intelligence_quality.py",
         "test_certfr_refresh.py",

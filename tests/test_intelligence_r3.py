@@ -193,6 +193,23 @@ class SnapshotRegression(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     VerifiedDatabase(path, max_bytes=1024).__enter__()
 
+    def test_sparse_within_cap_and_invalid_header_before_hash(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "sparse.sqlite"
+            with path.open("wb") as stream:
+                stream.truncate(1024 * 1024)
+            with patch.object(
+                VerifiedDatabase, "_digest", side_effect=AssertionError("must not hash")
+            ):
+                with self.assertRaises(ValueError):
+                    VerifiedDatabase(path).__enter__()
+            path.write_bytes(b"x" * 1024)
+            with patch.object(
+                VerifiedDatabase, "_digest", side_effect=AssertionError("must not hash")
+            ):
+                with self.assertRaises(ValueError):
+                    VerifiedDatabase(path).__enter__()
+
     def test_S06_cleanup(self):
         for failure in ("open", "query", "exit"):
             with self.subTest(failure=failure), tempfile.TemporaryDirectory() as tmp:
