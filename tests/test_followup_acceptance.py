@@ -181,3 +181,50 @@ class FollowupTest(unittest.TestCase):
             (logs/(SUITES[0]+".log")).write_text("Ran 10 tests in 0.1s\n\nOK (skipped=1)\n")
             with self.assertRaises(ValueError):
                 verify_preview(folder)
+
+
+    def test_complete_archive_verifies_all_source_and_rejects_untracked_file(self):
+        import hashlib
+        from benchmark.intelligence_preview import verify_archive
+        folder=self.root/"archive"
+        folder.mkdir(mode=0o700)
+        p=folder/"source.py"
+        p.write_bytes(b"pass\n")
+        oid=hashlib.sha1(b"blob 5\0pass\n",usedforsecurity=False).hexdigest()
+        raw=("100644 blob "+oid+"\tsource.py\0").encode()
+        with patch("benchmark.intelligence_preview.git",return_value=raw):
+            self.assertEqual(verify_archive(folder,"b"*40)["files_verified"],1)
+            p.write_bytes(b"oops\n")
+            with self.assertRaises(ValueError):
+                verify_archive(folder,"b"*40)
+            p.write_bytes(b"pass\n")
+            (folder/"extra.py").write_bytes(b"pass\n")
+            with self.assertRaises(ValueError):
+                verify_archive(folder,"b"*40)
+
+    def test_candidate_comparison_not_automatic_closure(self):
+        from benchmark.intelligence_bundle_matrix import compare_candidates
+        old=[{"purl":"pkg:pypi/a@1","status":"verified_assessment","aggregate":"unknown"},
+             {"purl":"pkg:pypi/b@1","status":"verified_assessment","aggregate":"unknown"}]
+        new=[{"purl":"pkg:pypi/a@1","status":"verified_assessment","aggregate":"unknown"},
+             {"purl":"pkg:pypi/c@1","status":"verified_assessment","aggregate":"unknown"}]
+        r=compare_candidates(old,new)
+        self.assertEqual(r["common_exact_components"],1)
+        self.assertEqual(r["not_reobserved_candidate_components"],1)
+        self.assertEqual(r["automatic_closures"],0)
+        with self.assertRaises(ValueError):
+            compare_candidates(old+old,new)
+
+    def test_post_integration_independent_stages_and_empty_not_positive(self):
+        from benchmark.post_integration import run
+        gate=Mock(return_value={"status":"verified"})
+        preview=Mock(return_value={"status":"verified_historical_preview"})
+        dojo=Mock(return_value={"status":"verified"})
+        matrix=Mock(return_value={"status":"no_assessable_exact_links"})
+        r=run(self.root,"a"*40,self.cycle,self.pilot,PROJECT,self.root,self.pilot,"python",
+              gate_check=gate,preview_check=preview,dojo_check=dojo,matrix_check=matrix)
+        self.assertEqual(r["status"],"intelligence_pending")
+        self.assertFalse(r["positive_dependency_assessment_verified"])
+        self.assertEqual(r["new_imports"],0)
+        self.assertTrue(dojo.call_args.kwargs["runtime"])
+        matrix.assert_called_once()

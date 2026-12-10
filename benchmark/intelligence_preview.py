@@ -146,6 +146,40 @@ def verify_materialized(stage,candidate,root=ROOT):
     return len(EXPECTED_BLOBS)+len(ADDITIONAL)
 
 
+def verify_archive(stage,candidate,root=ROOT):
+    """Verify the complete tracked archive, not only the collaborator additions."""
+    stage=Path(stage)
+    raw=git(root,"ls-tree","-r","-z",candidate)
+    require(0<len(raw)<=MAX_ARCHIVE and raw.endswith(b"\0"),"Invalid archive inventory")
+    expected={}
+    for row in raw[:-1].split(b"\0"):
+        header,name=row.split(b"\t",1)
+        mode,kind,oid=header.decode("ascii").split()
+        path=name.decode("utf-8")
+        parts=PurePosixPath(path)
+        require(mode in ("100644","100755") and kind=="blob" and SHA.fullmatch(oid)
+                and not parts.is_absolute() and all(x not in (".","..",".git") for x in parts.parts)
+                and path not in expected,"Unsupported tracked archive path")
+        expected[path]=oid
+    require(0<len(expected)<=MAX_FILES,"Archive file inventory exceeds budget")
+    observed={}
+    total=0
+    for path in stage.rglob("*"):
+        require(not path.is_symlink(),"Archive symlink forbidden")
+        if path.is_dir():
+            continue
+        relative=path.relative_to(stage).as_posix()
+        require(path.is_file() and relative in expected and path.stat().st_size<=MAX_FILE,
+                "Unexpected staged archive member")
+        data=path.read_bytes()
+        total+=len(data)
+        require(total<=MAX_ARCHIVE,"Archive exceeds byte budget")
+        observed[relative]=hashlib.sha1(b"blob "+str(len(data)).encode()+b"\0"+data,
+                                       usedforsecurity=False).hexdigest()
+    require(observed==expected,"Complete staged archive differs from Git")
+    return {"files_verified":len(observed),"bytes_verified":total}
+
+
 def dependencies():
     result={}
     for name,expected in PINS.items():
