@@ -28,6 +28,54 @@ def require(ok,message):
     if not ok:
         raise ValueError(message)
 
+def readiness_summary(state, http_status, transport, logs, inside):
+    """Classify bounded synthetic startup diagnostics without emitting log text."""
+    text=logs.lower()
+    flags=[name for name,needle in (
+        ("sqlite_open_failure","unable to open database file"),
+        ("sqlite_readonly","readonly database"),
+        ("permission_denied","permission denied"),
+        ("missing_module","modulenotfounderror"),
+        ("import_error","importerror"),
+        ("startup_exception","traceback (most recent call last)"),
+        ("address_in_use","address already in use"),
+        ("application_started","application startup complete")) if needle in text]
+    if state.get("OOMKilled") is True:
+        cause="container_oom"
+    elif state.get("Running") is False:
+        cause="container_exited"
+    elif http_status in (401,403):
+        cause="authenticated_request_rejected"
+    elif http_status==500:
+        cause="application_http_500"
+    elif inside.get("http_status")==401 and http_status is None:
+        cause="host_loopback_unreachable"
+    elif inside.get("db_writable") is False or inside.get("directory_writable") is False:
+        cause="state_permissions"
+    else:
+        cause="readiness_unresolved"
+    return {"schema":"appsec.rc-startup-diagnostics.v1","cause":cause,
+            "running":state.get("Running"),"exit_code":state.get("ExitCode"),
+            "oom_killed":state.get("OOMKilled"),"last_host_http_status":http_status,
+            "last_transport_error":transport,"log_categories":flags,
+            "inside":inside,"production_approved":False}
+
+
+# No passwords, source paths or request bodies are passed to this guest probe.
+INSIDE_PROBE = r"""import json, os, urllib.request, urllib.error
+result={"uid":os.geteuid(),"directory_writable":os.access("/state",os.W_OK),
+        "db_writable":os.access("/state/audit.db",os.W_OK),"http_status":None}
+try:
+    opener=urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    with opener.open("http://127.0.0.1:8080/api/runs",timeout=3) as response:
+        result["http_status"]=response.status
+except urllib.error.HTTPError as exc:
+    result["http_status"]=exc.code
+except (OSError,urllib.error.URLError):
+    pass
+print(json.dumps(result))"""
+
+
 def run(root,revision):
     require(os.geteuid()==0,"Root needed for isolated state UID assignment")
     require(re.fullmatch(r"[a-f0-9]{40}",revision) is not None,"Pinned release revision required")
@@ -64,15 +112,46 @@ def run(root,revision):
         port=int(docker("port",name,"8080/tcp").rsplit(":",1)[1])
         client=httpx.Client(base_url="http://127.0.0.1:"+str(port),trust_env=False,
                             auth=("reviewer",password),timeout=10)
-        for _ in range(60):
+        http_status=None
+        transport=None
+        state={}
+        deadline=time.monotonic()+60
+        while time.monotonic()<deadline:
             try:
-                if client.get("/api/runs").status_code==200:
+                http_status=client.get("/api/runs",timeout=2).status_code
+                transport=None
+                if http_status==200:
                     return name,client
-            except httpx.TransportError:
-                pass
+            except httpx.TransportError as exc:
+                http_status=None
+                transport=type(exc).__name__
+            try:
+                state=json.loads(docker("inspect","--format","{{json .State}}",name,timeout=5))
+            except (subprocess.SubprocessError,ValueError):
+                state={}
+            if state.get("Running") is False:
+                break
             time.sleep(.5)
         client.close()
-        raise ValueError("Loopback server failed to become ready")
+        # Preserve bounded diagnostics before the finally block removes the container.
+        try:
+            p=subprocess.run([*prefix,"logs","--tail","40",name],env=environment(),
+                             stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=10)
+            raw=p.stdout[-16384:]
+        except (OSError,subprocess.SubprocessError):
+            raw=b""
+        (root/("startup-"+name+".log")).write_bytes(raw)
+        inside={}
+        if state.get("Running") is True:
+            try:
+                probe=json.loads(docker("exec",name,"python","-I","-c",INSIDE_PROBE,timeout=8))
+                inside={k:probe[k] for k in ("uid","directory_writable","db_writable","http_status")}
+            except (OSError,subprocess.SubprocessError,ValueError,KeyError):
+                inside={}
+        diagnosis=readiness_summary(state,http_status,transport,raw.decode("utf8","replace"),inside)
+        (root/("startup-"+name+".json")).write_text(json.dumps(diagnosis,indent=2))
+        print(json.dumps(diagnosis),flush=True)
+        raise ValueError("Loopback server failed to become ready: "+diagnosis["cause"])
     try:
         name,client=start()
         with closing(client):

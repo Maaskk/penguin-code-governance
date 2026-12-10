@@ -36,3 +36,15 @@ build claim (base image and apt inputs are not all digest-pinned).
 C02 still needs authorized end-to-end trusted publication; do not
 re-enable legacy raw export. C04, production cutover, frontend and
 delivery remain open. No merge.
+
+## VPS first attempt
+
+Operator reports archive identity matched, 3424 MiB available RAM and
+25003 MiB disk at diagnosis, Docker local socket, unchanged existing
+service snapshot. Failure: `Loopback server failed to become ready`
+inside the first HTTP start. No accepted restart receipt. Container was
+removed by the old finally block; exact startup cause not established.
+The next attempt preserves bounded private logs and a safe classifier
+before cleanup, checks container exit/OOM and internal loopback and state
+permissions. It does not change auth, permissions or network policies to
+force a pass. One separately authorized retry, no accepted scan reruns.

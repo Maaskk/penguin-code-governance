@@ -86,8 +86,22 @@ export APPSEC_HOSTED_OPT_IN=no
     -r requirements-course.txt -r requirements-intelligence.txt \
     -r requirements-telemetry.txt fastapi==0.115.12 httpx==0.28.1 uvicorn==0.34.3 \
     > "$root/install.log" 2>&1
-"$py" -m benchmark.rc_deployment_smoke --revision "$revision" --output "$root/deployment" \
-    > "$root/smoke.log" 2>&1
+if "$py" -m benchmark.rc_deployment_smoke --revision "$revision" --output "$root/deployment" \
+    > "$root/smoke.log" 2>&1; then
+    :
+else
+    rc=$?
+    echo "Isolated startup failed; private logs retained in $root" >&2
+    # Only print the bounded structured classifier, not raw application logs.
+    "$py" - "$root/deployment" <<'PYDIAG'
+import json,sys
+from pathlib import Path
+for p in sorted(Path(sys.argv[1]).glob("startup-*.json"))[:2]:
+    if p.is_file() and not p.is_symlink() and p.stat().st_size <= 8192:
+        print(json.dumps(json.loads(p.read_text()),indent=2))
+PYDIAG
+    exit "$rc"
+fi
 cd "$root"
 snapshot > after.txt
 cmp -s before.txt after.txt
