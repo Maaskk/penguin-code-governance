@@ -1,0 +1,21 @@
+{
+  "case": "demo-hash",
+  "revision": "0123456789abcdef0123456789abcdef01234567",
+  "observations": [
+    {
+      "scanner": "semgrep",
+      "level": "error",
+      "ref": "scan.a.1"
+    },
+    {
+      "scanner": "pmd",
+      "level": "warning",
+      "ref": "scan.b.1"
+    }
+  ],
+  "citations": [
+    "source.1"
+  ],
+  "supported_mapping": null,
+  "abstention_reason": "purpose_unresolved"
+}

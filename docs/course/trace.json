@@ -1,0 +1,99 @@
+{
+  "protocol": "2025-11-25",
+  "events": [
+    {
+      "method": "initialize",
+      "request_id": 1,
+      "response_id": 1,
+      "result_keys": [
+        "capabilities",
+        "protocolVersion",
+        "serverInfo"
+      ]
+    },
+    {
+      "method": "tools/list",
+      "request_id": 2,
+      "response_id": 2,
+      "result_keys": [
+        "tools"
+      ]
+    },
+    {
+      "method": "tools/call",
+      "request_id": 3,
+      "response_id": 3,
+      "result_keys": [
+        "content",
+        "isError"
+      ]
+    },
+    {
+      "method": "tools/call",
+      "request_id": 4,
+      "response_id": 4,
+      "result_keys": [
+        "content",
+        "isError"
+      ]
+    },
+    {
+      "method": "tools/call",
+      "request_id": 5,
+      "response_id": 5,
+      "result_keys": [
+        "content",
+        "isError"
+      ]
+    },
+    {
+      "method": "resources/list",
+      "request_id": 6,
+      "response_id": 6,
+      "result_keys": [
+        "resources"
+      ]
+    },
+    {
+      "method": "resources/templates/list",
+      "request_id": 7,
+      "response_id": 7,
+      "result_keys": [
+        "resourceTemplates"
+      ]
+    },
+    {
+      "method": "resources/read",
+      "request_id": 8,
+      "response_id": 8,
+      "result_keys": [
+        "contents"
+      ]
+    },
+    {
+      "method": "resources/read",
+      "request_id": 9,
+      "response_id": 9,
+      "result_keys": [
+        "contents"
+      ]
+    },
+    {
+      "method": "prompts/list",
+      "request_id": 10,
+      "response_id": 10,
+      "result_keys": [
+        "prompts"
+      ]
+    },
+    {
+      "method": "prompts/get",
+      "request_id": 11,
+      "response_id": 11,
+      "result_keys": [
+        "description",
+        "messages"
+      ]
+    }
+  ]
+}
