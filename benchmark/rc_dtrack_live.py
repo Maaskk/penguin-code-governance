@@ -87,6 +87,7 @@ def main():
         try:
             result=subprocess.run([*prefix,"run","--rm","--name",client_name,"--pull=never",
                 "--network","container:"+name,"--cap-drop=ALL","--security-opt=no-new-privileges",
+                "--user",f"{os.getuid()}:{os.getgid()}","-e","HOME=/tmp",
                 "--read-only","--tmpfs","/tmp:rw,noexec,nosuid,size=32m","--memory=256m","--pids-limit=64",
                 "-v",str(client_src)+":/src:ro","-w","/src",client_image,
                 "python","-B","runner.py","--revision",a.revision],env=environment(),
