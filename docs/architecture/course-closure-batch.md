@@ -1,0 +1,37 @@
+# Course closure batch
+
+Native Groq tool calling was accepted on 31b3605: 3 HTTP 200 decisions, 2 tools,
+1367 tokens. This batch does not change that accepted implementation.
+
+The new course workflow uses a Pydantic v2 plan with step, description, tool,
+args, a bounded full-audit goal, zero/few-shot generation, deterministic
+external evidence, separate critic and revision, and eight binary criteria.
+Pre-feedback generation is scored against the pre-feedback reference; both
+V1 and V2 are additionally scored against the post-feedback reference.
+Added evidence and reflection are confounded; no causal improvement claim.
+Two read-only tools are independent; order is model-generated within a
+required full-audit plan. Single public development case, not independent
+accuracy evaluation. No final model proposal becomes a security decision.
+Parallel timing rechecks eight cases with one and two workers, one timing
+each, not a statistical performance study.
+
+Default scripted workflow consumes no inference. Explicit hosted single
+provider or multi-provider routes: Groq plan, Gemini zero/few-shot,
+OpenRouter critic, Alibaba revision. No fallback, no retry, preflight all
+configured accounts. Existing pinned provider models and free-tier controls
+are used. Verify availability; billing is not guaranteed by attestations.
+OpenRouter requests use free model, no fallback, deny data collection and
+zero price caps. Native tool calling remains Groq-only because that is the
+accepted live implementation. All other new provider paths require live
+acceptance. Environment variables are scoped to HTTPS calls.
+
+CodeQL is separate: official CLI on Linux VPS, public pinned OWASP source
+only, reduced original digest cohort, 2 threads, 4096 MB requested, 15 GiB
+disk preflight, no build or upload. Read the logs; a partial database is not
+a successful scan. Same-line matches are candidates, not rule equivalence
+or detection accuracy. Full repository may require more than the VPS's
+8 GB RAM. Official CLI license and bundle terms apply.
+
+Remaining delivery boundary: Hamza's MCP/Code as Action/report evaluation
+branch, integrated workspace/ASVS demo, independent labelled arbitration,
+and final defense. Do not expand dependency scope or make new roadmaps.
