@@ -147,24 +147,62 @@ try:
     assert status==200 and event["version"]==9
     status,history=call("/api/runs/"+key+"/history","reader")
     assert status==200 and len(history)==9
-    mark("completed")
-    print(json.dumps({"status":"verified","files_verified":len(expected),
+    result={"status":"verified","files_verified":len(expected),
         "events_before":8,"events_after":9,"cross_scope_denied":True,
-        "viewer_write_denied":True,"stale_edit_rejected":True,"actual_http":True}))
+        "viewer_write_denied":True,"stale_edit_rejected":True,"actual_http":True}
+    if len(sys.argv)==3:
+        mark("semantic_receipts")
+        fixture=json.loads(sys.argv[2])
+        report,envelope=fixture["report"],fixture["envelope"]
+        assert report["repo"]=="synthetic/operational-fixture"
+        assert len(report["findings"])==4 and report["title"]=="Synthetic semantic receipt"
+        from store import publish
+        from product_receipt import validate
+        validate(envelope,report)
+        new_key=publish(report)
+        assert new_key not in item["run_ids"].values()
+        path="/api/workspace/"+new_key+"/product-reviews"
+        os.environ["REVIEW_ENGINE_PUBLISHERS"]="recovery-reviewer"
+        assert call(path,"reader",envelope)[0]==403
+        assert call(path,"other",envelope)[0]==403
+        status,accepted=call(path,"recovery-reviewer",envelope)
+        assert status==200 and accepted["digest"]==envelope["sha256"]
+        assert call(path,"recovery-reviewer",envelope)==(200,accepted)
+        status,view=call(path,"reader")
+        assert status==200 and view["total"]==1
+        cases=view["items"][0]["cases"]
+        observed={v for c in cases for v in c["observations"]}
+        assert observed=={"urlopen_named_call","password_like_literal","docker_stage_user_missing",
+                          "docker_stage_healthcheck_missing"}
+        assert len(cases)==4 and all(c["applicability"]=="not_assessed" and c["review_required"] for c in cases)
+        assert "SYNTHETIC_ONLY_VALUE" not in json.dumps(view)
+        assert call(path,"other")[0]==404
+        for old_key in item["run_ids"].values():
+            status,old=call("/api/workspace/"+old_key+"/product-reviews","reader")
+            assert status==200 and old["total"]==1
+        result.update(semantic_receipt_http=True,semantic_cases=4,semantic_receipt_idempotent=True,
+                      historical_receipts_readable=True,synthetic_receipt_sha256=envelope["sha256"])
+    mark("completed")
+    print(json.dumps(result))
 finally:
     worker.should_exit=True
     thread.join(timeout=10)
 """
 
 
-def command(prefix,image,name,payload):
+def command(prefix,image,name,payload,*,fixture=None):
     require(IMAGE.fullmatch(image),"Full existing image ID required")
-    return prefix+["run","--name",name,"--rm","-i","--pull=never","--network","none",
+    args=prefix+["run","--name",name,"--rm","-i","--pull=never","--network","none",
                    "--read-only","--tmpfs","/tmp:rw,noexec,nosuid,nodev,size=64m,mode=1777",
                    "--user","65534:65534","--cap-drop","ALL","--security-opt","no-new-privileges",
                    "--pids-limit","128","--cpus","2","--memory","512m",
                    "--env","PYTHONDONTWRITEBYTECODE=1","--entrypoint","python",image,
                    "-I","-B","-c",PROBE,json.dumps(payload,sort_keys=True)]
+    if fixture is not None:
+        raw=json.dumps(fixture,sort_keys=True)
+        require(len(raw)<=64*1024,"Synthetic fixture exceeds argument budget")
+        args.append(raw)
+    return args
 
 
 STEPS=("import_runtime","payload","database","import_application","server_start",
@@ -172,13 +210,14 @@ STEPS=("import_runtime","payload","database","import_application","server_start"
        "append_event","completed")
 
 
-def probe_result(stdout,stderr,code):
+def probe_result(stdout,stderr,code,*,semantic=False):
     """Only fixed stage names and recognized error classes leave the probe."""
     require(len(stdout)<=16384 and len(stderr)<=65536,"Probe output exceeds budget")
     lines=stdout.decode("utf-8",errors="replace").splitlines()
     stages=[line.removeprefix("PENGUIN_SMOKE_STAGE:") for line in lines
             if line.startswith("PENGUIN_SMOKE_STAGE:")]
-    require(stages==list(STEPS[:len(stages)]),"Unexpected runtime stage sequence")
+    steps=STEPS[:-1]+("semantic_receipts","completed") if semantic else STEPS
+    require(stages==list(steps[:len(stages)]),"Unexpected runtime stage sequence")
     if code:
         # Do not expose arbitrary Docker output, traceback, source or paths.
         known=("AssertionError","ModuleNotFoundError","ImportError","PermissionError",
@@ -188,18 +227,24 @@ def probe_result(stdout,stderr,code):
         err=stderr.decode("utf-8",errors="replace")
         return {"status":"incomplete","probe_stage":stages[-1] if stages else "docker_launch",
                 "exit_code":code,"diagnostic":next((x for x in known if x in err),"unclassified")}
-    require(stages==list(STEPS),"Probe stages incomplete")
+    require(stages==list(steps),"Probe stages incomplete")
     records=[line for line in lines if not line.startswith("PENGUIN_SMOKE_STAGE:")]
     require(len(records)==1,"Unexpected probe records")
     return json.loads(records[0])
 
 
-def smoke(image,source,commit,*,consent=False,endpoint=None):
+def smoke(image,source,commit,*,consent=False,endpoint=None,fixture=None):
     require(consent is True and isinstance(image,str) and IMAGE.fullmatch(image),
             "Explicit disposable container consent and full image ID required")
     data=synthetic_database(source)
     original=hashlib.sha256(data).hexdigest()
     payload=expected_payload(commit)
+    if fixture is not None:
+        from app.product_receipt import validate
+        require(set(fixture)=={"report","envelope"} and fixture["report"]["repo"]==REPO
+                and fixture["report"]["title"]=="Synthetic semantic receipt"
+                and len(fixture["report"]["findings"])==4,"Expected authored synthetic receipt fixture")
+        validate(fixture["envelope"],fixture["report"])
     if endpoint is None:
         context=run_command(["docker","context","show"])
         require(re.fullmatch(r"[A-Za-z0-9_.-]{1,100}",context),"Invalid local Docker context")
@@ -215,9 +260,9 @@ def smoke(image,source,commit,*,consent=False,endpoint=None):
     name="penguin-runtime-smoke-"+uuid.uuid4().hex
     env={k:v for k,v in os.environ.items() if k in ("PATH","HOME","TMPDIR","LANG","LC_ALL")}
     try:
-        r=subprocess.run(command(prefix,image,name,payload),input=data,stdout=subprocess.PIPE,
+        r=subprocess.run(command(prefix,image,name,payload,fixture=fixture),input=data,stdout=subprocess.PIPE,
                          stderr=subprocess.PIPE,env=env,timeout=120,check=False)
-        result=probe_result(r.stdout,r.stderr,r.returncode)
+        result=probe_result(r.stdout,r.stderr,r.returncode,semantic=fixture is not None)
         if result["status"]=="incomplete":
             return dict(result,schema="appsec.container-smoke.v1",image_id=image,
                         engine_commit=commit,production_approved=False)
@@ -225,6 +270,12 @@ def smoke(image,source,commit,*,consent=False,endpoint=None):
                 and result["events_after"]==9 and result["events_before"]==8
                 and all(result[k] is True for k in ("actual_http","cross_scope_denied",
                     "viewer_write_denied","stale_edit_rejected")),"Runtime smoke incomplete")
+        if fixture is not None:
+            require(result.get("semantic_receipt_http") is True and result.get("semantic_cases")==4
+                    and result.get("semantic_receipt_idempotent") is True
+                    and result.get("historical_receipts_readable") is True
+                    and result.get("synthetic_receipt_sha256")==fixture["envelope"]["sha256"],
+                    "New receipt HTTP acceptance incomplete")
         require(file_identity(source)["sha256"]==original,"Source checkpoint changed")
         return dict(result,schema="appsec.container-smoke.v1",image_id=image,engine_commit=commit,
                     source_unchanged=True,downloads=0,external_writes=0,production_approved=False)

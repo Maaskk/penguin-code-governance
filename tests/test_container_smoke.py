@@ -54,3 +54,30 @@ class ContainerSmokeTest(unittest.TestCase):
         for invalid in (b'{"status":"verified"}',b"PENGUIN_SMOKE_STAGE:completed\n"):
             with self.assertRaises(ValueError):
                 probe_result(invalid,b"",0)
+
+
+    def test_optional_semantic_probe_requires_extra_stage(self):
+        import json
+        steps=STEPS[:-1]+("semantic_receipts","completed")
+        raw=("\n".join("PENGUIN_SMOKE_STAGE:"+s for s in steps)+"\n"+
+             json.dumps({"status":"verified","semantic_receipt_http":True})).encode()
+        self.assertTrue(probe_result(raw,b"",0,semantic=True)["semantic_receipt_http"])
+        with self.assertRaises(ValueError):
+            probe_result(raw,b"",0)
+        old=("\n".join("PENGUIN_SMOKE_STAGE:"+s for s in STEPS)+"\n"+
+             json.dumps({"status":"verified"})).encode()
+        with self.assertRaises(ValueError):
+            probe_result(old,b"",0,semantic=True)
+        failed=("\n".join("PENGUIN_SMOKE_STAGE:"+s for s in steps[:-1])+"\n").encode()
+        self.assertEqual(probe_result(failed,b"AssertionError: PRIVATE",1,semantic=True)["probe_stage"],
+                         "semantic_receipts")
+
+    def test_optional_fixture_does_not_add_mounts_or_network(self):
+        import json
+        doc={"report":{"title":"Synthetic fixture"},"envelope":{}}
+        c=command(["docker"],IMAGE,"fixture",{"server.py":"hash"},fixture=doc)
+        self.assertEqual(json.loads(c[-1]),doc)
+        self.assertEqual(c[c.index("--network")+1],"none")
+        self.assertNotIn("--mount",c)
+        with self.assertRaises(ValueError):
+            command(["docker"],IMAGE,"fixture",{},fixture={"over":"x"*65536})

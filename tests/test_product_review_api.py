@@ -83,55 +83,12 @@ class ProductReviewAPI(unittest.TestCase):
 
     def test_current_worker_new_observations_through_scoped_api(self):
         """Synthetic scanner artifact; real worker, Git citations and HTTP API."""
-        import sqlite3
-        import zipfile
-        from app.product_runtime import run
-        from app.product_receipt import build,validate
-        from test_product_scanners import init,commit
+        from benchmark.semantic_fixture import fixture,EXPECTED,MARKER
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp)
-            checkout=root/"repo"
-            init(checkout)
-            rev=commit(checkout,{"example.py":"import urllib.request\nurllib.request.urlopen(url)\npassword = 'SYNTHETIC_ONLY_VALUE'\n",
-                                 "Dockerfile":"FROM fixture\nRUN echo hello\n"})
-            evidence=root/"evidence";evidence.mkdir()
-            def alert(rule,path,line):
-                return {"ruleId":rule,"level":"warning","message":{"text":"fixture"},
-                        "locations":[{"physicalLocation":{"artifactLocation":{"uri":path},
-                        "region":{"startLine":line}}}]}
-            rows={"bandit":[alert("B310","example.py",2),alert("B105","example.py",3)],
-                  "trivy-iac":[alert("DS-0002","Dockerfile",1),alert("DS-0026","Dockerfile",2)]}
-            for tool,results in rows.items():
-                for side in ("base","head"):
-                    p=evidence/f"{side}-{tool}.sarif"
-                    p.write_text(json.dumps({"runs":[{"results":results if side=="head" else []}]}))
-                    p.with_suffix(".exitcode").write_text("0")
-            coverage={}
-            tools,findings=compare(evidence,list(rows),coverage)
-            report={"repo":"team/repo","commit":rev,"title":"Synthetic semantic receipt",
-                    "tools":tools,"findings":findings,"coverage":coverage}
-            bundle=root/"bundle.zip"
-            with zipfile.ZipFile(bundle,"w") as archive:
-                archive.writestr("report.json",json.dumps(report))
-                for p in evidence.iterdir():
-                    archive.write(p,"evidence/"+p.name)
-            catalog=root/"catalog.sqlite"
-            with sqlite3.connect(catalog) as db:
-                db.execute("CREATE TABLE metadata(snapshot TEXT PRIMARY KEY)")
-                db.execute("INSERT INTO metadata VALUES(?)",("a"*64,))
-                db.execute("CREATE TABLE sources(name TEXT PRIMARY KEY,body TEXT)")
-                db.execute("CREATE TABLE entries(kind TEXT,id TEXT,source TEXT,title TEXT,body TEXT,PRIMARY KEY(kind,id,source))")
-                db.execute("CREATE TABLE catalog_links(kind TEXT,target TEXT,id TEXT,source TEXT,PRIMARY KEY(kind,target,id,source))")
-            result=run(bundle,catalog,root/"runtime.sqlite","team/repo",rev,checkout=checkout)
-            self.assertEqual(result["status"],"review_ready")
-            envelope=build(result)
-            validate(envelope,report)
-            expected={"urlopen_named_call","password_like_literal","docker_stage_user_missing",
-                      "docker_stage_healthcheck_missing"}
-            self.assertEqual({v for c in envelope["receipt"]["cases"] for v in c["observations"]},expected)
-            self.assertTrue(all(c["semantic_status"]=="syntactic_observation" and c["citation_ids"]
-                                for c in envelope["receipt"]["cases"]))
-            self.assertNotIn("SYNTHETIC_ONLY_VALUE",json.dumps(result))
+            root.chmod(0o700)
+            doc=fixture(root,"team/repo")
+            report,envelope=doc["report"],doc["envelope"]
             key=store.publish(report)
             path="/api/workspace/"+key+"/product-reviews"
             old_key,old_report=self.fixture()
@@ -140,14 +97,15 @@ class ProductReviewAPI(unittest.TestCase):
                 self.assertEqual(self.post(old_path,self.receipt_payload(old_report)).status_code,200)
                 self.assertEqual(self.post(path,envelope,"reader").status_code,403)
                 self.assertEqual(self.post(path,envelope,"other").status_code,404)
-                self.assertEqual(self.post(path,envelope).status_code,200)
+                response=self.post(path,envelope)
+                self.assertEqual(response.status_code,200,response.text)
                 self.assertEqual(self.post(path,envelope).status_code,200)
                 view=self.api.get(path,auth=("reader",self.password)).json()
                 self.assertEqual(view["total"],1)
-                self.assertEqual({v for c in view["items"][0]["cases"] for v in c["observations"]},expected)
+                self.assertEqual({v for c in view["items"][0]["cases"] for v in c["observations"]},EXPECTED)
                 self.assertTrue(all(c["applicability"]=="not_assessed" and c["review_required"]
                                     for c in view["items"][0]["cases"]))
-                self.assertNotIn("SYNTHETIC_ONLY_VALUE",json.dumps(view))
+                self.assertNotIn(MARKER,json.dumps(view))
                 old=self.api.get(old_path,auth=("reader",self.password)).json()
                 self.assertEqual(old["items"][0]["cases"][0]["observations"],["weak_digest_literal_only"])
                 self.assertEqual(self.api.get(path,auth=("other",self.password)).status_code,404)

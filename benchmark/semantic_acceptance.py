@@ -21,6 +21,7 @@ from benchmark.product_cycle import persist,read_doc,release_gate,revision
 from benchmark.resolution_acceptance import historical_gate
 from benchmark.integration_readiness import verify_preview
 from benchmark.semantic_replay import replay
+from benchmark.semantic_fixture import fixture as semantic_fixture
 
 HISTORICAL="fc0b28d24a113c26699926bbecbf645d782fcf47"
 
@@ -71,6 +72,12 @@ def current_runtime(folder,gate,candidate,*,consent=False,context=build_context,
             "accepted_suites":sealed["suites_passed"],"production_approved":False,
             "service_cutover_performed":False,"build_performed":False,"model_requests":0}
     try:
+        result["phase"]="synthetic_worker_fixture"
+        fixture_dir=folder/"semantic-fixture"
+        fixture_dir.mkdir(mode=0o700)
+        fixture=semantic_fixture(fixture_dir,"synthetic/operational-fixture")
+        result["fixture_receipt_sha256"]=fixture["envelope"]["sha256"]
+        result["phase"]="build_context"
         result["context"]=context(folder/"context",commit=candidate)
         prefix=docker()
         iid=folder/"image.iid"
@@ -83,7 +90,7 @@ def current_runtime(folder,gate,candidate,*,consent=False,context=build_context,
         image=iid.read_text().strip()
         require(IMAGE.fullmatch(image),"Full built image identity required")
         result.update(build_performed=True,image_id=image,phase="container_smoke")
-        result["smoke"]=probe(image,source,candidate,consent=True,endpoint=prefix[-1])
+        result["smoke"]=probe(image,source,candidate,consent=True,endpoint=prefix[-1],fixture=fixture)
         require(file_identity(source)==original,"Synthetic source changed")
         if result["smoke"]["status"]=="verified":
             result.update(status="verified_current_runtime",phase="completed")
@@ -91,7 +98,7 @@ def current_runtime(folder,gate,candidate,*,consent=False,context=build_context,
             result["reason"]="RuntimeProbeIncomplete"
     except Exception as exc:
         result["reason"]=type(exc).__name__
-    result["limitations"]=["synthetic_historical_workspace_only","new_observation_vocabulary_not_exercised_over_http",
+    result["limitations"]=["synthetic_scanner_fixture_and_historical_workspace_only",
                            "dependency_resolution_not_fully_locked","no_production_cutover"]
     persist(folder,"receipt",result)
     return result
@@ -129,6 +136,9 @@ def run(folder,candidate,resolution,post,followup,review_args,*,build=False,
     if ok:
         result["status"]="verified" if checked["status"]=="verified_current_runtime" else (
             "runtime_pending" if build else "semantic_replay_verified_runtime_not_requested")
+    if gate["status"]!="verified" and gate.get("gate_directory"):
+        result["failed_suite_logs"]=[str(Path(gate["gate_directory"])/(name+".log"))
+                                     for name in gate.get("failed_suites",[]) if name in __import__("benchmark.product_pr",fromlist=["SUITES"]).SUITES]
     result["limitations"]=["old_server_may_reject_new_observation_vocabulary",
                            "no_new_format_publication","no_production_cutover",
                            "historical_dojo_evidence_not_new_live_read","r2_preview_not_active_engine"]
