@@ -12,6 +12,7 @@ import re
 import secrets
 import shutil
 import subprocess
+import sys
 import tempfile
 import time
 import urllib.request
@@ -115,10 +116,20 @@ def spotbugs(out):
                    env=environment(),check=True,timeout=30)
     report=out/"spotbugs.xml"
     # Trusted authored fixture only. No Maven/Gradle scripts or target code run.
-    code=bounded_process(["java","-Xmx768m","-cp",os.pathsep.join(map(str,jars)),
-         "edu.umd.cs.findbugs.LaunchAppropriateUI","-textui","-quiet","-pluginList",str(plugin),
-         "-xml:withMessages","-output",str(report),str(classes)],out/"scanner.log",timeout=120)
-    require(code==0,"SpotBugs invocation failed")
+    # Match the upstream launcher home/layout and keep the plugin loader
+    # separate from the core classpath. Capture stderr for this authored
+    # fixture only (ordinary repository scanner logs stay restricted).
+    java=["java","-Xmx768m","-Djava.awt.headless=true","-Dfindbugs.home="+str(out),
+          "-cp",os.pathsep.join(str(p) for p in jars if p!=plugin),
+          "edu.umd.cs.findbugs.LaunchAppropriateUI","-textui","-pluginList",str(plugin),
+          "-xml:withMessages","-output",str(report),str(classes)]
+    code=bounded_process([sys.executable,"-c",
+         "import os,sys; os.dup2(1,2); os.execvp(sys.argv[1],sys.argv[1:])",*java],
+         out/"scanner.log",timeout=120)
+    if code!=0:
+        with (out/"scanner.log").open("rb") as f:
+            print(f.read(8192).decode("utf8","replace"))
+    require(code==0,"SpotBugs invocation failed, exit "+str(code))
     findings=parse_spotbugs(report,JAVA)
     return {"status":"verified_fixture","spotbugs":"4.9.3","findsecbugs":"1.14.0",
             "archive_sha256":sha(archive),"source_sha256":sha(source),
