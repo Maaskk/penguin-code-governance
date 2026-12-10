@@ -22,6 +22,7 @@ from app.workspace_recovery import private_file,inspect,file_identity
 
 IMAGE=re.compile(r"sha256:[0-9a-f]{64}")
 MAX_DB=16*1024*1024
+MAX_R3_FIXTURE=2*1024*1024
 REPO="synthetic/operational-fixture"
 
 
@@ -80,6 +81,13 @@ for name,digest in expected.items():
 actual={p.name for p in root.iterdir() if p.is_file() and p.suffix in (".py",".html")}
 assert actual==set(expected)
 mark("database")
+r3=None
+if len(sys.argv)==3 and sys.argv[2]=="r3-stdin":
+    size=int.from_bytes(sys.stdin.buffer.read(8),"big")
+    assert 0<size<=2*1024*1024
+    raw=sys.stdin.buffer.read(size)
+    assert len(raw)==size
+    r3=json.loads(raw)
 data=sys.stdin.buffer.read(16*1024*1024+1)
 assert 0<len(data)<=16*1024*1024
 db=Path("/tmp/synthetic.sqlite")
@@ -150,7 +158,49 @@ try:
     result={"status":"verified","files_verified":len(expected),
         "events_before":8,"events_after":9,"cross_scope_denied":True,
         "viewer_write_denied":True,"stale_edit_rejected":True,"actual_http":True}
-    if len(sys.argv)==3:
+    if r3 is not None:
+        mark("r3_receipts")
+        from store import publish,database
+        from product_receipt import validate
+        report=r3["report"]
+        envelopes=r3["envelopes"]
+        assert report["repo"]=="synthetic/operational-fixture" and len(envelopes)==3
+        for envelope in envelopes:
+            validate(envelope,report)
+        new_key=publish(report)
+        assert new_key not in item["run_ids"].values()
+        path="/api/workspace/"+new_key+"/product-reviews"
+        os.environ["REVIEW_ENGINE_PUBLISHERS"]="recovery-reviewer,reader,other"
+        assert call(path,"reader",envelopes[-1])[0]==403
+        assert call(path,"other",envelopes[-1])[0]==404
+        os.environ["REVIEW_ENGINE_PUBLISHERS"]="recovery-reviewer"
+        with database() as conn:
+            before=conn.execute("SELECT count(*) FROM events").fetchone()[0]
+        for envelope in envelopes:
+            status,accepted=call(path,"recovery-reviewer",envelope)
+            assert status==200 and accepted["digest"]==envelope["sha256"]
+            assert call(path,"recovery-reviewer",envelope)==(200,accepted)
+        status,view=call(path,"reader")
+        assert status==200 and view["total"]==3
+        assert [row["receipt_sha256"] for row in view["items"]]==[e["sha256"] for e in reversed(envelopes)]
+        assert not any("dependency_intelligence" in c for c in view["items"][-1]["cases"])
+        for item_view,envelope in zip(view["items"][:2],reversed(envelopes[1:])):
+            actual={c["id"]:c["dependency_intelligence"] for c in item_view["cases"] if "dependency_intelligence" in c}
+            wanted={c["id"]:c["dependency_intelligence"] for c in envelope["receipt"]["cases"] if "dependency_intelligence" in c}
+            assert actual==wanted and len(actual)==10
+        evidence=[c["dependency_intelligence"] for c in view["items"][0]["cases"] if "dependency_intelligence" in c]
+        assert all(c["aggregate"]=="affected_range_match" and c["review_required"] and c["applicability"]=="not_assessed" for c in evidence)
+        assert sum(c["selection"]["withdrawal_recovery"]["verified_absent"] for c in evidence)==20
+        assert sum(c["selection"]["source_status_counts"]["unknown"] for c in evidence)==22
+        assert call(path,"other")[0]==404
+        assert call(path+"?limit=1&offset=1","reader")[1]["items"][0]["receipt_sha256"]==envelopes[1]["sha256"]
+        with database() as conn:
+            assert conn.execute("SELECT count(*) FROM events").fetchone()[0]==before
+        result.update(r3_receipt_http=True,r3_cases=len(evidence),r3_receipts=3,
+                      r3_receipt_idempotent=True,r3_cross_scope_denied=True,r3_viewer_write_denied=True,
+                      r3_historical_receipts_readable=True,r3_no_review_events=True,
+                      r3_latest_sha256=envelopes[-1]["sha256"])
+    elif len(sys.argv)==3:
         mark("semantic_receipts")
         fixture=json.loads(sys.argv[2])
         report,envelope=fixture["report"],fixture["envelope"]
@@ -195,7 +245,8 @@ finally:
 """
 
 
-def command(prefix,image,name,payload,*,fixture=None):
+def command(prefix,image,name,payload,*,fixture=None,r3=False):
+    require(not (fixture is not None and r3),"Choose one fixture mode")
     require(IMAGE.fullmatch(image),"Full existing image ID required")
     args=prefix+["run","--name",name,"--rm","-i","--pull=never","--network","none",
                    "--read-only","--tmpfs","/tmp:rw,noexec,nosuid,nodev,size=64m,mode=1777",
@@ -203,6 +254,8 @@ def command(prefix,image,name,payload,*,fixture=None):
                    "--pids-limit","128","--cpus","2","--memory","512m",
                    "--env","PYTHONDONTWRITEBYTECODE=1","--entrypoint","python",image,
                    "-I","-B","-c",PROBE,json.dumps(payload,sort_keys=True)]
+    if r3:
+        args.append("r3-stdin")
     if fixture is not None:
         raw=json.dumps(fixture,sort_keys=True)
         require(len(raw)<=64*1024,"Synthetic fixture exceeds argument budget")
@@ -215,13 +268,14 @@ STEPS=("import_runtime","payload","database","import_application","server_start"
        "append_event","completed")
 
 
-def probe_result(stdout,stderr,code,*,semantic=False):
+def probe_result(stdout,stderr,code,*,semantic=False,r3=False):
+    require(not (semantic and r3),"Choose one probe mode")
     """Only fixed stage names and recognized error classes leave the probe."""
     require(len(stdout)<=16384 and len(stderr)<=65536,"Probe output exceeds budget")
     lines=stdout.decode("utf-8",errors="replace").splitlines()
     stages=[line.removeprefix("PENGUIN_SMOKE_STAGE:") for line in lines
             if line.startswith("PENGUIN_SMOKE_STAGE:")]
-    steps=STEPS[:-1]+("semantic_receipts","completed") if semantic else STEPS
+    steps=STEPS[:-1]+("r3_receipts","completed") if r3 else (STEPS[:-1]+("semantic_receipts","completed") if semantic else STEPS)
     require(stages==list(steps[:len(stages)]),"Unexpected runtime stage sequence")
     if code:
         # Do not expose arbitrary Docker output, traceback, source or paths.
@@ -238,7 +292,23 @@ def probe_result(stdout,stderr,code,*,semantic=False):
     return json.loads(records[0])
 
 
-def smoke(image,source,commit,*,consent=False,endpoint=None,fixture=None):
+def r3_input(fixture,data):
+    from app.product_receipt import validate,SCHEMA,R3_SCHEMA
+    require(isinstance(fixture,dict) and set(fixture)=={"report","envelopes"}
+            and fixture["report"]["repo"]==REPO,"Only accepted synthetic operational report required")
+    report=fixture["report"]
+    envelopes=fixture["envelopes"]
+    require(isinstance(envelopes,list) and len(envelopes)==3,"Three receipt generations required")
+    for value,schema in zip(envelopes,(SCHEMA,R3_SCHEMA,R3_SCHEMA)):
+        body,_=validate(value,report)
+        require(body["schema"]==schema,"Receipt generation differs")
+    raw=json.dumps(fixture,sort_keys=True,separators=(",",":"),allow_nan=False).encode()
+    require(0<len(raw)<=MAX_R3_FIXTURE,"R3 fixture budget")
+    return len(raw).to_bytes(8,"big")+raw+data
+
+
+def smoke(image,source,commit,*,consent=False,endpoint=None,fixture=None,r3_fixture=None):
+    require(not (fixture is not None and r3_fixture is not None),"Choose one fixture mode")
     require(consent is True and isinstance(image,str) and IMAGE.fullmatch(image),
             "Explicit disposable container consent and full image ID required")
     data=synthetic_database(source)
@@ -250,6 +320,8 @@ def smoke(image,source,commit,*,consent=False,endpoint=None,fixture=None):
                 and fixture["report"]["title"]=="Synthetic semantic receipt"
                 and len(fixture["report"]["findings"])==4,"Expected authored synthetic receipt fixture")
         validate(fixture["envelope"],fixture["report"])
+    if r3_fixture is not None:
+        data=r3_input(r3_fixture,data)
     if endpoint is None:
         context=run_command(["docker","context","show"])
         require(re.fullmatch(r"[A-Za-z0-9_.-]{1,100}",context),"Invalid local Docker context")
@@ -265,9 +337,9 @@ def smoke(image,source,commit,*,consent=False,endpoint=None,fixture=None):
     name="penguin-runtime-smoke-"+uuid.uuid4().hex
     env={k:v for k,v in os.environ.items() if k in ("PATH","HOME","TMPDIR","LANG","LC_ALL")}
     try:
-        r=subprocess.run(command(prefix,image,name,payload,fixture=fixture),input=data,stdout=subprocess.PIPE,
+        r=subprocess.run(command(prefix,image,name,payload,fixture=fixture,r3=r3_fixture is not None),input=data,stdout=subprocess.PIPE,
                          stderr=subprocess.PIPE,env=env,timeout=120,check=False)
-        result=probe_result(r.stdout,r.stderr,r.returncode,semantic=fixture is not None)
+        result=probe_result(r.stdout,r.stderr,r.returncode,semantic=fixture is not None,r3=r3_fixture is not None)
         if result["status"]=="incomplete":
             return dict(result,schema="appsec.container-smoke.v1",image_id=image,
                         engine_commit=commit,production_approved=False)
@@ -283,6 +355,12 @@ def smoke(image,source,commit,*,consent=False,endpoint=None,fixture=None):
                     and result.get("semantic_cross_scope_denied") is True
                     and result.get("synthetic_receipt_sha256")==fixture["envelope"]["sha256"],
                     "New receipt HTTP acceptance incomplete")
+        if r3_fixture is not None:
+            require(result.get("r3_cases")==10 and result.get("r3_receipts")==3
+                    and result.get("r3_latest_sha256")==r3_fixture["envelopes"][-1]["sha256"]
+                    and all(result.get(k) is True for k in ("r3_receipt_http","r3_receipt_idempotent",
+                        "r3_cross_scope_denied","r3_viewer_write_denied","r3_historical_receipts_readable","r3_no_review_events")),
+                    "R3 HTTP acceptance incomplete")
         require(file_identity(source)["sha256"]==original,"Source checkpoint changed")
         return dict(result,schema="appsec.container-smoke.v1",image_id=image,engine_commit=commit,
                     source_unchanged=True,downloads=0,external_writes=0,production_approved=False)

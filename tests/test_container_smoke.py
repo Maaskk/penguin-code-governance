@@ -81,3 +81,24 @@ class ContainerSmokeTest(unittest.TestCase):
         self.assertNotIn("--mount",c)
         with self.assertRaises(ValueError):
             command(["docker"],IMAGE,"fixture",{},fixture={"over":"x"*65536})
+
+
+    def test_r3_mode_has_isolated_stdin_and_required_stage(self):
+        import json
+        c=command(["docker"],IMAGE,"fixture",{},r3=True)
+        self.assertEqual(c[-1],"r3-stdin")
+        self.assertEqual(c[c.index("--network")+1],"none")
+        self.assertNotIn("--mount",c)
+        steps=STEPS[:-1]+("r3_receipts","completed")
+        raw=("\n".join("PENGUIN_SMOKE_STAGE:"+s for s in steps)+"\n"+
+             json.dumps({"status":"verified"})).encode()
+        self.assertEqual(probe_result(raw,b"",0,r3=True)["status"],"verified")
+        with self.assertRaises(ValueError):
+            probe_result(raw,b"",0,semantic=True)
+        with self.assertRaises(ValueError):
+            command(["docker"],IMAGE,"fixture",{},fixture={},r3=True)
+
+    def test_r3_fixture_rejects_private_report_before_docker(self):
+        from benchmark.container_smoke import r3_input
+        with self.assertRaises(ValueError):
+            r3_input({"report":{"repo":"private/repo"},"envelopes":[]},b"db")
