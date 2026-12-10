@@ -115,3 +115,69 @@ class FollowupTest(unittest.TestCase):
         r=configuration_diagnosis(self.pilot,PROJECT,render_config=render)
         self.assertEqual(r["phase"],"source_validation")
         render.assert_not_called()
+
+
+    def test_integration_private_failure_does_not_block_independent_dojo(self):
+        from benchmark.integration_readiness import advance
+        assessment=Mock(side_effect=ValueError("PRIVATE"))
+        live=Mock(return_value={"status":"verified"})
+        r=advance(self.root,self.cycle,self.pilot,(),consent=True,dojo=("d","p","j"),
+                  gate_check=Mock(return_value={"status":"verified_historical_gate"}),
+                  preview_check=Mock(return_value={"status":"verified_historical_preview"}),
+                  assessment=assessment,install=live)
+        self.assertEqual(r["private_assessment"]["status"],"incomplete")
+        self.assertNotIn("PRIVATE",str(r))
+        self.assertEqual(r["dojo"]["status"],"verified")
+        live.assert_called_once_with("d","p","j",consent=True)
+
+    def test_integration_bad_preview_blocks_private_but_not_dojo(self):
+        from benchmark.integration_readiness import advance
+        assessment=Mock()
+        live=Mock(return_value={"status":"verified"})
+        r=advance(self.root,self.cycle,self.pilot,(),consent=True,dojo=("d","p","j"),
+                  gate_check=Mock(return_value={"status":"verified_historical_gate"}),
+                  preview_check=Mock(side_effect=ValueError),assessment=assessment,install=live)
+        self.assertEqual(r["private_assessment"]["status"],"blocked")
+        assessment.assert_not_called()
+        live.assert_called_once()
+
+    def test_integration_no_consent_means_no_reads(self):
+        from benchmark.integration_readiness import advance
+        gate=Mock()
+        with self.assertRaises(ValueError):
+            advance(self.root,self.cycle,self.pilot,(),gate_check=gate)
+        gate.assert_not_called()
+
+    def test_historical_preview_logs_rechecked_not_just_receipt_status(self):
+        from benchmark.integration_readiness import verify_preview,COUNTS,CANDIDATE,ENGINE
+        from benchmark.intelligence_preview import SUITES
+        folder=self.root/"historical"
+        folder.mkdir(mode=0o700)
+        logs=folder/"intelligence"
+        logs.mkdir(mode=0o700)
+        candidate={"status":"verified_additive_candidate","candidate_commit":CANDIDATE}
+        doc={"schema":"appsec.intelligence-preview.v1","status":"verified_offline_preview",
+             "candidate":candidate,"separate_interpreter":True,"production_approved":False,
+             "archive":{"candidate_blobs_verified":28},"suites_passed":14,"suites_total":14,
+             "tests_total":103,"model_requests":0,"remote_reads":0,"external_writes":0,
+             "scanner_invocations":0,
+             "dependencies":{k:{"required":v,"installed":v,"matches":True} for k,v in PINS.items()},
+             "suites":[{"suite":suite,"tests":count,"passed":True,"exit_code":0}
+                       for suite,count in zip(SUITES,COUNTS)]}
+        outer={"schema":"appsec.followup-acceptance.v1","status":"intelligence_preview_verified",
+               "intelligence_preview":doc,"historical_gate":{"engine_commit":ENGINE,"tests":269}}
+        for name,value in (("receipt.json",outer),("intelligence_preview.json",doc)):
+            path=folder/name
+            path.write_text(json.dumps(value))
+            path.chmod(0o600)
+        for suite,count in zip(SUITES,COUNTS):
+            path=logs/(suite+".log")
+            path.write_text(f"Ran {count} tests in 0.1s\n\nOK\n")
+            path.chmod(0o600)
+        with patch("benchmark.integration_readiness.validate_candidate",return_value=candidate):
+            r=verify_preview(folder)
+            self.assertEqual(r["tests"],103)
+            self.assertEqual(len(r["logs"]),14)
+            (logs/(SUITES[0]+".log")).write_text("Ran 10 tests in 0.1s\n\nOK (skipped=1)\n")
+            with self.assertRaises(ValueError):
+                verify_preview(folder)
