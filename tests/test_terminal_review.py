@@ -71,3 +71,37 @@ class TerminalReviewTest(unittest.TestCase):
         self.assertNotIn("PRIVATE",str(r))
         with self.assertRaises(ValueError):
             triage_queue([],{"cases":[row]})
+
+
+    def test_route_diagnostics_distinguishes_unsupported_and_restricted(self):
+        from benchmark.terminal_review import route_diagnostics
+        def case(ident,path,tool,rule):
+            return {"id":ident,"kind":"scanner_finding","file":path,
+                    "evidence":[{"tool":tool,"rule":rule,"file":path}]}
+        cases=[case("a","private-file.py","bandit","B101"),
+               case("b","private-file.py","bandit","B999"),
+               case("c","private-compose.yml","trivy-iac","AVD-DS-0001"),
+               case("d","restricted.py","bandit","B101"),
+               case("e","private-file.js","semgrep","PRIVATE_RULE")]
+        receipt={"cases":[{"id":r["id"],"semantic_status":"not_routed"} for r in cases]}
+        with patch("benchmark.terminal_review.correlate",return_value=cases):
+            r=route_diagnostics({},receipt,{"restricted.py"})
+        self.assertEqual(r["case_counts"],{"supported_route":1,"unmapped_rule":1,
+            "unsupported_scanner":1,"restricted":1,"unsupported_source_language":1})
+        self.assertEqual(r["cases"][0]["current_route"],"python.assert")
+        self.assertEqual(r["cases"][2]["rules"][0]["known_rule"],"AVD-DS-0001")
+        self.assertNotIn("PRIVATE_RULE",str(r))
+        self.assertNotIn("private-file",str(r))
+        self.assertNotIn("restricted.py",str(r))
+        self.assertNotIn("rules",r["cases"][3])
+        self.assertEqual(r["source_reads"],0)
+
+    def test_route_diagnostics_detects_ambiguous_rule_dispatch(self):
+        from benchmark.terminal_review import route_diagnostics
+        case={"id":"a","kind":"scanner_finding","file":"fixture.py","evidence":[
+            {"tool":"bandit","rule":"B101"},{"tool":"bandit","rule":"B324"}]}
+        with patch("benchmark.terminal_review.correlate",return_value=[case]):
+            result=route_diagnostics({},{"cases":[]},set())
+        self.assertEqual(result["case_counts"],{"ambiguous_route":1})
+        self.assertEqual(result["cases"][0]["historical_semantic_status"],"product_evidence_unavailable")
+        self.assertIsNone(result["cases"][0]["current_route"])

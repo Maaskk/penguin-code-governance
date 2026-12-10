@@ -24,10 +24,11 @@ from benchmark.operational_checkpoint import runtime_evidence
 from benchmark.product_cycle import persist,read_doc,release_gate,revision
 from benchmark.release_rehearsal import ROOT,git,blob
 from benchmark.intelligence_resolution import historical_matrix
+from benchmark.terminal_review import snapshot
 
 HISTORICAL="d9e28f9ee937774852aba548cc4c0e27547e9cda"
 WRAPPERS=("benchmark/intelligence_bundle_matrix.py","benchmark/intelligence_resolution.py",
-          "tests/test_resolution_engine.py")
+          "benchmark/resolution_engine_vectors.py")
 
 
 def require(ok,message):
@@ -74,7 +75,8 @@ def experiment(folder,python,operational,catalog,historical,candidate):
         # The existing accepted matrix source remains identical; all new
         # wrapper bytes come from the clean current platform commit.
         data=blob(ROOT,HISTORICAL if path==WRAPPERS[0] else candidate,path)
-        with (stage/path).open("xb") as f:
+        destination=stage/("tests/test_resolution_engine.py" if path==WRAPPERS[2] else path)
+        with destination.open("xb") as f:
             f.write(data)
         hashes[path]=hashlib.sha256(data).hexdigest()
     output=folder/"resolution"
@@ -133,8 +135,8 @@ def experiment(folder,python,operational,catalog,historical,candidate):
 
 
 def run(folder,candidate,historical,followup,operational,catalog,python,runtime_args,*,
-        history_check=historical_gate,gate_check=release_gate,preview_check=verify_preview,
-        runtime_check=runtime_evidence,experiment_check=experiment):
+        review_args=None,history_check=historical_gate,gate_check=release_gate,preview_check=verify_preview,
+        runtime_check=runtime_evidence,experiment_check=experiment,review_check=snapshot):
     folder=private_dir(folder)
     result={"schema":"appsec.resolution-acceptance.v1","status":"incomplete","engine_commit":candidate,
             "output":str(folder),"production_approved":False,"browser_required":False,
@@ -152,13 +154,23 @@ def run(folder,candidate,historical,followup,operational,catalog,python,runtime_
     gate=check("gate",lambda:gate_check(folder,candidate))
     preview=check("preview",lambda:preview_check(followup))
     runtime=check("runtime",lambda:runtime_check(*runtime_args,candidate))
+    if review_args is not None:
+        def review():
+            doc=review_check(*review_args)
+            ordinary=doc["reports"]["ordinary"]
+            return {"status":doc["status"],"session_human_events":doc["session_human_events"],
+                    "current_decision_counts":ordinary["current_decision_counts"],
+                    "routing_diagnostics":ordinary["routing_diagnostics"],
+                    "source_unchanged":doc["source_unchanged"],"session_unchanged":doc["session_unchanged"]}
+        check("review",review)
     if history["status"]=="verified_historical_post_integration" and preview["status"]=="verified_historical_preview":
         stage=folder/"intelligence"
         stage.mkdir(mode=0o700)
         intel=check("intelligence",lambda:experiment_check(stage,python,operational,catalog,historical,candidate))
     else:
         intel=result["intelligence"]={"status":"blocked"}
-    if gate["status"]=="verified" and runtime["status"]=="verified_unchanged_deployment_payload" and intel["status"]=="verified_resolution_experiment":
+    review_ok=review_args is None or result["review"]["status"]=="verified_read_only"
+    if review_ok and gate["status"]=="verified" and runtime["status"]=="verified_unchanged_deployment_payload" and intel["status"]=="verified_resolution_experiment":
         result["status"]="verified_experiment"
     result["limitations"]=["historical_dojo_receipt_not_current_finding_state",
                            "historical_runtime_reuse","intelligence_preview_not_active_engine",
@@ -173,15 +185,28 @@ def main():
         p.add_argument("--"+name,type=Path,required=True)
     p.add_argument("--image-id",required=True)
     p.add_argument("--authorize-synthetic-assessment",action="store_true",required=True)
+    for name in ("review-job","review-database","review-session"):
+        p.add_argument("--"+name,type=Path)
+    p.add_argument("--review-repo")
+    p.add_argument("--review-number",type=int)
+    p.add_argument("--review-head")
+    p.add_argument("--review-id")
+    p.add_argument("--authorize-private-review",action="store_true")
     a=p.parse_args()
     os.umask(0o077)
     try:
+        review_args=(a.review_job,a.review_database,a.review_session,a.review_repo,a.review_number,
+                     a.review_head,a.review_id)
+        require((all(x is not None for x in review_args) and a.authorize_private_review)
+                or (all(x is None for x in review_args) and not a.authorize_private_review),
+                "Complete private review scope and consent required")
         with worker_environment():
             state=private_dir(a.historical.absolute().parent)
             folder=Path(tempfile.mkdtemp(prefix="resolution-acceptance-",dir=state))
             print("Evidence: "+str(folder),file=sys.stderr,flush=True)
             result=run(folder,revision(),a.historical,a.followup,a.operational,a.catalog,a.python,
-                       (a.runtime_gate,a.runtime_receipt,a.image_id))
+                       (a.runtime_gate,a.runtime_receipt,a.image_id),
+                       review_args=review_args if a.authorize_private_review else None)
     except KeyboardInterrupt:
         result={"status":"cancelled","production_approved":False}
     except Exception as exc:

@@ -18,6 +18,8 @@ from unittest.mock import patch
 from app.durable_workflow import digest,encode
 from app.product_receipt import visible
 from app.product_governance import GUIDANCE
+from app.product_runtime import correlate
+from app.product_investigation import route_for,PY_RULES,JAVA_RULES
 from app.trusted_pr import worker_environment
 from app.workspace_recovery import private_dir,private_file,connect_read,file_identity
 from benchmark.local_review import check_session,guarded,require
@@ -79,6 +81,64 @@ def triage_queue(summaries,receipt):
                  r["product_case"] or r["decision_target"] or ""))
 
 
+def route_diagnostics(report,receipt,restricted_paths):
+    """Describe current routing coverage, not a fresh semantic investigation."""
+    known_tools={"semgrep","bandit","pmd","trivy","trivy-iac","trivy-native"}
+    sealed={r["id"]:r for r in receipt["cases"]}
+    result=[]
+    for case in correlate(report):
+        row=sealed.get(case["id"])
+        status=row["semantic_status"] if row else "product_evidence_unavailable"
+        if (status=="restricted" or case["file"] in restricted_paths
+                or any(e["tool"]=="gitleaks" or e.get("file") in restricted_paths for e in case["evidence"])):
+            result.append({"product_case":case["id"],"reason":"restricted","historical_semantic_status":"restricted",
+                           "current_route":None,"review_required":True})
+            continue
+        tools=sorted({e["tool"] if e["tool"] in known_tools else "other" for e in case["evidence"]})
+        path=case["file"]
+        file_kind=("python" if path.endswith(".py") else "java" if path.endswith(".java")
+                   else "yaml" if path.endswith((".yaml",".yml")) else "json" if path.endswith(".json")
+                   else "dockerfile" if Path(path).name.lower().startswith("dockerfile") else "other")
+        route=route_for(case)
+        rules=[]
+        for e in case["evidence"]:
+            rule=e.get("rule","").rsplit(".",1)[-1]
+            tool=e["tool"]
+            if tool=="bandit" and re.fullmatch(r"B[0-9]{3}",rule):
+                public_id=rule
+            elif tool=="trivy-iac" and re.fullmatch(r"AVD-[A-Z]{2,12}-[0-9]{4,8}",rule):
+                public_id=rule
+            elif ((tool in ("semgrep","bandit") and rule in PY_RULES)
+                    or (tool in ("semgrep","pmd") and rule in JAVA_RULES)):
+                public_id=rule
+            else:
+                public_id=None
+            rules.append({"tool":tool if tool in known_tools else "other",
+                          "known_rule":public_id,"rule_digest":digest(encode([tool,e.get("rule","")]))})
+        if case["kind"]=="dependency_observation":
+            reason="dependency_assessment_separate"
+        elif route:
+            reason="supported_route"
+        elif not set(tools)&{"semgrep","bandit","pmd"}:
+            reason="unsupported_scanner"
+        elif file_kind not in ("python","java"):
+            reason="unsupported_source_language"
+        else:
+            candidates=set()
+            for e in case["evidence"]:
+                single=dict(case,evidence=[e])
+                value=route_for(single)
+                if value:
+                    candidates.add(value)
+            reason="ambiguous_route" if len(candidates)>1 else "unmapped_rule"
+        result.append({"product_case":case["id"],"historical_semantic_status":status,
+                       "reason":reason,"current_route":".".join(route) if route else None,
+                       "source_kind":file_kind,"tools":tools,"rules":rules,"review_required":True})
+    return {"cases":result,"case_counts":dict(Counter(r["reason"] for r in result)),
+            "historical_semantic_status_counts":dict(Counter(r["historical_semantic_status"] for r in result)),
+            "source_reads":0,"new_semantic_executions":0,"applicability":"not_assessed"}
+
+
 def inventory(db,audit,repo,head,actor):
     # Reuse exactly the existing workspace reducer; no parallel lifecycle rules.
     sys.path[:0]=[str(ROOT/"app"),str(ROOT/"deploy")]
@@ -137,6 +197,7 @@ def inventory(db,audit,repo,head,actor):
             "semantic_status_counts":dict(Counter(x["semantic_status"] for x in receipt["cases"])),
             "cases":summaries if label=="ordinary" else [],
             "triage_queue":triage_queue(summaries,receipt) if label=="ordinary" else [],
+            "routing_diagnostics":route_diagnostics(report,receipt,restricted_paths) if label=="ordinary" else None,
             "product_review_metadata":[{k:r[k] for k in ("id","legacy_case","kind","priority",
                  "semantic_status","guidance","attention","applicability")} for r in receipt["cases"]]
                  if label=="ordinary" else []}
