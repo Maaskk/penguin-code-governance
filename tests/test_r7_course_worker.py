@@ -48,7 +48,7 @@ class CourseWorker(test_rc_audit_jobs.AuditJobs):
         job=self.request("POST",self.url,json={"profile":"public_course_analytics"}).raise_for_status().json()
         audit_worker.drain(self.root/"worker")
         state=self.request("GET",self.url+"/"+job["id"]).json()
-        self.assertEqual(state["status"],"review_ready")
+        self.assertEqual(state["status"],"review_ready",state)
         trace=self.request("GET",self.url+"/"+job["id"]+"/trace").json()
         self.assertEqual(trace["report"]["course"]["analytics"],"verified")
 
