@@ -356,8 +356,8 @@ export function Job() {
                   : "The worker recorded this issue for the last attempt."}
               </Notice>
             )}
-            <JobBody key={j.cursor} base={base} run={run} job={j} />
-            <IntegrationsFor key={j.cursor} base={base} />
+            <JobBody key={`trace-${j.cursor}`} base={base} run={run} job={j} />
+            <IntegrationsFor key={`integrations-${j.cursor}`} base={base} />
           </>
         )}
       </Load>

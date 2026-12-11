@@ -300,6 +300,7 @@ await step("audit job trace shows four recorded stages", async () => {
   await open(reviewer, `/runs/${runs.head}?tab=jobs`);
   await reviewer.locator("table a.mono").first().click();
   await reviewer.getByText("Rédacteur-ASVS").first().waitFor();
+  await reviewer.locator(".trace-card").last().waitFor();
   assert.equal(await reviewer.locator(".stepper > .stage-done").count(), 4);
   assert.deepEqual(await axe(reviewer, "job"), []);
   await shot(reviewer, "10-audit-job-trace");
@@ -316,7 +317,11 @@ await step("Agent Studio separates inventory from receipts", async () => {
     .getByText("tool availability below is an inventory", { exact: false })
     .waitFor();
   await reviewer.getByRole("heading", { name: "Course runtime" }).waitFor();
-  assert.deepEqual(await axe(reviewer, "agents"), []);
+  assert.deepEqual(
+    await axe(reviewer, "agents"),
+    [],
+    JSON.stringify(a11y.at(-1)),
+  );
   await shot(reviewer, "11-agent-studio");
 });
 await step("intelligence catalog search", async () => {
