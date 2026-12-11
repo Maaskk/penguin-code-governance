@@ -18,7 +18,7 @@ import time
 import httpx
 
 ROOT=Path(__file__).resolve().parents[1]
-sys.path[:0]=[str(engine/"deploy"),str(engine/"app")]
+sys.path[:0]=[str(ROOT/"deploy"),str(ROOT/"app")]
 import store
 from accounts import provision
 from app.dojo_release_prepare import local_prefix
