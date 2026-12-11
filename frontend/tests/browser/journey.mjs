@@ -550,6 +550,9 @@ for (const [w, h] of [
         .waitFor();
       await shot(p, `27-navigation-${w}`);
     }
+    await open(p, `/agents?run=${runs.head}`);
+    await p.locator(".trace-card").last().waitFor();
+    await noHorizontalScroll(p);
     await p.context().close();
   });
 }

@@ -762,6 +762,7 @@
 /* Tables inside cards */
 :where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
   .table-wrap.flush {
+  position: relative;
   border-radius: 12px;
   box-shadow: none;
 }
