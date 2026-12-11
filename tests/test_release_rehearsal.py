@@ -13,6 +13,9 @@ SHA = "a" * 40
 class RehearsalTest(unittest.TestCase):
     def test_copy_inventory(self):
         self.assertEqual(copy_sources(DOCKERFILE), FILES)
+        self.assertEqual(copy_sources(DOCKERFILE.replace("COPY ", "COPY --chmod=0644 ")), FILES)
+        with self.assertRaises(ValueError):
+            copy_sources(DOCKERFILE.replace("COPY ", "COPY --chmod=0777 "))
 
     def test_reject_unsupported_copy_and_collisions(self):
         for bad in (DOCKERFILE + "COPY app/other.py ./\n",
