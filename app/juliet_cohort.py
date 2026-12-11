@@ -3,15 +3,16 @@ import hashlib
 from pathlib import Path, PurePosixPath
 import zipfile
 
+from .artifact_hash import file_digest
+
 ARCHIVE_SHA256 = "d985f4177c2bcd7b03455a05c1c8f2e755f55c9eb250accd052f05f877347e60"
 EXPECTED_FILES = 51
 MAX_SOURCE = 256 * 1024
 
 
 def stage(archive, destination):
-    with Path(archive).open("rb") as stream:
-        if hashlib.file_digest(stream, "sha256").hexdigest() != ARCHIVE_SHA256:
-            raise ValueError("Juliet archive SHA-256 mismatch")
+    if file_digest(archive) != ARCHIVE_SHA256:
+        raise ValueError("Juliet archive SHA-256 mismatch")
     with zipfile.ZipFile(archive) as bundle:
         selected = {}
         for member in bundle.infolist():
