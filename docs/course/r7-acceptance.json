@@ -1,0 +1,40 @@
+{
+  "tested_commit": "58c20f93aac1dc5c6c061446c5cecf5b7dab2aa4",
+  "environment": "WSL Ubuntu Python 3.12, separate MCP 1.30.0 interpreter, existing Windows Docker engine",
+  "suites": [
+    {
+      "name": "worker",
+      "tests": 9,
+      "seconds": 24.694
+    },
+    {
+      "name": "baseline",
+      "tests": 4,
+      "seconds": 2.53
+    },
+    {
+      "name": "course",
+      "tests": 49,
+      "seconds": 37.113
+    }
+  ],
+  "failures": 0,
+  "errors": 0,
+  "skipped": 0,
+  "unique_tests": 58,
+  "test_executions": 62,
+  "model_requests": 0,
+  "new_scans": 0,
+  "logs": {
+    "worker.log": "96bfeb8f9e0804971539bfc56a78abf25cfbe243cd0e079133af1c4168d0e5b1",
+    "baseline.log": "130b52c7f3ae981e11c15d8acc764c53bee17421255cd660372830cada5ba728",
+    "course.log": "75fda330118a1a8ccd368a2d7a6a3cbc542c646d6ab63d410591f093745cd799"
+  },
+  "limitations": [
+    "No team VPS acceptance",
+    "ScopeForge contract missing",
+    "General R4 evidence selection in active worker remains pending admitted input contract",
+    "Python 3.10 not tested",
+    "Broad whole-repo discovery and CI pending"
+  ]
+}
