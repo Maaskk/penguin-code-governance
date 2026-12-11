@@ -7,7 +7,6 @@ import argparse
 from collections import Counter
 from contextlib import closing, contextmanager
 from datetime import datetime,timezone
-import hashlib
 import json
 from pathlib import Path
 import re
@@ -15,6 +14,7 @@ import shutil
 import sqlite3
 import tempfile
 import zipfile
+from .artifact_hash import file_digest
 from .vulnerability_catalog import Catalog,CVE,canonical,digest,require
 
 BASELINE_URL="https://github.com/CVEProject/cvelistV5/releases/download/cve_2026-12-08_2100Z/2026-12-08_all_CVEs_at_midnight.zip.zip"
@@ -27,11 +27,6 @@ MAX_INNER=2*1024**3
 MAX_EXPANDED=16*1024**3
 MAX_RECORDS=1000000
 STATES={"PUBLISHED","REJECTED","RESERVED"}
-
-
-def file_digest(path):
-    with Path(path).open("rb") as f:
-        return hashlib.file_digest(f,"sha256").hexdigest()
 
 
 def txt(value,limit=32768):

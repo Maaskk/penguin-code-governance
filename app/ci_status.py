@@ -12,6 +12,7 @@ TOOLS=("semgrep","bandit","trivy","trivy-iac","pmd")
 STATES=("New","Existing","Baseline unavailable")
 MAX_REPORT=7_500_000
 MAX_ARCHIVE=128*1024*1024
+MAX_PUBLIC_METADATA=16384
 REPO=re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
 SHA=re.compile(r"[0-9a-f]{40}")
 ARTIFACT=re.compile(r"penguin-(complete|incomplete)-[0-9]{1,5}")
@@ -28,7 +29,15 @@ def read(path,limit=MAX_REPORT):
     with path.open("rb") as f:
         raw=f.read(limit+1)
     require(len(raw)<=limit)
-    return json.loads(raw)
+    return json.loads(raw,object_pairs_hook=unique)
+
+
+def unique(pairs):
+    result={}
+    for key,value in pairs:
+        require(key not in result)
+        result[key]=value
+    return result
 
 
 def identity(repo,number,base,head):
@@ -99,6 +108,33 @@ def artifact_id(doc):
     return a["id"]
 
 
+def verify_public_status(scope, artifacts, projected):
+    """Check bounded operator-read metadata without granting evidence authority."""
+    require(isinstance(artifacts,dict) and type(artifacts.get("total_count")) is int
+            and artifacts["total_count"]==1
+            and isinstance(artifacts.get("artifacts"),list) and len(artifacts["artifacts"])==1)
+    artifact=artifacts["artifacts"][0]
+    require(isinstance(artifact,dict) and artifact.get("name")=="penguin-status"
+            and artifact.get("expired") is False and type(artifact.get("id")) is int and artifact["id"]>0
+            and type(artifact.get("size_in_bytes")) is int and 0<artifact["size_in_bytes"]<=MAX_PUBLIC_METADATA)
+    expected=identity(scope["repo"],scope["number"],scope["base"],scope["head"])
+    flags={"schema":"appsec.ci-status.v1","pr":expected,
+           "coverage_claim":"reported_scanner_status_only","review_required":True,
+           "production_approved":False,"raw_evidence_included":False,"independently_attested":False}
+    require(isinstance(projected,dict) and set(projected)==set(flags)|{"tools","observation_counts"})
+    require(all(type(projected[k]) is type(v) and projected[k]==v for k,v in flags.items()))
+    require(type(projected["pr"]["number"]) is int)
+    tools=projected["tools"]
+    counts=projected["observation_counts"]
+    require(isinstance(tools,dict) and set(tools)==set(TOOLS)
+            and all(value in ("complete","incomplete","not_requested") for value in tools.values())
+            and any(value!="not_requested" for value in tools.values()))
+    require(isinstance(counts,dict) and set(counts)==set(STATES)
+            and all(type(value) is int and 0<=value<=10000 for value in counts.values())
+            and sum(counts.values())<=10000)
+    return {"artifact_id":artifact["id"],"run_id":scope["run_id"],"status":projected}
+
+
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     sub=p.add_subparsers(dest="action",required=True)
@@ -106,12 +142,14 @@ def main():
     s.add_argument("report",type=Path);s.add_argument("output",type=Path)
     s.add_argument("--repo",required=True);s.add_argument("--number",type=int,required=True)
     s.add_argument("--base",required=True);s.add_argument("--head",required=True)
-    for name in ("run","prepare"):
+    for name in ("run","prepare","verify-status"):
         q=sub.add_parser(name)
         q.add_argument("--run",type=Path,required=True);q.add_argument("--workflow",type=Path,required=True)
         q.add_argument("--repo",required=True)
-        if name=="prepare":
+        if name!="run":
             q.add_argument("--pr",type=Path,required=True);q.add_argument("--artifacts",type=Path,required=True)
+        if name=="verify-status":
+            q.add_argument("--status",type=Path,required=True)
     a=p.parse_args()
     if a.action=="status":
         result=status(read(a.report),a.repo,a.number,a.base,a.head)
@@ -123,7 +161,10 @@ def main():
             print(r["number"])
         else:
             current_pr(r,read(a.pr))
-            print(artifact_id(read(a.artifacts)))
+            if a.action=="verify-status":
+                print(json.dumps(verify_public_status(r,read(a.artifacts),read(a.status,MAX_PUBLIC_METADATA)),sort_keys=True))
+            else:
+                print(artifact_id(read(a.artifacts)))
 
 
 if __name__=="__main__":

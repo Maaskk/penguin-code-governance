@@ -12,6 +12,7 @@ import os
 from pathlib import Path
 import re
 import sqlite3
+import stat
 import zipfile
 
 from .agents import audit
@@ -50,11 +51,15 @@ def private_db(path):
     path=Path(path)
     require(path.is_absolute() and path.parent.is_dir() and not path.parent.is_symlink()
             and not path.parent.stat().st_mode&0o077,"Private absolute database directory required")
-    if not path.exists() and not path.is_symlink():
+    try:
         fd=os.open(path,os.O_CREAT|os.O_EXCL|os.O_WRONLY,0o600)
+    except FileExistsError:
+        pass
+    else:
         os.close(fd)
-    require(path.is_file() and not path.is_symlink() and not path.stat().st_mode&0o077,
-            "Private database required")
+    info=path.lstat()
+    require(stat.S_ISREG(info.st_mode) and info.st_nlink==1 and not info.st_mode&0o077,
+            "Private singly linked database required")
     return path
 
 

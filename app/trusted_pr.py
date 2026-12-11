@@ -13,7 +13,7 @@ import re
 from pathlib import Path
 import sys
 
-from .pr_remote import scope, fetch_current, currentness_receipt
+from .pr_remote import SHA, scope, fetch_current, currentness_receipt
 from .product_pr import run, load_completed, STAGES
 from .product_runtime import private_db
 from .operational_scan import environment
@@ -162,6 +162,54 @@ def orchestrate(expected, job, checkout, paths, catalog, bandit, cache, *,
         result["status"] = "admitted_current_at_check" if database is not None else "review_ready_current_at_check"
     except Exception as exc:
         # Never log a raw server response, source exception, path or credential.
+        result["reason"] = type(exc).__name__
+    return result
+
+
+def publish_sealed(expected, job, database, *, consent=False, token=None, read=fetch_current):
+    """Publish a reviewer-approved sealed job on the trusted destination host."""
+    result = {"schema": "appsec.trusted-pr-publication.v1", "status": "incomplete",
+              "phase": "authorize", "remote_reads_attempted": 0, "scanner_invocations": 0,
+              "external_writes": 0, "review_required": True, "production_approved": False,
+              "remote_attestation": False}
+    try:
+        require(consent is True, "Explicit private publication consent required")
+        pr = scope(expected)
+        merge_base = expected.get("merge_base")
+        worker = expected.get("worker_sha256")
+        require(isinstance(merge_base, str) and SHA.fullmatch(merge_base) and merge_base != pr["head"]
+                and isinstance(worker, str) and re.fullmatch(r"[0-9a-f]{64}", worker),
+                "Approved merge base and worker fingerprint required")
+        job = private_dir(job)
+        database = Path(database).absolute()
+        database = private_dir(database.parent) / database.name
+        require(job != database and job not in database.parents and not database.is_symlink()
+                and (not database.exists() or (database.is_file() and database.stat().st_nlink == 1
+                                                and not database.stat().st_mode & 0o077)),
+                "Independent private workspace destination required")
+
+        def current():
+            result["remote_reads_attempted"] += 1
+            return currentness_receipt(pr, read(pr, token))
+
+        result["phase"] = "pre_verification_currentness"
+        current()
+        result["phase"] = "sealed_evidence"
+        with worker_environment():
+            sealed, reports = load_completed(job, pr["repo"], pr["number"], pr["head"])
+        require(scope(sealed["pr"]) == pr and sealed["pr"]["merge_base"] == merge_base
+                and sealed["worker_sha256"] == worker and sealed.get("synthetic_secret_policy") is False
+                and sealed["review_required"] is True and sealed["production_approved"] is False,
+                "Unapproved sealed identity, worker or policy")
+        result["phase"] = "pre_admission_currentness"
+        observed = current()
+        result["phase"] = "private_admission"
+        saved = local_admit(database, sealed, reports, currentness=observed)
+        result.update(status="admitted_current_at_check", phase="completed",
+                      workspace_review_id=saved["id"], admission_replayed=saved["replayed"],
+                      currentness_digest=saved["currentness_digest"], pr=dict(pr, merge_base=merge_base),
+                      worker_sha256=worker)
+    except Exception as exc:
         result["reason"] = type(exc).__name__
     return result
 

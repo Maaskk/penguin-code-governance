@@ -1,81 +1,12 @@
-name: Publish audit to team VPS (legacy private manual import)
+name: Publish audit to team VPS (disabled legacy path)
 on:
   workflow_dispatch:
-    inputs:
-      run_id:
-        description: First-attempt completed same-repository Penguin scan run ID
-        required: true
-      confirm_private:
-        description: I reviewed this raw artifact and authorize its private import
-        type: boolean
-        required: true
-        default: false
-permissions:
-  actions: read
-  contents: read
-  pull-requests: read
+permissions: {}
 jobs:
-  publish:
-    if: github.event.repository.private == true && inputs.confirm_private && vars.PENGUIN_ENABLE_LEGACY_RAW_PUBLICATION == 'yes' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+  disabled:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
-    environment: penguin-private-publication
+    timeout-minutes: 2
     steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.sha }}
-          persist-credentials: false
-      - name: Verify exact run, current PR and artifact identity
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RUN_ID: ${{ inputs.run_id }}
+      - name: Legacy raw publication is disabled
         run: |
-          set -euo pipefail
-          umask 077
-          [[ "$RUN_ID" =~ ^[0-9]+$ ]]
-          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" > run.json
-          gh api "repos/$GITHUB_REPOSITORY/actions/workflows/scan.yml" > workflow.json
-          pr=$(python3 app/ci_status.py run --run run.json --workflow workflow.json --repo "$GITHUB_REPOSITORY")
-          [[ "$pr" =~ ^[0-9]+$ ]]
-          gh api "repos/$GITHUB_REPOSITORY/pulls/$pr" > pr.json
-          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/artifacts?per_page=100" > artifacts.json
-          artifact=$(python3 app/ci_status.py prepare --run run.json --workflow workflow.json --repo "$GITHUB_REPOSITORY" --pr pr.json --artifacts artifacts.json)
-          [[ "$artifact" =~ ^[0-9]+$ ]]
-          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$artifact/zip" > artifact.zip
-          python3 - <<'PY'
-          import json, zipfile, os
-          from pathlib import Path
-          from app.verify_bundle import verify
-          from app.ci_status import read,run_identity,current_pr,MAX_ARCHIVE
-          if Path("artifact.zip").stat().st_size > MAX_ARCHIVE:
-              raise ValueError("Artifact exceeds size limit")
-          with zipfile.ZipFile("artifact.zip") as archive:
-              if len(archive.infolist())>256 or sum(x.filename=="report.json" for x in archive.infolist())!=1:
-                  raise ValueError("Ambiguous artifact")
-              info=archive.getinfo("report.json")
-              if info.file_size>7500000: raise ValueError("Report exceeds limit")
-              report=json.loads(archive.read(info))
-              if not verify(archive,report).startswith("verified:"):
-                  raise ValueError("Current-format evidence required")
-          run=read("run.json")
-          identity=run_identity(run,read("workflow.json"),os.environ["GITHUB_REPOSITORY"])
-          current_pr(identity,read("pr.json"))
-          if report["repo"]!=identity["repo"] or report["commit"]!=identity["head"]:
-              raise ValueError("Report identity mismatch")
-          with open("envelope.json","x") as f:
-              receipt=dict(id=identity["run_id"],repo=identity["repo"],commit=identity["head"],conclusion="success")
-              json.dump(dict(report=report,sequence=receipt["id"],pipeline=receipt),f)
-          PY
-      - name: Import reviewed raw data into explicitly authorized private workspace
-        env:
-          PUBLISH_KEY: ${{ secrets.PENGUIN_PUBLISH_KEY }}
-          KNOWN_HOST: ${{ secrets.PENGUIN_KNOWN_HOST }}
-          DEST: ${{ secrets.PENGUIN_SSH_DEST }}
-        run: |
-          set -euo pipefail
-          umask 077
-          test -n "$PUBLISH_KEY" && test -n "$KNOWN_HOST" && test -n "$DEST"
-          printf '%s\n' "$PUBLISH_KEY" > "$RUNNER_TEMP/import-key"
-          printf '%s\n' "$KNOWN_HOST" > "$RUNNER_TEMP/known_hosts"
-          trap 'rm -f "$RUNNER_TEMP/import-key" "$RUNNER_TEMP/known_hosts"' EXIT
-          ssh -i "$RUNNER_TEMP/import-key" -p 2222 -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$RUNNER_TEMP/known_hosts" -- "$DEST" < envelope.json
+          echo "No artifacts downloaded or secrets used. Use the separately authorized trusted private admission path."

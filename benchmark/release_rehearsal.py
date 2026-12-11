@@ -62,10 +62,12 @@ def copy_sources(dockerfile):
     require(len(copies) == 1 and copies[0].startswith("COPY ") and
             not any(re.match(r"(?i)^add\b", x) for x in lines),
             "Unsupported release COPY layout")
-    fields = copies[0].split()
-    require(fields[-1] == "./" and 1 <= len(fields[1:-1]) <= 64,
+    fields = copies[0].split()[1:]
+    if fields and fields[0] == "--chmod=0644":
+        fields = fields[1:]
+    require(fields and fields[-1] == "./" and 1 <= len(fields[:-1]) <= 64,
             "Expected flat deployment copy")
-    sources = fields[1:-1]
+    sources = fields[:-1]
     require(all(PATH.fullmatch(p) for p in sources) and len(set(sources)) == len(sources),
             "Unsupported release source path")
     names = [Path(p).name for p in sources]

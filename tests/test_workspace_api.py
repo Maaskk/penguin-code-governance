@@ -6,6 +6,7 @@ import sys
 import tempfile
 import uuid
 import unittest
+from contextlib import ExitStack
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from unittest.mock import patch
@@ -46,13 +47,15 @@ class WorkspaceAPI(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.enterContext(patch.object(store, "DB", Path(tmp.name) / "test.db"))
-        self.enterContext(patch.dict(os.environ, PENGUIN_AUTH="accounts"))
+        contexts=ExitStack()
+        self.addCleanup(contexts.close)
+        contexts.enter_context(patch.object(store, "DB", Path(tmp.name) / "test.db"))
+        contexts.enter_context(patch.dict(os.environ, PENGUIN_AUTH="accounts"))
         self.password = "disposable-test-password"
         for name, role, repos in [("writer", "reviewer", ["team/repo"]), ("reader", "viewer", None),
                                   ("other", "reviewer", ["other/repo"])]:
             provision(name, role, self.password, repos)
-        self.api = self.enterContext(TestClient(app, base_url="http://localhost"))
+        self.api = contexts.enter_context(TestClient(app, base_url="http://localhost"))
         self.run_id = store.publish(dict(title="Fixture", repo="team/repo", commit="a"*40,
             tools={"scanner":"incomplete"}, findings=[dict(tool="scanner", file="Example.java",
             line=7, rule="fixture", message="Inspect this test observation", severity="warning", state="New")]))
@@ -156,9 +159,13 @@ class WorkspaceAPI(unittest.TestCase):
         self.assertEqual(len(result.json()["sha256"]),64)
 
     def test_cross_origin_and_unknown_case_do_not_append(self):
-        response = self.api.post(self.decision, auth=("writer",self.password),
-                                 json=self.payload, headers={"Origin":"https://elsewhere.example"})
-        self.assertEqual(response.status_code,403)
+        for headers in ([("Origin","https://elsewhere.example")],
+                        [("Origin","http://[invalid")],
+                        [("Origin","http://localhost"),("Origin","http://localhost")]):
+            with self.subTest(headers=headers):
+                response=self.api.post(self.decision,auth=("writer",self.password),
+                                       json=self.payload,headers=headers)
+                self.assertEqual(response.status_code,403)
         wrong = self.decision.replace(self.case, "unknown")
         self.assertEqual(self.post(wrong,self.payload).status_code,404)
         self.assertEqual(self.api.get(f"/api/runs/{self.run_id}/history",

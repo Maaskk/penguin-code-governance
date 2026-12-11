@@ -21,10 +21,12 @@ from .vulnerability_catalog import Catalog
 from .source_evidence import GitEvidence
 from .pr_intake import normalize,read_metadata,bind
 from .pr_secret_scope import verify_side,summarize
+from .verify_bundle import MAX_TOTAL
 
 STAGES=("scan_base","scan_head","review_pr","seal")
 SCHEMA="appsec.pr-private-job.v1"
 ROOT=Path(__file__).resolve().parent
+MAX_STAGE_BYTES=8*1024*1024
 
 
 def worker_identity():
@@ -39,9 +41,26 @@ def private_root(path):
     return path
 
 
+def bounded_file(path, limit):
+    require(path.is_file() and not path.is_symlink() and 0<path.stat().st_size<=limit,
+            "Missing, unsafe or oversized sealed artifact")
+    return path.stat().st_size
+
+
 def scan_check(root,side,contract,output):
-    require((root/side).is_dir() and not (root/side).is_symlink(),"Invalid scan directory")
-    record=checked_scan(root/side,output)
+    folder=root/side
+    require(folder.is_dir() and not folder.is_symlink(),"Invalid scan directory")
+    bounded_file(folder/"scan.json",MAX_STAGE_BYTES)
+    total=0
+    for name in output["artifacts"]:
+        require(isinstance(name,str) and Path(name).name==name and name not in ("", ".", ".."),
+                "Invalid sealed artifact name")
+        # Empty scanner outputs may be retained to record incomplete coverage.
+        path=folder/name
+        require(path.is_file() and not path.is_symlink(),"Missing or unsafe sealed artifact")
+        total+=path.stat().st_size
+    require(total<=MAX_TOTAL,"Scan evidence exceeds byte budget")
+    record=checked_scan(folder,output)
     pr=contract["pr"]
     require(record["commit"]==pr["merge_base" if side=="base" else "head"]
             and record["policy"]==digest(encode(contract["policy"]))
@@ -133,11 +152,15 @@ def verify_outputs(root,contract,outputs):
         require(set(outputs["review_pr"])=={"ordinary","restricted"} and not (root/"review_pr").is_symlink(),"Invalid review directories")
         for label in ("ordinary","restricted"):
             folder=root/"review_pr"/label
-            require(folder.is_dir() and not folder.is_symlink() and (folder/"bundle.zip").is_file() and not (folder/"bundle.zip").is_symlink(),"Invalid review bundle path")
+            require(folder.is_dir() and not folder.is_symlink(),"Invalid review bundle directory")
+            bounded_file(folder/"bundle.zip",MAX_TOTAL)
+            bounded_file(folder/"runtime.json",MAX_TOTAL)
+            bounded_file(folder/"receipt.json",MAX_TOTAL)
         reviews=checked_review(root,"review_pr",outputs["review_pr"],contract["pr"]["repo"],contract["pr"]["head"])
         require(set(scans)=={"base","head"},"Incomplete scan stages")
         bind_review_artifacts(root,scans,reviews)
     if "seal" in outputs:
+        bounded_file(root/"dossier.json",MAX_STAGE_BYTES)
         expected=dossier(contract,scans,outputs["review_pr"],reviews)
         require(verified_json(root/"dossier.json",outputs["seal"]["sha256"])==expected,"Dossier mismatch")
         require(outputs["seal"]["dossier_digest"]==digest(encode(expected)),"Dossier digest mismatch")
@@ -205,7 +228,9 @@ def load_completed(root,expected_repo,expected_number,expected_head):
     require(path.is_file() and not path.is_symlink() and not path.stat().st_mode&0o077,"Private PR database required")
     with closing(sqlite3.connect(path.as_uri()+"?mode=ro",uri=True,timeout=10)) as db:
         db.execute("PRAGMA query_only=ON");db.execute("BEGIN")
-        raw=db.execute("SELECT contract FROM job WHERE id=1").fetchone()[0]
+        row=db.execute("SELECT contract FROM job WHERE id=1 AND length(contract)<=1048576").fetchone()
+        require(row is not None,"Missing or oversized stored contract")
+        raw=row[0]
         require(isinstance(raw,bytes) and len(raw)<=1024*1024,"Invalid stored contract")
         wrapped=json.loads(raw)
         require(wrapped["stage_order"]==list(STAGES),"Invalid stage order")
@@ -213,11 +238,12 @@ def load_completed(root,expected_repo,expected_number,expected_head):
         pr=contract["pr"]
         require(contract["schema"]==SCHEMA and pr["repo"]==expected_repo and pr["number"]==expected_number
                 and pr["head"]==expected_head,"Admission scope mismatch")
-        records=db.execute("SELECT position,status,body,sha256 FROM stages ORDER BY position").fetchall()
+        records=db.execute("SELECT position,status,CASE WHEN length(body)<=? THEN body END,sha256 FROM stages ORDER BY position LIMIT ?",
+                           (MAX_STAGE_BYTES,len(STAGES)+1)).fetchall()
         require(len(records)==len(STAGES),"Completed PR job required")
         outputs={}
         for i,(pos,status,body,checksum) in enumerate(records):
-            require(pos==i and status=="completed" and isinstance(body,bytes) and len(body)<=8*1024*1024
+            require(pos==i and status=="completed" and isinstance(body,bytes) and len(body)<=MAX_STAGE_BYTES
                     and digest(body)==checksum,"Invalid stored stage")
             outputs[STAGES[i]]=json.loads(body)
     scans,reviews=verify_outputs(root,contract,outputs)
