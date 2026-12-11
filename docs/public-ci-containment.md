@@ -20,3 +20,11 @@ this patch. Repository owner must review and remove sensitive historical
 material, rotate any exposed credentials, and keep external publication
 disabled until a reviewed private admission path is ready. Public source
 does not authorize access to private audit targets. No change to the VPS.
+
+## Bootstrap from the old base
+
+If the reviewed base does not yet contain app/ci_status.py, the workflow
+records that prerequisite and skips head checkout, scanner execution and
+artifact creation. Review this containment change before merging. The next
+explicitly authorized test PR against the updated base can exercise the
+metadata-only path. No head-supplied projector is used.
