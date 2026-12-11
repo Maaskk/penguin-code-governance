@@ -1,0 +1,5 @@
+minimumReleaseAgeExclude:
+  - vite@8.4.2
+overrides:
+  dompurify: 3.5.1
+  esbuild: 0.28.2

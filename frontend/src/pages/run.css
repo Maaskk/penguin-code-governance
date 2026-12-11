@@ -1,0 +1,2053 @@
+/* Scan, audit job, scans list and repositories pages.
+   Same language as the overview (src/ui/showcase.css). All numbers come from API reads. */
+
+.run-page,
+.job-page,
+.scans-page,
+.repos-page,
+.repo-detail {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+  max-width: 1320px;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .run-hero-main,
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .run-hero-text,
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .run-hero-side {
+  min-width: 0;
+}
+
+/* Shared: repository avatar, chips --------------------------------- */
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .repo-avatar {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  color: #fff;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .repo-avatar.placeholder {
+  width: 52px;
+  height: 52px;
+  border-radius: 16px;
+  background: var(--raised);
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .rev-chip,
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .meta-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--panel);
+  color: var(--text-2);
+  font-size: 12px;
+  white-space: nowrap;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .rev-chip {
+  font-family: var(--mono);
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .rev-chip
+  .icon {
+  color: var(--accent);
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .rev-chip
+  .sha
+  .mono,
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .meta-chip
+  .sha
+  .mono {
+  font-size: 12px;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .pipe-chip.pipe-bad {
+  border-color: color-mix(in srgb, var(--c-error) 35%, transparent);
+  background: color-mix(in srgb, var(--c-error) 8%, var(--panel));
+  color: var(--error);
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .pipe-chip.pipe-ok {
+  color: var(--text);
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .chip-row {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .chip-state {
+  margin-left: 2px;
+  color: var(--text-3);
+  font-family: var(--sans);
+  font-size: 11px;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .tc-partial
+  .chip-state {
+  color: inherit;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .inf-pill,
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .kind-pill,
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .base-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 9px;
+  border-radius: 999px;
+  background: var(--raised);
+  color: var(--text-2);
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .inf-offline {
+  background: color-mix(in srgb, var(--c-investigating) 12%, transparent);
+  color: color-mix(in srgb, var(--c-investigating) 75%, var(--text));
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .inf-hosted {
+  background: color-mix(in srgb, var(--c-awaiting) 16%, transparent);
+  color: var(--warn);
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .bp-new {
+  background: color-mix(in srgb, var(--c-open) 13%, transparent);
+  color: color-mix(in srgb, var(--c-open) 80%, var(--text));
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .bp-existing {
+  background: var(--raised);
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .bp-unknown {
+  background: color-mix(in srgb, var(--c-awaiting) 14%, transparent);
+  color: var(--warn);
+}
+
+/* Hero header (scan, job, repository detail) ------------------------ */
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .run-hero {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 20px 28px;
+  padding: 24px 26px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background:
+    radial-gradient(
+      520px 200px at 100% 0%,
+      color-mix(in srgb, var(--c-open) 12%, transparent),
+      transparent 70%
+    ),
+    radial-gradient(
+      420px 180px at 0% 100%,
+      color-mix(in srgb, var(--c-investigating) 9%, transparent),
+      transparent 70%
+    ),
+    var(--panel);
+  box-shadow: var(--shadow);
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .run-hero::after {
+  content: "";
+  position: absolute;
+  top: -70px;
+  right: -70px;
+  width: 220px;
+  height: 220px;
+  border: 1px solid color-mix(in srgb, var(--c-open) 18%, transparent);
+  border-radius: 50%;
+  box-shadow: 0 0 0 36px color-mix(in srgb, var(--c-open) 4%, transparent);
+  pointer-events: none;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .run-hero-main {
+  display: flex;
+  align-items: flex-start;
+  gap: 18px;
+  min-width: 0;
+  flex: 1 1 420px;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .run-hero-text {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .run-hero
+  h1 {
+  font-size: 26px;
+  letter-spacing: -0.025em;
+  overflow-wrap: anywhere;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .run-crumbs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  color: var(--text-3);
+  font-size: 12.5px;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .run-crumbs
+  a {
+  color: var(--text-2);
+  font-weight: 500;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .run-sub {
+  margin: 0;
+  color: var(--text-2);
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .run-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .run-hero-side {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  justify-items: end;
+  gap: 10px;
+  max-width: 100%;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .export-actions
+  .button
+  .icon {
+  color: var(--accent);
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .hero-mini-stats {
+  display: flex;
+  gap: 8px;
+  margin: 0;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .hero-mini-stats
+  div {
+  min-width: 84px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel);
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .hero-mini-stats
+  dt {
+  color: var(--text-3);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .hero-mini-stats
+  dd {
+  margin: 2px 0 0;
+  font-size: 20px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Tabs as a pill rail */
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .run-tabs
+  .tabs {
+  gap: 4px;
+  margin: 0;
+  padding: 5px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--panel);
+  box-shadow: var(--shadow);
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .run-tabs
+  .tabs
+  a {
+  height: 34px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 10px;
+  color: var(--text-2);
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .run-tabs
+  .tabs
+  a:hover {
+  background: var(--raised);
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .run-tabs
+  .tabs
+  a[aria-current="page"] {
+  background: linear-gradient(135deg, #7c6bff, #5b47e0);
+  color: #fff;
+  box-shadow: 0 6px 14px -8px rgba(91, 71, 224, 0.9);
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .run-tabs
+  .tabs
+  a[aria-current="page"]
+  .count {
+  background: rgba(255, 255, 255, 0.22);
+  color: #fff;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .tab-body,
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .run-overview,
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .stack {
+  grid-template-columns: minmax(0, 1fr);
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .tab-body {
+  display: grid;
+  gap: 18px;
+}
+
+/* Overview tab */
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .run-overview {
+  display: grid;
+  gap: 18px;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .run-overview
+  > .notice {
+  margin: 0;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .run-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .run-grid
+  .span-2 {
+  grid-column: 1 / -1;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .run-section {
+  display: grid;
+  gap: 4px;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .run-section
+  > .toolbar {
+  margin-bottom: 14px;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .life-split {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 24px;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .life-ring {
+  width: 136px;
+  height: 136px;
+  flex: none;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .life-ring
+  circle {
+  fill: none;
+  stroke-width: 16;
+  transform: rotate(-90deg);
+  transform-origin: 68px 68px;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .lr-track {
+  stroke: var(--raised);
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .lr-seg {
+  transition: stroke-dasharray 0.8s var(--ease);
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .life-ring
+  .seg-open {
+  stroke: var(--c-open);
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .life-ring
+  .seg-investigating {
+  stroke: var(--c-investigating);
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .life-ring
+  .seg-awaiting_evidence {
+  stroke: var(--c-awaiting);
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .life-ring
+  .seg-reviewed {
+  stroke: var(--c-reviewed);
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .lr-total {
+  fill: var(--text);
+  font: 600 28px/1 var(--sans);
+  letter-spacing: -0.03em;
+  text-anchor: middle;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .lr-caption {
+  fill: var(--text-3);
+  font: 600 10px/1 var(--sans);
+  letter-spacing: 0.08em;
+  text-anchor: middle;
+  text-transform: uppercase;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .life-legend {
+  display: grid;
+  flex: 1 1 200px;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .life-legend
+  li {
+  display: grid;
+  grid-template-columns: 12px 1fr auto 40px;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: var(--raised);
+  font-size: 13px;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .life-legend
+  i {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .ll-open
+  i {
+  background: var(--c-open);
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .ll-investigating
+  i {
+  background: var(--c-investigating);
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .ll-awaiting_evidence
+  i {
+  background: var(--c-awaiting);
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .ll-reviewed
+  i {
+  background: var(--c-reviewed);
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .life-legend
+  b {
+  font-variant-numeric: tabular-nums;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .life-legend
+  em {
+  color: var(--text-3);
+  font-size: 12px;
+  font-style: normal;
+  text-align: right;
+}
+
+/* Severity meters */
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .meter-list {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .meter {
+  display: grid;
+  grid-template-columns: 130px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .meter
+  dt {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-2);
+  font-size: 13px;
+  font-weight: 500;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .meter
+  dd {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .meter
+  dd
+  b {
+  min-width: 24px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .meter-sq,
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .sev-sq {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  background: var(--text-3);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .meter-error
+  .meter-sq,
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .sev-sq.sev-error {
+  background: #d93545;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .meter-warning
+  .meter-sq,
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .sev-sq.sev-warning {
+  background: #c77700;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .meter-note
+  .meter-sq,
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .sev-sq.sev-note {
+  background: #3d6fe0;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .meter-track {
+  display: block;
+  flex: 1;
+  height: 10px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--raised);
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .meter-track
+  span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #7c6bff, #3b8cff);
+  transition: width 0.6s var(--ease);
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .meter-error
+  .meter-track
+  span {
+  background: linear-gradient(90deg, #ef4d5a, #ff7a6b);
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .meter-warning
+  .meter-track
+  span {
+  background: linear-gradient(90deg, #f59e0b, #fbbf24);
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .meter-note
+  .meter-track
+  span {
+  background: linear-gradient(90deg, #3b8cff, #7c6bff);
+}
+
+/* Scanner tiles */
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .scanner-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 12px;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .scanner-tile {
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--c-reviewed) 5%, var(--panel)),
+    var(--panel) 70%
+  );
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .scanner-tile.partial {
+  border-color: color-mix(in srgb, var(--c-awaiting) 35%, var(--line));
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--c-awaiting) 9%, var(--panel)),
+    var(--panel) 70%
+  );
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .st-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .st-head
+  strong {
+  flex: 1;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .st-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--c-reviewed) 14%, transparent);
+  color: color-mix(in srgb, var(--c-reviewed) 75%, var(--text));
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .partial
+  .st-icon {
+  background: color-mix(in srgb, var(--c-awaiting) 16%, transparent);
+  color: var(--warn);
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .st-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  color: var(--text-3);
+  font-size: 12.5px;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .st-stats
+  b {
+  color: var(--text);
+  font-size: 16px;
+}
+
+/* Evidence requests, pipeline summary */
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .req-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .req-list
+  li {
+  display: flex;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .req-list
+  li
+  > span:last-child {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .req-list
+  a {
+  color: var(--text);
+  font-weight: 600;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .req-list
+  small {
+  color: var(--text-3);
+  font-size: 12px;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .req-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--c-awaiting) 16%, transparent);
+  color: var(--warn);
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .pipe-summary {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .pipe-summary
+  > span:last-child {
+  display: grid;
+  gap: 4px;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .pipe-badge {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 14px;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .pipe-badge.bad {
+  background: color-mix(in srgb, var(--c-error) 13%, transparent);
+  color: var(--error);
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .pipe-badge.ok {
+  background: color-mix(in srgb, var(--c-reviewed) 14%, transparent);
+  color: color-mix(in srgb, var(--c-reviewed) 75%, var(--text));
+}
+
+/* Tables inside cards */
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .table-wrap.flush {
+  border-radius: 12px;
+  box-shadow: none;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .seg-count {
+  margin-left: 6px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--text-3) 14%, transparent);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .tool-rule {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .tr-tool {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .owner-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  white-space: nowrap;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .owner-chip
+  span {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #7c6bff, #3b8cff);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .decision-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 9px;
+  border-radius: 999px;
+  background: var(--raised);
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .dp-confirmed {
+  background: color-mix(in srgb, var(--c-open) 14%, transparent);
+  color: color-mix(in srgb, var(--c-open) 80%, var(--text));
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .dp-dismissed {
+  background: var(--raised);
+  color: var(--text-2);
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .dp-deferred {
+  background: color-mix(in srgb, var(--c-awaiting) 15%, transparent);
+  color: var(--warn);
+}
+
+/* Coverage cards */
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .coverage-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 16px;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .cov-card {
+  display: grid;
+  gap: 12px;
+  align-content: start;
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-top: 3px solid var(--c-reviewed);
+  border-radius: 16px;
+  background: var(--panel);
+  box-shadow: var(--shadow);
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .cov-card.partial {
+  border-top-color: var(--c-awaiting);
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .cov-card
+  .st-icon {
+  background: color-mix(in srgb, var(--c-reviewed) 14%, transparent);
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .cov-card.partial
+  .st-icon {
+  background: color-mix(in srgb, var(--c-awaiting) 16%, transparent);
+  color: var(--warn);
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .cov-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .cov-head
+  h2 {
+  flex: 1;
+  font-size: 16px;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .cov-side {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--raised);
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .cov-label {
+  color: var(--text-3);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .cov-read {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-3);
+  font-size: 12px;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .cov-read
+  b {
+  color: var(--text);
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .cov-read
+  .meter-track {
+  max-width: 160px;
+  height: 6px;
+  background: var(--panel);
+}
+
+/* Pipeline attempt timeline */
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .attempt-timeline {
+  position: relative;
+  display: grid;
+  gap: 14px;
+  margin: 0;
+  padding: 0 0 0 4px;
+  list-style: none;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .attempt-timeline::before {
+  content: "";
+  position: absolute;
+  top: 18px;
+  bottom: 18px;
+  left: 19px;
+  width: 2px;
+  background: linear-gradient(var(--c-open), var(--c-investigating));
+  opacity: 0.3;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .attempt {
+  position: relative;
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .at-node {
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--raised);
+  color: var(--text-2);
+  box-shadow: 0 0 0 4px var(--canvas);
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .at-failure
+  .at-node,
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .at-cancelled
+  .at-node,
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .at-timed_out
+  .at-node {
+  background: color-mix(in srgb, var(--c-error) 15%, var(--panel));
+  color: var(--error);
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .at-in_progress
+  .at-node,
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .at-queued
+  .at-node {
+  background: color-mix(in srgb, var(--c-awaiting) 18%, var(--panel));
+  color: var(--warn);
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .at-success
+  .at-node {
+  background: color-mix(in srgb, var(--c-reviewed) 18%, var(--panel));
+  color: color-mix(in srgb, var(--c-reviewed) 75%, var(--text));
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .at-card {
+  display: grid;
+  gap: 8px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--panel);
+  box-shadow: var(--shadow);
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .at-top,
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .at-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .at-meta {
+  color: var(--text-3);
+  font-size: 12.5px;
+}
+
+/* ASVS cards */
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .asvs-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 16px;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .asvs-card {
+  display: grid;
+  gap: 10px;
+  align-content: start;
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--panel);
+  box-shadow: var(--shadow);
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .asvs-card
+  header,
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .asvs-card
+  footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .asvs-card
+  footer {
+  justify-content: space-between;
+  padding-top: 10px;
+  border-top: 1px dashed var(--line);
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .asvs-badge {
+  padding: 3px 9px;
+  border-radius: 8px;
+  background: linear-gradient(135deg, #7c6bff, #3b8cff);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .asvs-question {
+  margin: 0;
+  font-size: 14.5px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .asvs-case {
+  color: var(--text-2);
+  font-size: 13px;
+}
+
+/* Intake */
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .intake-card {
+  display: grid;
+  gap: 14px;
+  max-width: 720px;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .intake-card
+  > button {
+  justify-self: start;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .intake-head {
+  display: flex;
+  gap: 14px;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .intake-head
+  .kpi-icon {
+  --tint: var(--c-open);
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .intake-head
+  h2 {
+  font-size: 16px;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .sev-pick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .sev-pick
+  legend {
+  margin-bottom: 6px;
+  color: var(--text-2);
+  font-size: 12px;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .sev-option {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px 8px 8px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  color: var(--text);
+  font-size: 13px;
+  cursor: pointer;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .sev-option
+  input {
+  position: absolute;
+  opacity: 0;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .sev-option.checked {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 15%, transparent);
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .sev-option:has(input:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Audit job ---------------------------------------------------------- */
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .job-hero
+  .page-meta {
+  margin-top: 0;
+  gap: 8px;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .stepper {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0;
+  margin: 0;
+  padding: 18px 20px;
+  list-style: none;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--panel);
+  box-shadow: var(--shadow);
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .stepper
+  .stage {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 0 14px 0 0;
+  border: 0;
+  box-shadow: none;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .stepper
+  .stage:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  top: 19px;
+  left: 50px;
+  right: 8px;
+  height: 3px;
+  border-radius: 3px;
+  background: var(--raised);
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .stepper
+  .stage-done:not(:last-child)::after {
+  background: linear-gradient(90deg, #7c6bff, #3b8cff);
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .step-node {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 2px solid var(--line);
+  border-radius: 50%;
+  background: var(--panel);
+  color: var(--text-3);
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .stage-done
+  .step-node {
+  border-color: transparent;
+  background: linear-gradient(135deg, #7c6bff, #3b8cff);
+  color: #fff;
+  box-shadow: 0 8px 18px -8px rgba(91, 71, 224, 0.8);
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .stage-active
+  .step-node {
+  border-color: var(--c-awaiting);
+  color: var(--warn);
+  animation: step-pulse 1.6s infinite;
+}
+@keyframes step-pulse {
+  50% {
+    box-shadow: 0 0 0 6px color-mix(in srgb, var(--c-awaiting) 20%, transparent);
+  }
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .step-text {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .step-role {
+  color: var(--text-3);
+  font: 600 11px var(--mono);
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .step-text
+  strong {
+  font-size: 14px;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .step-agent {
+  color: var(--text-2);
+  font-size: 12px;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .step-state {
+  margin-top: 4px;
+  color: var(--text-3);
+  font-size: 11.5px;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .stage-done
+  .step-state {
+  color: color-mix(in srgb, var(--c-open) 80%, var(--text));
+  font-weight: 500;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .trace-cards {
+  display: grid;
+  gap: 14px;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .trace-card {
+  display: grid;
+  gap: 12px;
+  padding: 18px 20px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--panel);
+  box-shadow: var(--shadow);
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .trace-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .trace-head
+  h2 {
+  flex: 1;
+  min-width: 200px;
+  font-size: 15px;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .trace-agent {
+  color: var(--text-3);
+  font-size: 13px;
+  font-weight: 500;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .trace-node {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--c-open) 13%, transparent);
+  color: color-mix(in srgb, var(--c-open) 85%, var(--text));
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .trace-time {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-3);
+  font-size: 12px;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .dur-pill {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--c-reviewed) 14%, transparent);
+  color: color-mix(in srgb, var(--c-reviewed) 75%, var(--text));
+  font-weight: 600;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .trace-body {
+  display: grid;
+  gap: 12px;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .fact-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: 10px;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .fact-tile {
+  display: grid;
+  gap: 4px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--raised);
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .fact-tile
+  span {
+  color: var(--text-3);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .fact-tile
+  strong {
+  font-size: 15px;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .group-list {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .group-list
+  li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .group-rel {
+  color: var(--text-2);
+  font-size: 13px;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .tool-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .kind-icon {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  background: var(--raised);
+  color: var(--text-2);
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .kind-scanner {
+  background: color-mix(in srgb, var(--c-open) 13%, transparent);
+  color: color-mix(in srgb, var(--c-open) 85%, var(--text));
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .kind-companion {
+  background: color-mix(in srgb, var(--c-investigating) 13%, transparent);
+  color: color-mix(in srgb, var(--c-investigating) 80%, var(--text));
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .kind-restricted_scanner {
+  background: color-mix(in srgb, var(--c-awaiting) 15%, transparent);
+  color: var(--warn);
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .integration-foot {
+  margin: 10px 0 0;
+}
+
+/* Launch form */
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .launch-card {
+  display: grid;
+  gap: 14px;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .profile-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .profile-card {
+  position: relative;
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--panel);
+  color: var(--text);
+  cursor: pointer;
+  transition:
+    border-color 0.14s var(--ease),
+    box-shadow 0.14s var(--ease),
+    transform 0.14s var(--ease);
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .profile-card:hover:not(.disabled) {
+  transform: translateY(-1px);
+  box-shadow: var(--shadow-lift);
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .profile-card
+  input {
+  position: absolute;
+  opacity: 0;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .profile-card.checked {
+  border-color: var(--accent);
+  background: linear-gradient(180deg, var(--accent-soft), var(--panel));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 15%, transparent);
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .profile-card:has(input:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .profile-card.disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .pc-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--c-open) 13%, transparent);
+  color: color-mix(in srgb, var(--c-open) 85%, var(--text));
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .checked
+  .pc-icon {
+  background: linear-gradient(135deg, #7c6bff, #3b8cff);
+  color: #fff;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .pc-text {
+  display: grid;
+  gap: 2px;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .pc-text
+  strong {
+  font-size: 13.5px;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .pc-text
+  small {
+  color: var(--text-3);
+  font-size: 12px;
+  line-height: 1.4;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .inference {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .inference
+  legend {
+  margin-bottom: 6px;
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .inference-opt {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  color: var(--text);
+  font-size: 13px;
+  cursor: pointer;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .inference-opt.on {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .inference-opt.disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .inference-opt
+  small {
+  color: var(--text-3);
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .launch-foot {
+  display: flex;
+  justify-content: flex-end;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .mini-stages {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .mini-stages
+  span {
+  width: 16px;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--raised);
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .mini-stages
+  span.on {
+  background: linear-gradient(90deg, #7c6bff, #3b8cff);
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .mini-stages
+  b {
+  margin-left: 6px;
+  color: var(--text-2);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .job-link {
+  font-weight: 600;
+}
+
+/* Scans and repositories lists ---------------------------------------- */
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .list-hero {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 18px 28px;
+  padding: 26px 28px;
+  overflow: hidden;
+  border-radius: 18px;
+  color: #f4f2ff;
+  background:
+    radial-gradient(
+      640px 240px at 100% 0%,
+      rgba(124, 107, 255, 0.5),
+      transparent 60%
+    ),
+    radial-gradient(
+      480px 220px at 0% 100%,
+      rgba(59, 140, 255, 0.3),
+      transparent 65%
+    ),
+    linear-gradient(135deg, #1a1446 0%, #120f33 60%, #0d0b26 100%);
+  box-shadow: 0 20px 40px -24px rgba(40, 24, 140, 0.55);
+  isolation: isolate;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .list-hero::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background-image: radial-gradient(
+    rgba(255, 255, 255, 0.08) 1px,
+    transparent 1px
+  );
+  background-size: 22px 22px;
+  mask-image: linear-gradient(90deg, transparent, #000 50%, transparent);
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .list-hero
+  h1 {
+  margin: 10px 0 6px;
+  color: #fff;
+  font-size: 30px;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .list-hero
+  .lede {
+  margin: 0;
+  color: #bdb6e8;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .list-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 11px 4px 9px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  color: #cfc9ff;
+  font-size: 12px;
+  font-weight: 500;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .list-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 0;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .list-stats
+  div {
+  min-width: 104px;
+  padding: 10px 14px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.06);
+  backdrop-filter: blur(8px);
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .list-stats
+  dt {
+  color: #a8a1d6;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .list-stats
+  dd {
+  margin: 2px 0 0;
+  color: #fff;
+  font-size: 24px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .list-toolbar {
+  margin: 0;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .toolbar-end {
+  margin-left: auto;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .list-foot {
+  margin-top: 10px;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .run-table {
+  border-radius: 16px;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .scan-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .scan-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--c-open) 12%, transparent);
+  color: color-mix(in srgb, var(--c-open) 85%, var(--text));
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .repo-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text);
+  white-space: nowrap;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .case-meter {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 120px;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .case-bar {
+  display: block;
+  flex: 1;
+  height: 6px;
+  min-width: 60px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--raised);
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .case-bar
+  span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #7c6bff, #3b8cff);
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .case-meter
+  b {
+  font-variant-numeric: tabular-nums;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .owner-group {
+  display: grid;
+  gap: 12px;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .owner-group
+  + .owner-group {
+  margin-top: 8px;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .owner-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-2);
+  font-size: 13px;
+  font-weight: 600;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .repo-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 14px;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .repo-tile {
+  display: grid;
+  gap: 12px;
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background:
+    radial-gradient(
+      300px 120px at 100% 0%,
+      color-mix(in srgb, var(--c-open) 7%, transparent),
+      transparent 70%
+    ),
+    var(--panel);
+  color: var(--text);
+  box-shadow: var(--shadow);
+  transition:
+    transform 0.16s var(--ease),
+    box-shadow 0.16s var(--ease),
+    border-color 0.16s var(--ease);
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .repo-tile:hover {
+  border-color: color-mix(in srgb, var(--accent) 35%, var(--line));
+  box-shadow: var(--shadow-lift);
+  text-decoration: none;
+  transform: translateY(-2px);
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .rt-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .rt-head
+  > .icon {
+  margin-left: auto;
+  color: var(--text-3);
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .rt-name {
+  display: grid;
+  min-width: 0;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .rt-name
+  strong {
+  overflow: hidden;
+  font-size: 15px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .rt-name
+  small {
+  color: var(--text-3);
+  font-size: 12px;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .rt-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  color: var(--text-3);
+  font-size: 12.5px;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .rt-stats
+  b {
+  color: var(--text);
+  font-size: 15px;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .rt-spark {
+  display: block;
+  padding: 8px 10px 4px;
+  border-radius: 12px;
+  background: var(--raised);
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .spark {
+  display: block;
+  width: 100%;
+  height: 40px;
+  overflow: visible;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .spark-line {
+  fill: none;
+  stroke: var(--c-open);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .spark-area {
+  fill: color-mix(in srgb, var(--c-open) 14%, transparent);
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .spark-dot {
+  fill: var(--panel);
+  stroke: var(--c-open);
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .rt-latest {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .rt-title {
+  overflow: hidden;
+  color: var(--text-2);
+  font-size: 12.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .detail-spark {
+  display: grid;
+  gap: 6px;
+  max-width: 420px;
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--raised);
+}
+
+/* Responsive */
+@media (max-width: 1100px) {
+  :where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+    .run-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  :where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+    .run-hero-side {
+    justify-items: start;
+  }
+}
+@media (max-width: 899px) {
+  :where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+    .stepper {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 18px 0;
+  }
+  :where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+    .stepper
+    .stage:nth-child(2)::after {
+    display: none;
+  }
+}
+@media (max-width: 599px) {
+  :where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+    .run-hero {
+    padding: 18px;
+  }
+  :where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+    .run-hero-main {
+    flex: 1 1 100%;
+  }
+  :where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+    .run-chips,
+  :where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+    .run-hero-side
+    .chip-row {
+    flex-wrap: wrap;
+  }
+  :where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+    .rev-chip,
+  :where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+    .meta-chip {
+    white-space: normal;
+  }
+  :where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+    .hero-mini-stats {
+    flex-wrap: wrap;
+  }
+  :where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+    .run-hero-main {
+    flex-direction: column;
+    flex-basis: 100%;
+  }
+  :where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+    .run-hero
+    h1,
+  :where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+    .list-hero
+    h1 {
+    font-size: 22px;
+  }
+  :where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+    .list-hero {
+    padding: 20px;
+  }
+  :where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+    .list-stats
+    div {
+    min-width: 0;
+    flex: 1 1 40%;
+  }
+  :where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+    .stepper {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  :where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+    .stepper
+    .stage::after {
+    display: none;
+  }
+  :where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+    .meter {
+    grid-template-columns: 104px minmax(0, 1fr);
+  }
+  :where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+    .coverage-grid,
+  :where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+    .asvs-grid,
+  :where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+    .repo-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  :where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+    .run-hero-side,
+  :where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+    .export-actions {
+    width: 100%;
+  }
+}
+
+/* Wrapper for components other pages import (trace, tool table, ASVS, exports). */
+.run-kit {
+  display: contents;
+}
+/* Grid children must be allowed to shrink below their content width. */
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  :where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  :is(
+    .trace-card,
+    .trace-body,
+    .run-section,
+    .launch-card,
+    .cov-card,
+    .cov-side,
+    .scanner-tile,
+    .asvs-card,
+    .at-card,
+    .repo-tile,
+    .intake-card,
+    .trace-cards,
+    .fact-row
+  ) {
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+}
+:where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
+  .fact-row {
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+}

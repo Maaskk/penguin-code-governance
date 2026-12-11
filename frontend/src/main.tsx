@@ -1,0 +1,76 @@
+import { StrictMode } from "react";
+import { createRoot } from "react-dom/client";
+import {
+  BrowserRouter,
+  Navigate,
+  Route,
+  Routes,
+  useLocation,
+} from "react-router-dom";
+import { classicDestination } from "./links";
+import { applyPrefs } from "./lib/prefs";
+import { NotFound, Shell } from "./Shell";
+import { Home } from "./pages/Home";
+import { Inbox } from "./pages/Inbox";
+import { Investigation } from "./pages/Investigation";
+import { Repositories, RepositoryDetail } from "./pages/Repositories";
+import { Scans } from "./pages/Scans";
+import { Run } from "./pages/Run";
+import { Job } from "./pages/Job";
+import { Activity } from "./pages/Activity";
+import { PullRequests, PullRequestDetail } from "./pages/PullRequests";
+import { Agents } from "./pages/Agents";
+import { Intelligence } from "./pages/Intelligence";
+import { Dependencies } from "./pages/Dependencies";
+import { Integrations, Policy, Reports, Research } from "./pages/Governance";
+import { Settings } from "./pages/Settings";
+import "@fontsource/ibm-plex-sans/400.css";
+import "@fontsource/ibm-plex-sans/500.css";
+import "@fontsource/ibm-plex-sans/600.css";
+import "@fontsource/ibm-plex-mono/400.css";
+import "@fontsource/ibm-plex-mono/500.css";
+import "./style.css";
+import "./ui/showcase.css";
+
+/** Classic-workspace bookmarks (/?run=…&case=…#observation-2) keep working. */
+function Entry() {
+  const location = useLocation();
+  const destination = classicDestination(location.search, location.hash);
+  if (destination) return <Navigate replace to={destination} />;
+  return <Home />;
+}
+
+applyPrefs();
+createRoot(document.getElementById("root")!).render(
+  <StrictMode>
+    <BrowserRouter basename="/workspace/app">
+      <Routes>
+        <Route element={<Shell />}>
+          <Route index element={<Entry />} />
+          <Route path="inbox" element={<Inbox />} />
+          <Route path="repositories" element={<Repositories />} />
+          <Route
+            path="repositories/:owner/:name"
+            element={<RepositoryDetail />}
+          />
+          <Route path="scans" element={<Scans />} />
+          <Route path="runs/:run" element={<Run />} />
+          <Route path="runs/:run/cases/:id" element={<Investigation />} />
+          <Route path="runs/:run/jobs/:job" element={<Job />} />
+          <Route path="activity" element={<Activity />} />
+          <Route path="pull-requests" element={<PullRequests />} />
+          <Route path="pull-requests/:ident" element={<PullRequestDetail />} />
+          <Route path="agents" element={<Agents />} />
+          <Route path="intelligence" element={<Intelligence />} />
+          <Route path="dependencies" element={<Dependencies />} />
+          <Route path="research" element={<Research />} />
+          <Route path="reports" element={<Reports />} />
+          <Route path="integrations" element={<Integrations />} />
+          <Route path="policy" element={<Policy />} />
+          <Route path="settings" element={<Settings />} />
+          <Route path="*" element={<NotFound />} />
+        </Route>
+      </Routes>
+    </BrowserRouter>
+  </StrictMode>,
+);
