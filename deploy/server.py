@@ -130,6 +130,8 @@ def history(key:str):
 @app.post("/api/runs/{key}/findings/{fid}/assist")
 def assist(key:str,fid:str):
     finding=finding_for(key,fid)
+    if os.getenv("PENGUIN_OFFLINE") == "yes":
+        raise HTTPException(403,"Model assistance is disabled in this workspace")
     report = report_for(key)
     paths=secret_paths(report)
     if any(row['tool']=='gitleaks' or row['file'] in paths for row in finding['evidence']):

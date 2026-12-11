@@ -75,7 +75,20 @@ before,after=root/"before.txt",root/"after.txt"
 same=None
 if regular(before) and regular(after) and max(before.stat().st_size,after.stat().st_size)<=65536:
     same=before.read_bytes()==after.read_bytes()
-install=log(root/"install.log"); smoke=log(root/"smoke.log")
+venv=log(root/"venv.log"); install=log(root/"install.log"); smoke=log(root/"smoke.log")
+runner=log(root/"runner.log")
+failure_phase=None
+failure=root/"failure.json"
+if regular(failure) and failure.stat().st_size<=4096:
+    try:
+        data=json.loads(failure.read_bytes())
+        allowed={"arguments","remote_directory","dependencies","docker_socket","capacity","archive_integrity",
+                 "before_snapshot","extract_archive","create_venv","install_dependencies","deployment_smoke",
+                 "after_snapshot","final_receipt"}
+        if data.get("schema")=="appsec.rc-vps-failure.v1" and data.get("status")=="incomplete" and data.get("phase") in allowed:
+            failure_phase=data["phase"]
+    except (ValueError,OSError,AttributeError,TypeError):
+        pass
 deployment=receipt(root/"deployment/receipt.json"); final=receipt(root/"receipt.json")
 phase=("completion_receipt_present" if final=="verified_isolated_vps_restart" else
        "postflight_or_final_receipt" if deployment=="verified_container_restart" else
@@ -83,11 +96,13 @@ phase=("completion_receipt_present" if final=="verified_isolated_vps_restart" el
        "venv_or_pre_install" if (root/"venv").exists() else "extract_or_venv" if (root/"source").exists() else
        "snapshot_or_source_preparation" if regular(before) else "preflight_or_before_snapshot")
 print(json.dumps({"schema":"appsec.rc-vps-read-only-diagnosis.v1","phase_inferred_from_files":phase,
-    "archive_revision_matches":archive_ok,"python_version":".".join(map(str,sys.version_info[:3])),
+    "archive_present_and_private":regular(a),"archive_revision_matches":archive_ok,
+    "recorded_failure_phase":failure_phase,"required_tools_available":all(shutil.which(x) for x in ("git","tar","docker","curl","python3")),
+    "python_venv_available":run([sys.executable,"-I","-B","-c","import ensurepip, venv"])[0]==0,"python_version":".".join(map(str,sys.version_info[:3])),
     "available_ram_mib_now":mem,"workspace_free_mib_now":shutil.disk_usage(root).free//1048576,
     "local_docker_socket":bool(endpoint),"docker_free_mib_now":docker_disk,
     "before_snapshot_present":regular(before),"after_snapshot_present":regular(after),"snapshots_identical":same,
-    "install_log":install,"smoke_log":smoke,"deployment_receipt_status":deployment,"final_receipt_status":final,
+    "runner_log":runner,"venv_log":venv,"install_log":install,"smoke_log":smoke,"deployment_receipt_status":deployment,"final_receipt_status":final,
     "mutations_performed":0,"production_approved":False,
     "limitations":["phase_inferred_not_exact_exit_line","current_resources_not_historical","no_raw_log_printed"]},indent=2))
 PY

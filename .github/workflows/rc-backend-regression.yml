@@ -1,7 +1,7 @@
 name: RC backend regression
 on:
   push:
-    branches: [ossama/rc-backend-recovery]
+    branches: [ossama/rc-backend-recovery, ossama/rc-release-engineering]
   workflow_dispatch:
 permissions:
   contents: read
@@ -26,7 +26,10 @@ jobs:
             -r requirements-course.txt -r requirements-intelligence.txt -r requirements-telemetry.txt \
             fastapi==0.115.12 httpx==0.28.1 uvicorn==0.34.3
       - name: Validate VPS acceptance shell syntax
-        run: bash -n scripts/rc_vps_smoke.sh
+        run: |
+          for script in scripts/rc_vps_smoke.sh scripts/rc_vps_remote.sh scripts/rc_vps_diagnose.sh; do
+            if [[ -f "$script" ]]; then bash -n "$script"; fi
+          done
       - name: Run focused regression suites (no hosted requests)
         env:
           APPSEC_HOSTED_OPT_IN: 'no'
@@ -34,7 +37,29 @@ jobs:
           set -euo pipefail
           python -m unittest discover -s tests -p 'test_rc_*.py' -v
           python -m unittest discover -s tests -p 'test_intelligence_r4_*.py' -v
-          for suite in test_operational_pipeline test_native_sast_tools test_course_sast test_course_evidence_report test_review test_product_dojo test_dojo_live_acceptance test_dojo_pilot test_ci_status; do
+          for suite in test_operational_pipeline test_native_sast_tools test_course_sast test_course_evidence_report test_review test_product_dojo test_dojo_live_acceptance test_dojo_pilot test_ci_status test_pull_request test_trusted_pr test_pr_remote test_release_rehearsal test_workspace_recovery; do
             test -f "tests/$suite.py"
             python -m unittest discover -s tests -p "$suite.py" -v
           done
+
+  isolated-package:
+    if: github.ref == 'refs/heads/ossama/rc-release-engineering'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - name: Install isolated release test dependencies
+        run: python -m pip --isolated install --index-url https://pypi.org/simple -r requirements-course.txt -r requirements-intelligence.txt -r requirements-telemetry.txt fastapi==0.115.12 httpx==0.28.1 uvicorn==0.34.3
+      - name: Exercise packaged server and worker on an authored disposable workspace
+        run: |
+          set -euo pipefail
+          umask 077
+          root="$(mktemp -d)"
+          trap 'sudo rm -rf -- "$root"' EXIT
+          py="$(command -v python)"
+          sudo env PATH="$PATH" "$py" -m benchmark.rc_deployment_smoke --revision "$GITHUB_SHA" --output "$root/deployment"

@@ -365,6 +365,82 @@ class PullRequestTest(unittest.TestCase):
                 self.assertEqual(c.get("/api/workspace/pr-reviews/list").status_code,403)
 
 
+    def test_trusted_publication_verifies_sealed_fixture_then_admits_atomically(self):
+        from app.trusted_pr import publish_sealed
+        from app.pr_remote import scope
+        from fastapi.testclient import TestClient
+
+        self.assertEqual(self.invoke()["status"],"review_ready")
+        head=self.revisions["introduced"]
+        dossier,_=load_completed(self.job,REPO,7,head)
+        approved=dict(scope(dossier["pr"]),merge_base=dossier["pr"]["merge_base"],
+                      worker_sha256=dossier["worker_sha256"])
+        destination=self.root/"trusted-publication.sqlite"
+
+        def publish(expected=approved, reads=None):
+            metadata=iter(reads if reads is not None else (self.doc(),self.doc()))
+            return publish_sealed(expected,self.job,destination,consent=True,
+                                  read=lambda *args: next(metadata))
+
+        fork=self.doc()
+        fork["head"]["repo"]={"id":22,"full_name":"synthetic/fork"}
+        moved=self.doc()
+        moved["head"]["sha"]="0"*40
+        artifact=self.job/"review_pr/ordinary/bundle.zip"
+        original=artifact.read_bytes()
+
+        invalid=(
+            (dict(approved,merge_base="f"*40),None,"sealed_evidence"),
+            (dict(approved,worker_sha256="a"*64),None,"sealed_evidence"),
+            (approved,[fork],"pre_verification_currentness"),
+            (approved,[self.doc(),moved],"pre_admission_currentness"),
+        )
+        for identity,reads,phase in invalid:
+            with self.subTest(phase=phase):
+                result=publish(identity,reads)
+                self.assertEqual((result["status"],result["phase"]),("incomplete",phase))
+                self.assertFalse(destination.exists())
+
+        artifact.unlink()
+        self.assertEqual(publish()["phase"],"sealed_evidence")
+        artifact.write_bytes(original+b"tamper")
+        self.assertEqual(publish()["phase"],"sealed_evidence")
+        with artifact.open("wb") as out:
+            out.truncate(256*1024*1024+1)
+        self.assertEqual(publish()["phase"],"sealed_evidence")
+        self.assertFalse(destination.exists())
+        artifact.write_bytes(original)
+
+        first=publish()
+        replay=publish()
+        self.assertEqual(first["status"],"admitted_current_at_check")
+        self.assertEqual(first["remote_reads_attempted"],2)
+        self.assertEqual(first["scanner_invocations"],0)
+        self.assertFalse(first["admission_replayed"])
+        self.assertTrue(replay["admission_replayed"])
+        self.assertEqual(first["workspace_review_id"],replay["workspace_review_id"])
+        self.assertEqual(len(self.calls),2)  # Only fixture setup, never publication.
+
+        import store
+        from accounts import provision
+        from server import app
+        password="disposable-publication-fixture-password"
+        with patch.object(store,"DB",destination),patch.dict(os.environ,PENGUIN_AUTH="accounts"):
+            provision("viewer","viewer",password,[REPO])
+            provision("other","reviewer",password,["different/repo"])
+            with store.database() as db:
+                self.assertEqual(db.execute("SELECT count(*) FROM pr_reviews").fetchone()[0],1)
+                self.assertEqual(db.execute("SELECT count(*) FROM reports").fetchone()[0],2)
+            with TestClient(app,base_url="http://localhost") as client:
+                path="/api/workspace/pr-reviews/"+first["workspace_review_id"]
+                viewer=("viewer",password)
+                detail=client.get(path,auth=viewer).raise_for_status().json()
+                self.assertEqual(client.get(path,auth=("other",password)).status_code,404)
+                self.assertEqual(client.get(path+"/currentness",auth=viewer).json()["total"],2)
+                job_url="/api/workspace/"+detail["run_ids"]["ordinary"]+"/audit-jobs"
+                self.assertEqual(client.post(job_url,auth=viewer,json={}).status_code,403)
+
+
     def test_enrichment_preserves_actual_session_events_and_later_decisions(self):
         from app.pr_remote import scope,currentness_receipt
         from app.trusted_pr import minimal_metadata
