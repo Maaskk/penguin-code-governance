@@ -23,6 +23,9 @@ FILES = (
     "scripts/rc_vps_smoke.sh", "scripts/rc_vps_remote.sh", "scripts/rc_vps_diagnose.sh",
     "benchmark/rc_delivery.py", "benchmark/rc_deployment_smoke.py",
     "benchmark/release_rehearsal.py", "benchmark/verify_private_pr.py",
+    "benchmark/rc_blind_evaluation.py", "benchmark/rc_guided_demo.py",
+    "benchmark/rc_scorecard.py", "benchmark/rc_team_rollback.py",
+    "demo/evaluation/rules/weak-digest.yml", "demo/evaluation/rules/weak-digest.java",
 )
 TREES = ("app", "deploy", "docs/release")
 APP_SUFFIXES = {".py", ".java", ".html", ".sh", ".rego", ".xml", ".yml", ".scanners"}
@@ -91,14 +94,52 @@ def inventory(image, revision):
     return canonical(doc),len(doc["components"])
 
 
+WORKER_PROBE = """import importlib.metadata as metadata
+import json, platform, re
+rows={}
+for dist in metadata.distributions():
+    name=dist.metadata.get("Name")
+    version=dist.version
+    if not name or not re.fullmatch(r"[A-Za-z0-9_.-]{1,120}",name) or not re.fullmatch(r"[A-Za-z0-9_.!+-]{1,120}", version):
+        raise ValueError("Unexpected package metadata")
+    key=re.sub(r"[-_.]+","-",name.lower())
+    if key in rows:
+        raise ValueError("Ambiguous distribution metadata")
+    expression=dist.metadata.get("License-Expression")
+    if expression and not re.fullmatch(r"[A-Za-z0-9 .+()\\-]{1,180}",expression):
+        expression=None
+    classifiers=[value for value in dist.metadata.get_all("Classifier",[]) if value.startswith("License ::")]
+    rows[key]={"name":name,"version":version,"spdx_expression":expression,
+               "reported_license_classifiers":sorted(set(classifiers))}
+print(json.dumps({"schema":"penguin.worker-inventory.v1","python":platform.python_version(),
+                  "platform":platform.system(),"machine":platform.machine(),
+                  "packages":[rows[key] for key in sorted(rows)]}))
+"""
+
+
+def worker_inventory(executable):
+    require_executable=Path(executable)
+    if not require_executable.is_absolute():
+        raise ValueError("Absolute trusted worker interpreter required")
+    doc=json.loads(subprocess.check_output([str(require_executable),"-I","-B","-c",WORKER_PROBE],
+                                          env=environment(),timeout=25))
+    if (not isinstance(doc["packages"],list) or not 1<=len(doc["packages"])<=256
+            or not doc["python"].startswith("3.12.")):
+        raise ValueError("Expected the reviewed Python 3.12 worker environment")
+    return canonical(doc)
+
+
 def canonical(doc):
     return (json.dumps(doc, sort_keys=True, indent=2)+"\n").encode()
 
 
-def write_bundle(output, content, revision, image, sbom, packages):
+def write_bundle(output, content, revision, image, sbom, packages, worker=None):
     content = dict(content, **{"inventory/image.cdx.json": (0o644, sbom)})
+    if worker is not None:
+        content["inventory/worker-python.json"] = (0o644, worker)
     manifest = {"schema":"appsec.delivery.v1", "source_revision":revision, "local_image_id":image,
-                "sbom_components":packages, "production_approved":False, "redistribution_approved":False,
+                "sbom_components":packages, "worker_inventory_included":worker is not None,
+                "production_approved":False, "redistribution_approved":False,
                 "files":[{"path":name,"bytes":len(data),"sha256":hashlib.sha256(data).hexdigest()}
                          for name, (_,data) in sorted(content.items())]}
     content["manifest.json"] = (0o644, canonical(manifest))
@@ -117,12 +158,16 @@ def main():
     parser.add_argument("--revision", required=True)
     parser.add_argument("--image", required=True)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--worker-python", type=Path,
+                        help="Trusted Python 3.12 worker venv to inventory independently")
     args = parser.parse_args()
     os.umask(0o077)
     try:
         content=payload(ROOT,args.revision)
         sbom,count=inventory(args.image,args.revision)
-        result=write_bundle(args.output,content,args.revision,args.image,sbom,count)
+        worker=worker_inventory(args.worker_python) if args.worker_python else None
+        result=write_bundle(args.output,content,args.revision,args.image,sbom,count,worker)
+        result["worker_inventory_included"]=worker is not None
     except (OSError,ValueError,KeyError,subprocess.SubprocessError) as exc:
         print(json.dumps({"status":"incomplete","reason":type(exc).__name__}))
         return 2

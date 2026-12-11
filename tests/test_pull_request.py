@@ -178,6 +178,35 @@ class PullRequestTest(unittest.TestCase):
             with store.database() as db:
                 self.assertEqual(db.execute("SELECT count(*) FROM pr_currentness").fetchone()[0],2)
 
+    def test_concurrent_private_admission_has_one_durable_review(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Barrier
+        from app.pr_remote import scope,currentness_receipt
+        from app.product_runtime import private_db
+        from app.trusted_pr import minimal_metadata
+        self.assertEqual(self.invoke()["status"],"review_ready")
+        dossier,reports=load_completed(self.job,REPO,7,self.revisions["introduced"])
+        expected=scope(dossier["pr"])
+        current=currentness_receipt(expected,minimal_metadata(expected))
+        sys.path[:0]=[str(ROOT/"app"),str(ROOT/"deploy")]
+        import store
+        import pr_store
+        target=self.root/"concurrent.sqlite"
+        ready=Barrier(2)
+        def publish():
+            ready.wait(timeout=5)
+            private_db(target)
+            return pr_store.admit(dossier,reports,currentness=current)
+        with patch.object(store,"DB",target):
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                first,second=[future.result(timeout=20) for future in (pool.submit(publish),pool.submit(publish))]
+            self.assertEqual(first["id"],second["id"])
+            self.assertEqual({first["replayed"],second["replayed"]},{True,False})
+            with store.database() as db:
+                self.assertEqual(db.execute("SELECT count(*) FROM pr_reviews").fetchone()[0],1)
+                self.assertEqual(db.execute("SELECT count(*) FROM reports").fetchone()[0],2)
+                self.assertEqual(db.execute("SELECT count(*) FROM pr_currentness").fetchone()[0],1)
+
     def test_private_admission_audit_detects_tampering_without_rescan(self):
         from app.pr_remote import scope,currentness_receipt
         from app.trusted_pr import minimal_metadata

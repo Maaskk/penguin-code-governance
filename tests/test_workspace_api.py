@@ -156,9 +156,13 @@ class WorkspaceAPI(unittest.TestCase):
         self.assertEqual(len(result.json()["sha256"]),64)
 
     def test_cross_origin_and_unknown_case_do_not_append(self):
-        response = self.api.post(self.decision, auth=("writer",self.password),
-                                 json=self.payload, headers={"Origin":"https://elsewhere.example"})
-        self.assertEqual(response.status_code,403)
+        for headers in ([("Origin","https://elsewhere.example")],
+                        [("Origin","http://[invalid")],
+                        [("Origin","http://localhost"),("Origin","http://localhost")]):
+            with self.subTest(headers=headers):
+                response=self.api.post(self.decision,auth=("writer",self.password),
+                                       json=self.payload,headers=headers)
+                self.assertEqual(response.status_code,403)
         wrong = self.decision.replace(self.case, "unknown")
         self.assertEqual(self.post(wrong,self.payload).status_code,404)
         self.assertEqual(self.api.get(f"/api/runs/{self.run_id}/history",

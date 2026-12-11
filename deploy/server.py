@@ -33,11 +33,26 @@ app.include_router(pr_review_router)
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1", "[::1]"])
 
 
+def allowed_write_origin(origins, host):
+    if not origins:
+        return True  # Authenticated non-browser client.
+    if len(origins) != 1 or not host:
+        return False
+    origin=origins[0]
+    try:
+        parsed=urlsplit(origin)
+    except ValueError:
+        return False
+    return (parsed.scheme in ("http","https") and parsed.netloc==host
+            and origin==f"{parsed.scheme}://{parsed.netloc}")
+
+
 @app.middleware("http")
 async def protect_review_writes(request: Request, call_next):
     if request.method == "POST":
-        origin = request.headers.get("origin")
-        if request.headers.get("sec-fetch-site") == "cross-site" or (origin and urlsplit(origin).netloc != request.headers.get("host")):
+        origins = request.headers.getlist("origin")
+        if request.headers.get("sec-fetch-site") == "cross-site" or not allowed_write_origin(
+                origins, request.headers.get("host")):
             return PlainTextResponse("Cross-origin review requests are disabled", status_code=403)
     status, username, role, repos = await run_in_threadpool(authenticate, request.headers.get("authorization", ""), request.method)
     if status != 200:

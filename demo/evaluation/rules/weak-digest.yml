@@ -1,0 +1,12 @@
+rules:
+  - id: coursework-improved-weak-digest
+    languages: [java]
+    severity: WARNING
+    message: Review the purpose of this explicitly selected weak digest.
+    patterns:
+      - pattern-either:
+          - pattern: MessageDigest.getInstance("MD2")
+          - pattern: MessageDigest.getInstance("MD5")
+          - pattern: MessageDigest.getInstance("SHA")
+          - pattern: MessageDigest.getInstance("SHA1")
+          - pattern: MessageDigest.getInstance("SHA-1")

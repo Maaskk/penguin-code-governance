@@ -7,7 +7,8 @@ import textwrap
 import unittest
 
 
-WORKFLOWS = Path(__file__).resolve().parents[1] / ".github" / "workflows"
+ROOT = Path(__file__).resolve().parents[1]
+WORKFLOWS = ROOT / ".github" / "workflows"
 
 
 class PublicWorkflowTest(unittest.TestCase):
@@ -47,3 +48,11 @@ class PublicWorkflowTest(unittest.TestCase):
         self.assertNotIn("secrets.",publish)
         self.assertNotIn("listWorkflowRunArtifacts",comment)
         self.assertNotIn("actions/checkout",comment)
+
+    def test_privileged_comment_uses_workflow_status_and_current_identity(self):
+        import shutil
+        node=shutil.which("node")
+        if not node:
+            self.skipTest("Node.js required for the GitHub script fixture")
+        subprocess.run([node,ROOT/"tests"/"rc_comment_fixture.cjs",WORKFLOWS/"comment.yml"],
+                       check=True,timeout=15)
