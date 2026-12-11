@@ -36,6 +36,7 @@ export function RunPicker({
             <Icon name="scan" size={15} />
             {label}
             <select
+              aria-label={label}
               value={picker.run}
               onChange={(e) => picker.set(e.target.value)}
             >

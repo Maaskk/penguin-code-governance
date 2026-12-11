@@ -352,8 +352,8 @@ await step("existing audit opens without sending another job", async () => {
       .getByRole("button", { name: "Open completed audit" })
       .click();
     await reviewer.waitForURL(/\/jobs\/[a-f0-9]{32}$/);
-    await reviewer.locator(".trace-card").last().waitFor();
-    assert.equal(await reviewer.locator(".trace-card").count(), 4);
+    await reviewer.locator(".job-page .trace-card").last().waitFor();
+    assert.equal(await reviewer.locator(".job-page .trace-card").count(), 4);
     assert.equal(submissions, 0);
   } finally {
     reviewer.off("request", count);
