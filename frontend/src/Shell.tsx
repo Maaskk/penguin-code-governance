@@ -106,16 +106,13 @@ function Account() {
       <Link
         className="account"
         to="/settings"
-        title="No authorized scan is visible, so the account cannot be confirmed"
+        title="The server did not confirm the account"
       >
         <Icon name="user" size={14} /> Account unconfirmed
       </Link>
     );
   return (
-    <Link
-      className="account"
-      to="/settings"
-    >
+    <Link className="account" to="/settings">
       <span className="avatar" aria-hidden="true">
         {initials(value.user)}
       </span>

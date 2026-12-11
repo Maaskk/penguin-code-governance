@@ -201,7 +201,28 @@ export interface AuditJob {
   completed?: string[];
   total_stages?: number;
 }
+export interface CourseReceipt {
+  status: string;
+  tool: string;
+  receipt_digest: string;
+  output_digest: string;
+  cases: number;
+  disagreements: number;
+  source_unknown: number;
+  asvs_unknown: number;
+  analytics: string;
+  model_requests: number;
+  duration_ms: number;
+  reflection?: {
+    totals?: Record<
+      string,
+      { failures: number; measured: number; unjudged: number }
+    >;
+  };
+}
+
 export interface StageBase {
+  course?: CourseReceipt;
   agent?: string;
   started_at?: number;
   duration_ms?: number;

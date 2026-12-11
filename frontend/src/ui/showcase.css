@@ -735,7 +735,7 @@
 }
 .pill-review_ready {
   background: color-mix(in srgb, var(--c-reviewed) 16%, transparent);
-  color: color-mix(in srgb, var(--c-reviewed) 70%, var(--text));
+  color: color-mix(in srgb, var(--c-reviewed) 50%, var(--text));
 }
 .pill-queued,
 .pill-running {
@@ -795,6 +795,9 @@
 .pipe-agent {
   color: var(--text-3);
   font-size: 12px;
+}
+.pipe-foot a {
+  text-decoration: underline;
 }
 .pipe-foot {
   margin: 18px 0 0;

@@ -1,6 +1,6 @@
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { ApiError, post, useResource } from "../lib/api";
+import { ApiError, post, useResource, useSticky } from "../lib/api";
 import { explain } from "../lib/errors";
 import {
   formatDuration,
@@ -12,6 +12,7 @@ import {
 import { enc, jobPath, roomPath, runPath } from "../lib/query";
 import type {
   AuditJob,
+  CourseReceipt as CourseEvidence,
   JobIntegrations,
   JobTrace,
   StageBase,
@@ -71,10 +72,6 @@ const STAGE_ICON: Record<string, IconName> = {
   report: "report",
 };
 
-const PUBLIC = [
-  "OWASP-Benchmark/BenchmarkJava",
-  "cf1a3e951c25e07dee587d5d6f5474f22f81928c",
-];
 const PROFILES: [string, string, string, IconName][] = [
   [
     "admitted_evidence",
@@ -83,49 +80,41 @@ const PROFILES: [string, string, string, IconName][] = [
     "file",
   ],
   [
-    "public_java_rescan",
-    "Public Java rescan",
-    "Trusted public OWASP Benchmark snapshot only.",
-    "scan",
+    "public_course_mcp",
+    "Public course MCP",
+    "Investigates the pinned public receipt with the local MCP server.",
+    "agent",
   ],
   [
-    "public_java_context",
-    "Public Java context",
-    "Trusted public OWASP Benchmark snapshot only.",
+    "public_course_analytics",
+    "Public course analytics",
+    "Runs the deterministic aggregate on the pinned guest image.",
     "intel",
-  ],
-  [
-    "enrolled_pair",
-    "Enrolled pair",
-    "Operator-enrolled repository, base and head. Local only.",
-    "commit",
-  ],
-  [
-    "enrolled_full",
-    "Enrolled full",
-    "Operator-enrolled repository, full scan. Local only.",
-    "repo",
   ],
 ];
 
 export function LaunchJob({ run, ws }: { run: string; ws: Workspace }) {
   const navigate = useNavigate();
   const [profile, setProfile] = useState("admitted_evidence");
-  const [hosted, setHosted] = useState(false);
-  const [consent, setConsent] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<ApiError>();
   const restricted = "gitleaks" in ws.tools;
-  const isPublic = ws.repo === PUBLIC[0] && ws.commit === PUBLIC[1];
-  const enrolled = profile.startsWith("enrolled_");
+  const profiles = useResource<{ available: string[] }>(
+    ws.can_review && !restricted
+      ? `/api/workspace/${enc(run)}/audit-jobs/profiles`
+      : null,
+  );
+  const available = profiles.data?.available ?? [];
+  if (!ws.can_review) return null;
   async function submit(e: FormEvent) {
     e.preventDefault();
+    if (!available.includes(profile)) return;
     setBusy(true);
     setError(undefined);
     try {
       const job = await post<AuditJob>(
         `/api/workspace/${enc(run)}/audit-jobs`,
-        { profile, inference: hosted && !enrolled ? "hosted" : "offline" },
+        { profile, inference: "offline" },
       );
       navigate(jobPath(run, job.id));
     } catch (err) {
@@ -154,10 +143,15 @@ export function LaunchJob({ run, ws }: { run: string; ws: Workspace }) {
           the existing job.
         </span>
       </header>
-      <fieldset className="profile-grid">
+      {profiles.error && (
+        <Problem error={profiles.error} context="available audit profiles" />
+      )}
+      <fieldset className="profile-grid" disabled={profiles.loading}>
         <legend className="sr-only">Profile</legend>
         {PROFILES.map(([id, label, note, icon]) => {
-          const disabled = id.startsWith("public_java") && !isPublic;
+          if (id === "public_course_mcp" && !available.includes(id))
+            return null;
+          const disabled = !available.includes(id);
           return (
             <label
               key={id}
@@ -181,68 +175,23 @@ export function LaunchJob({ run, ws }: { run: string; ws: Workspace }) {
               <span className="pc-text">
                 <strong>{label}</strong>
                 <small>
-                  {disabled ? "Not applicable to this scan. " : ""}
-                  {note}
+                  {id === "public_course_analytics" && disabled
+                    ? "Unavailable on this deployment. The pinned analytics guest image has not been verified here."
+                    : note}
                 </small>
               </span>
             </label>
           );
         })}
       </fieldset>
-      <fieldset className="inference">
-        <legend>Inference</legend>
-        <label className={"inference-opt" + (!hosted || enrolled ? " on" : "")}>
-          <input
-            type="radio"
-            name="inference"
-            checked={!hosted || enrolled}
-            onChange={() => setHosted(false)}
-          />
-          <span>
-            <strong>Offline</strong>{" "}
-            <small>Default. No model requests leave this service.</small>
-          </span>
-        </label>
-        <label
-          className={
-            "inference-opt" +
-            (enrolled ? " disabled" : "") +
-            (hosted && !enrolled ? " on" : "")
-          }
-        >
-          <input
-            type="radio"
-            name="inference"
-            checked={hosted && !enrolled}
-            disabled={enrolled}
-            onChange={() => setHosted(true)}
-          />
-          <span>
-            <strong>Hosted</strong>{" "}
-            <small>
-              Only if the operator configured a provider; budgets enforced
-              server-side.
-            </small>
-          </span>
-        </label>
-        {hosted && !enrolled && (
-          <label className="checkbox consent">
-            <input
-              type="checkbox"
-              checked={consent}
-              onChange={(e) => setConsent(e.target.checked)}
-              required
-            />
-            I consent to sending bounded excerpts of this scan to the
-            operator-configured hosted provider for this job.
-          </label>
-        )}
-      </fieldset>
+      <p className="small muted">
+        Offline inference. No hosted model requests.
+      </p>
       {error && <Problem error={error} context="this audit job" />}
       <div className="launch-foot">
         <button
           className="primary"
-          disabled={busy || (hosted && !enrolled && !consent)}
+          disabled={busy || !available.includes(profile)}
         >
           <Icon name="agent" size={14} /> Queue job
         </button>
@@ -333,10 +282,27 @@ export function Job() {
   const base = `/api/workspace/${enc(run)}/audit-jobs/${enc(job)}`;
   const res = useResource<AuditJob>(base);
   const ws = useResource<Workspace>(`/api/workspace/${enc(run)}`);
+  const current = useSticky(res.data, base);
+  const pending =
+    res.data?.status === "queued" || res.data?.status === "running";
+  const reload = res.reload;
+  useEffect(() => {
+    if (!pending) return;
+    const timer = setTimeout(reload, 2000);
+    return () => clearTimeout(timer);
+  }, [pending, reload]);
   useTitle("Audit job " + job.slice(0, 8));
   return (
     <div className="page job-page">
-      <Load res={res} context="this audit job" rows={6}>
+      <Load
+        res={
+          current && !res.error
+            ? { ...res, data: current, loading: false }
+            : res
+        }
+        context="this audit job"
+        rows={6}
+      >
         {(j) => (
           <>
             <header className="run-hero job-hero">
@@ -390,8 +356,8 @@ export function Job() {
                   : "The worker recorded this issue for the last attempt."}
               </Notice>
             )}
-            <JobBody base={base} run={run} job={j} />
-            <IntegrationsFor base={base} />
+            <JobBody key={j.cursor} base={base} run={run} job={j} />
+            <IntegrationsFor key={j.cursor} base={base} />
           </>
         )}
       </Load>
@@ -582,6 +548,46 @@ function Fact({ label, value }: { label: string; value: ReactNode }) {
   );
 }
 
+function CourseReceipt({ receipt }: { receipt: CourseEvidence }) {
+  const totals = receipt.reflection?.totals;
+  return (
+    <section className="run-section" aria-label="Public course MCP receipt">
+      <h3>Public course MCP receipt</h3>
+      <div className="fact-row">
+        <Fact label="Recorded tool" value={receipt.tool} />
+        <Fact label="Status" value={humanize(receipt.status)} />
+        <Fact label="Cases" value={receipt.cases} />
+        <Fact label="Severity disagreements" value={receipt.disagreements} />
+        <Fact label="Source unknown" value={receipt.source_unknown} />
+        <Fact label="ASVS applicability unknown" value={receipt.asvs_unknown} />
+        <Fact label="Model requests" value={receipt.model_requests} />
+        <Fact
+          label="MCP runtime"
+          value={formatDuration(receipt.duration_ms) ?? "Not recorded"}
+        />
+      </div>
+      <p>
+        Public receipt <Sha value={receipt.receipt_digest} /> · Verified output{" "}
+        <Sha value={receipt.output_digest} />
+      </p>
+      <p>
+        Guest analytics: {humanize(receipt.analytics)}. The worker stores an
+        aggregate receipt for this run.
+      </p>
+      {totals && (
+        <ul>
+          {Object.entries(totals).map(([version, result]) => (
+            <li key={version}>
+              {version}: {result.failures} failures across {result.measured}{" "}
+              objective checks; {result.unjudged} unjudged.
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
 function StepBody({
   stage,
   step,
@@ -666,6 +672,7 @@ function StepBody({
             value={String(s.model_requests ?? "Not recorded")}
           />
         </div>
+        {step.course && <CourseReceipt receipt={step.course} />}
         <div className="table-wrap flush">
           <table className="grid compact">
             <thead>

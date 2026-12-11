@@ -1,7 +1,7 @@
 name: RC backend regression
 on:
   push:
-    branches: [ossama/rc-backend-recovery, ossama/rc-release-engineering, ossama/rc-fixture-validation, integration/academic-v1]
+    branches: [ossama/rc-backend-recovery, ossama/rc-release-engineering, ossama/rc-fixture-validation, integration/academic-v1, integration/academic-v1-frontend]
   workflow_dispatch:
 permissions:
   contents: read
@@ -32,14 +32,14 @@ jobs:
             if [[ -f "$script" ]]; then bash -n "$script"; fi
           done
       - name: Full authored Python regression
-        if: github.ref == 'refs/heads/ossama/rc-fixture-validation' || github.ref == 'refs/heads/integration/academic-v1'
+        if: github.ref == 'refs/heads/ossama/rc-fixture-validation' || github.ref == 'refs/heads/integration/academic-v1' || github.ref == 'refs/heads/integration/academic-v1-frontend'
         env:
           APPSEC_HOSTED_OPT_IN: 'no'
         run: |
           set -euo pipefail
           python -m unittest discover -s tests
       - name: Run focused regression suites (no hosted requests)
-        if: github.ref != 'refs/heads/ossama/rc-fixture-validation' && github.ref != 'refs/heads/integration/academic-v1'
+        if: github.ref != 'refs/heads/ossama/rc-fixture-validation' && github.ref != 'refs/heads/integration/academic-v1' && github.ref != 'refs/heads/integration/academic-v1-frontend'
         env:
           APPSEC_HOSTED_OPT_IN: 'no'
         run: |
@@ -52,7 +52,7 @@ jobs:
           done
 
   isolated-package:
-    if: github.ref == 'refs/heads/ossama/rc-release-engineering' || github.ref == 'refs/heads/ossama/rc-fixture-validation' || github.ref == 'refs/heads/integration/academic-v1'
+    if: github.ref == 'refs/heads/ossama/rc-release-engineering' || github.ref == 'refs/heads/ossama/rc-fixture-validation' || github.ref == 'refs/heads/integration/academic-v1' || github.ref == 'refs/heads/integration/academic-v1-frontend'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -82,7 +82,7 @@ jobs:
             --previous-image "$(cat "$root/previous.id")" --previous-revision "$previous" --previous-engine "$root/previous"
 
   academic-course:
-    if: github.ref == 'refs/heads/integration/academic-v1'
+    if: github.ref == 'refs/heads/integration/academic-v1' || github.ref == 'refs/heads/integration/academic-v1-frontend'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

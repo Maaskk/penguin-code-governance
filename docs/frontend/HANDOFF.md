@@ -1,5 +1,7 @@
 # Frontend handoff — security workspace R1
 
+This file records the original frontend delivery against its older RC. For the integrated Academic V1 contract and operating instructions, see [the frontend README](../../frontend/README.md) and [the release install guide](../release/INSTALL.md).
+
 | | |
 | --- | --- |
 | Branch | `team/frontend-r1` |
@@ -224,7 +226,6 @@ Public and synthetic fixtures only, captured from the real backend by the journe
 
 Captured by the journey from synthetic/public fixtures only (`docs/frontend/screenshots/`):
 
-- [01-overview.jpg](screenshots/01-overview.jpg)
 - [02-inbox.jpg](screenshots/02-inbox.jpg)
 - [03-room-verified-source.jpg](screenshots/03-room-verified-source.jpg)
 - [04-room-source-unavailable.jpg](screenshots/04-room-source-unavailable.jpg)

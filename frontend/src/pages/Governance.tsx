@@ -488,41 +488,69 @@ export function Policy() {
   );
 }
 
+interface ArchivedCohort {
+  cohort: string;
+  revision: string;
+  evidence_path: string;
+  evidence_sha256: string;
+  files: number;
+  methods: { name: string; tp: number; fp: number; fn: number; tn: number }[];
+}
+
 export function Research() {
   useTitle("Research");
+  const cohort = useResource<ArchivedCohort>("/api/workspace/research/cohorts");
   return (
     <div className="page an-page">
       <PageHeader
         eyebrow="Analysis"
         title="Research lab"
-        description="Archived public evaluation results, with their denominators and scope. Never a live benchmark and never a new scan."
+        description="Retrospective results from the public development cohort."
       />
-      <div className="ov-card">
-        <Illustration
-          icon="research"
-          title="Archived evaluation endpoint not in this release"
-          contract="GET /api/research/cohorts (archived, public, read-only)"
-          ghosts={[
-            "Cohort",
-            "Method",
-            "Files",
-            "TP / TN / FP / FN",
-            "Precision",
-            "Recall",
-            "F1",
-            "Denominators",
-            "Artifact digest",
-          ]}
-        >
-          The earlier prototype read{" "}
-          <Mono>/api/workspace/&#123;run&#125;/research</Mono>, which the
-          release candidate does not serve. The archived public OWASP Benchmark
-          evaluation exists in the repository (<Mono>docs/research/r0</Mono>)
-          but is not published through an authorized route, so no figures are
-          shown here. Once served, each cohort will list the fields below with
-          exact denominators.
-        </Illustration>
-      </div>
+      <Card title="Archived evaluation" id="archived-evaluation">
+        <Load res={cohort} context="the archived public cohort">
+          {(data) => (
+            <>
+              <p>
+                {data.cohort} · {data.files} files ·{" "}
+                <Sha value={data.revision} />
+              </p>
+              <div className="table-wrap">
+                <table className="grid compact">
+                  <thead>
+                    <tr>
+                      <th scope="col">Method</th>
+                      <th scope="col">TP</th>
+                      <th scope="col">FP</th>
+                      <th scope="col">FN</th>
+                      <th scope="col">TN</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {data.methods.map((m) => (
+                      <tr key={m.name}>
+                        <th scope="row">{m.name}</th>
+                        <td>{m.tp}</td>
+                        <td>{m.fp}</td>
+                        <td>{m.fn}</td>
+                        <td>{m.tn}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <p className="an-sub">
+                <Mono>{data.evidence_path}</Mono> ·{" "}
+                <Sha value={data.evidence_sha256} />
+              </p>
+              <Notice title="Development evidence">
+                Independent holdout results and human review timings have not
+                been published.
+              </Notice>
+            </>
+          )}
+        </Load>
+      </Card>
     </div>
   );
 }

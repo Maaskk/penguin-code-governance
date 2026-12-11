@@ -2,37 +2,49 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { defineConfig, type ProxyOptions } from "vite";
 
-// Development only: proxy API reads to a disposable local backend
-// (frontend/scripts/dev_backend.py). The production bundle is served
-// same-origin by the FastAPI service; no API origin or credential is embedded.
-const backend = process.env.WORKSPACE_BACKEND || "http://127.0.0.1:8765";
+export default defineConfig(({ command }) => {
+  const bundle = {
+    base: "/workspace/app/",
+    envDir: false as const,
+    envPrefix: [],
+    build: { outDir: "../deploy/frontend-dist", emptyOutDir: true },
+  };
+  if (command === "build") return bundle;
 
-// Optional: WORKSPACE_STATE=<dev_backend state dir> [WORKSPACE_DEV_USER=dev-reviewer]
-// makes the dev proxy sign in with a disposable test account so the preview
-// opens without a Basic-auth prompt. Never used by `vite build`.
-function devAuth(): string | undefined {
+  const target = new URL(
+    process.env.WORKSPACE_BACKEND || "http://127.0.0.1:8765",
+  );
+  if (target.protocol !== "http:" || target.hostname !== "127.0.0.1" ||
+      target.username || target.password || target.pathname !== "/" ||
+      target.search || target.hash) throw new Error("Use a local disposable backend");
   const state = process.env.WORKSPACE_STATE;
-  if (!state) return;
-  const { password } = JSON.parse(readFileSync(join(state, "credentials.json"), "utf8"));
-  const user = process.env.WORKSPACE_DEV_USER || "dev-reviewer";
-  return "Basic " + Buffer.from(`${user}:${password}`).toString("base64");
-}
-const auth = devAuth();
-
-const route: ProxyOptions = {
-  target: backend,
-  changeOrigin: false,
-  configure: (proxy) => {
-    if (auth) proxy.on("proxyReq", (req) => req.setHeader("Authorization", auth));
-  },
-};
-
-export default defineConfig({
-  base: "/workspace/app/",
-  build: { outDir: "../deploy/frontend-dist", emptyOutDir: true },
-  server: {
-    port: 5173,
-    strictPort: true,
-    proxy: { "/api": route, "/report.md": route, "/report.sarif": route },
-  },
+  let authorization: string | undefined;
+  if (state) {
+    if (readFileSync(join(state, ".workspace-dev"), "utf8") !== "disposable-v1\n")
+      throw new Error("Use state created by dev_backend.py");
+    const { base, accounts, password } = JSON.parse(
+      readFileSync(join(state, "credentials.json"), "utf8"),
+    );
+    const user = process.env.WORKSPACE_DEV_USER || "dev-reviewer";
+    if (base !== target.origin || !user.startsWith("dev-") || !accounts.includes(user))
+      throw new Error("Fixture credentials must match the disposable backend");
+    authorization = "Basic " + Buffer.from(`${user}:${password}`).toString("base64");
+  }
+  const route: ProxyOptions = {
+    target: target.origin,
+    changeOrigin: false,
+    configure(proxy) {
+      if (authorization)
+        proxy.on("proxyReq", (req) => req.setHeader("Authorization", authorization));
+    },
+  };
+  return {
+    ...bundle,
+    server: {
+      host: "127.0.0.1",
+      port: 5173,
+      strictPort: true,
+      proxy: { "/api": route, "/report.md": route, "/report.sarif": route },
+    },
+  };
 });

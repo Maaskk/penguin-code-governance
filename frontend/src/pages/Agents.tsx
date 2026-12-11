@@ -13,14 +13,7 @@ import type {
 import { useTitle } from "../Shell";
 import { Icon } from "../ui/icons";
 import { Empty, Json, Load, PageHeader, Sha } from "../ui/kit";
-import {
-  Card,
-  IconChip,
-  Pill,
-  RunPicker,
-  Soon,
-  useRunParam,
-} from "../ui/RunPicker";
+import { Card, IconChip, Pill, RunPicker, useRunParam } from "../ui/RunPicker";
 import { STAGES, TraceView } from "./Job";
 
 type EvidenceClass = "validated" | "pipeline" | "implemented" | "pending";
@@ -187,25 +180,17 @@ export function Agents() {
       >
         {picker.run ? <RunAgentReceipts run={picker.run} /> : null}
       </Card>
-      <div className="an-grid">
-        <div className="an-span-6">
-          <Soon
-            icon="layers"
-            title="R6 typed runtime receipts"
-            contract="GET /api/workspace/{run}/runtime-receipts"
-          >
-            The R6 worker integration will publish typed receipts. This view
-            will render them read-only once the contract is published; nothing
-            is simulated meanwhile.
-          </Soon>
-        </div>
-        <div className="an-span-6">
-          <Soon icon="plug" title="R5 MCP and analytics">
-            Validated as a standalone delivery (PR #12) but not active in the RC
-            worker, so no live MCP trace exists to show.
-          </Soon>
-        </div>
-      </div>
+      <Card title="Course runtime" id="course-runtime">
+        <p className="an-sub">
+          The pinned public profile runs MCP offline when the server admits the
+          receipt. Recorded tool evidence appears in the investigation
+          checkpoint of the corresponding audit job.
+        </p>
+        <p className="an-sub">
+          Guest analytics was accepted in the separate R7 sandbox. It is
+          unavailable on this deployment while the pinned guest image is absent.
+        </p>
+      </Card>
     </div>
   );
 }

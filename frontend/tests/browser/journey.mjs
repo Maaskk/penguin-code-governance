@@ -86,7 +86,7 @@ async function shot(page, name) {
     });
 }
 async function axe(page, label) {
-  await page.addScriptTag({ content: axeSource });
+  await page.evaluate(axeSource);
   const r = await page.evaluate(async () => {
     // eslint-disable-next-line no-undef
     const out = await axe.run(document, { resultTypes: ["violations"] });
@@ -143,7 +143,11 @@ await step("overview shows live queue totals", async () => {
   const value = await reviewer.locator(".kpi .kpi-value").first().innerText();
   assert.match(value, /^\d+$/);
   assert.match(await reviewer.locator(".donut-total").textContent(), /^\d+$/);
-  assert.deepEqual(await axe(reviewer, "overview"), []);
+  assert.deepEqual(
+    await axe(reviewer, "overview"),
+    [],
+    JSON.stringify(a11y.at(-1)),
+  );
   await shot(reviewer, "01-overview");
 });
 await step("inbox keyboard selection and open", async () => {
@@ -296,7 +300,7 @@ await step("audit job trace shows four recorded stages", async () => {
   await open(reviewer, `/runs/${runs.head}?tab=jobs`);
   await reviewer.locator("table a.mono").first().click();
   await reviewer.getByText("Rédacteur-ASVS").first().waitFor();
-  assert.equal(await reviewer.locator(".stage-done").count(), 4);
+  assert.equal(await reviewer.locator(".stepper > .stage-done").count(), 4);
   assert.deepEqual(await axe(reviewer, "job"), []);
   await shot(reviewer, "10-audit-job-trace");
 });
@@ -311,7 +315,7 @@ await step("Agent Studio separates inventory from receipts", async () => {
   await reviewer
     .getByText("tool availability below is an inventory", { exact: false })
     .waitFor();
-  await reviewer.getByText("R6 typed runtime receipts").waitFor();
+  await reviewer.getByRole("heading", { name: "Course runtime" }).waitFor();
   assert.deepEqual(await axe(reviewer, "agents"), []);
   await shot(reviewer, "11-agent-studio");
 });
@@ -368,7 +372,7 @@ await step("reports export through authorized routes", async () => {
   await shot(reviewer, "16-reports-asvs");
 });
 await step(
-  "remaining pages render with honest empty or pending states",
+  "remaining pages render their data and honest empty states",
   async () => {
     for (const [path, text, name] of [
       [
@@ -379,11 +383,7 @@ await step(
       ["/scans", "Pull request #42 scan", "18-scans"],
       ["/activity", "Assigned to dev-reviewer", "19-activity"],
       ["/pull-requests", "No pull request admissions", "20-pull-requests"],
-      [
-        "/research",
-        "Archived evaluation endpoint not in this release",
-        "21-research",
-      ],
+      ["/research", "Archived scanner union", "21-research"],
       ["/settings", "Repository scope", "22-settings"],
     ]) {
       await open(reviewer, path);
@@ -473,7 +473,7 @@ await step("empty scope shows empty states, not errors", async () => {
   await open(p, "/inbox");
   await p.getByText("No investigations match").waitFor();
   await open(p, "/settings");
-  await p.getByText("Account not confirmed").waitFor();
+  await p.getByRole("heading", { name: "dev-empty" }).waitFor();
   await shot(p, "24-empty-scope");
   await p.context().close();
 });
@@ -494,6 +494,7 @@ for (const [w, h] of [
     await open(p, room(runs.head, sqlCase.sql));
     await p.getByText("Bytes verified at this revision").waitFor();
     await noHorizontalScroll(p);
+    assert.deepEqual(await axe(p, `room-${w}`), []);
     await shot(p, `25-room-${w}`);
     await open(p, "/inbox");
     await p.locator(".inbox-table").waitFor();
@@ -513,6 +514,25 @@ for (const [w, h] of [
   });
 }
 
+await step(
+  "switch themes and keep all browser requests same-origin",
+  async () => {
+    const p = await session("dev-reviewer");
+    const offOrigin = [];
+    p.on("request", (request) => {
+      if (new URL(request.url()).origin !== new URL(creds.base).origin)
+        offOrigin.push(new URL(request.url()).origin);
+    });
+    await open(p, "/");
+    await p.getByRole("button", { name: "Switch to dark theme" }).click();
+    await p.getByRole("button", { name: "Switch to light theme" }).waitFor();
+    await p.reload();
+    await p.getByRole("button", { name: "Switch to light theme" }).waitFor();
+    assert.deepEqual(await axe(p, "overview-dark"), []);
+    assert.deepEqual(offOrigin, []);
+    await p.context().close();
+  },
+);
 await browser.close();
 const failed = results.filter((r) => !r.ok);
 const minor = a11y.flatMap((x) =>

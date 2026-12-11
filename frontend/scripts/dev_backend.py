@@ -1,6 +1,6 @@
 """Disposable local backend for frontend development, browser tests and screenshots.
 
-Runs the unmodified RC FastAPI application against a fresh temporary SQLite
+Runs the Academic V1 FastAPI application against a fresh temporary SQLite
 database seeded only with public or synthetic fixtures:
 
 * the archived public OWASP Benchmark report in docs/research/r0 (no checkout,
@@ -10,8 +10,7 @@ database seeded only with public or synthetic fixtures:
   restricted gitleaks report,
 * the synthetic catalog and SBOM fixtures already used by the unit tests.
 
-The built bundle in deploy/frontend-dist is served at /workspace/app/ from this
-process only. The RC server is not modified. Never point this at a production
+The built bundle in deploy/frontend-dist is served at /workspace/app/ through the production routing code. Never point this at a production
 database, real reports, real credentials or a hosted model.
 
     python frontend/scripts/dev_backend.py [--port 8765] [--state DIR]
@@ -223,24 +222,6 @@ def seed(state):
     return keys, password, head_commit
 
 
-def mount_bundle(app):
-    from fastapi import HTTPException
-    from fastapi.responses import FileResponse, RedirectResponse
-
-    @app.get("/workspace/app", include_in_schema=False)
-    def bundle_root():
-        return RedirectResponse("/workspace/app/")
-
-    @app.get("/workspace/app/{path:path}", include_in_schema=False)
-    def bundle(path: str):
-        if not (DIST / "index.html").exists():
-            raise HTTPException(503, "Frontend bundle not built. Run pnpm --dir frontend run build.")
-        target = (DIST / path).resolve()
-        if path and target.is_file() and DIST.resolve() in target.parents:
-            return FileResponse(target)
-        return FileResponse(DIST / "index.html")
-
-
 class Client:
     def __init__(self, base, password):
         self.base, self.password = base, password
@@ -293,11 +274,14 @@ def main():
     parser.add_argument("--state", type=Path, help="Empty directory for the disposable state (default: new temp dir)")
     args = parser.parse_args()
     state = args.state or Path(tempfile.mkdtemp(prefix="workspace-dev-"))
-    state.mkdir(parents=True, exist_ok=True)
-    if (state / "workspace.db").exists():
-        sys.exit("State directory already contains a database; choose an empty directory.")
+    if state.is_symlink() or (state.exists() and any(state.iterdir())):
+        sys.exit("State must be a fresh empty directory.")
+    state.mkdir(parents=True, mode=0o700, exist_ok=True)
+    state.chmod(0o700)
     os.environ.update(AUDIT_DB=str(state / "workspace.db"), PENGUIN_AUTH="accounts",
-                      PENGUIN_CATALOG_DB=str(state / "catalog.sqlite"), REVIEW_ENGINE_PUBLISHERS="dev-publisher")
+                      PENGUIN_CATALOG_DB=str(state / "catalog.sqlite"), REVIEW_ENGINE_PUBLISHERS="dev-publisher",
+                      PENGUIN_OFFLINE="yes", APPSEC_HOSTED_OPT_IN="no",
+                      REVIEW_REACT_WORKSPACE="1", REVIEW_REACT_ASSETS=str(DIST))
     for env in ("MODEL_ENDPOINT", "GROQ_API_KEY", "OPENAI_API_KEY", "ANTHROPIC_API_KEY", "DASHSCOPE_API_KEY"):
         os.environ.pop(env, None)
     sys.path[:0] = [str(ROOT / "app"), str(ROOT / "deploy"), str(ROOT / "tests"), str(ROOT)]
@@ -306,7 +290,10 @@ def main():
     import uvicorn
     from server import app
     import audit_worker
-    mount_bundle(app)
+    from frontend_bundle import digest, MANIFEST, verified_bundle
+    manifest = digest((DIST / MANIFEST).read_bytes())
+    verified_bundle(DIST, manifest)
+    os.environ["REVIEW_REACT_ASSET_SHA256"] = manifest
 
     server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=args.port, log_level="warning"))
     thread = threading.Thread(target=server.run, daemon=True)
@@ -325,6 +312,7 @@ def main():
     creds.write_text(json.dumps({"password": password, "accounts": [a[0] for a in ACCOUNTS],
                                  "runs": keys, "base": f"http://127.0.0.1:{args.port}"}, indent=2))
     creds.chmod(0o600)
+    (state / ".workspace-dev").write_text("disposable-v1\n")
     print(f"Disposable workspace backend on http://127.0.0.1:{args.port}/workspace/app/", flush=True)
     print(f"State and credentials: {state}", flush=True)
     try:

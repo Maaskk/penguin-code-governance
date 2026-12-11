@@ -168,3 +168,30 @@ the repository worker registry unset, and use the actual session's
 authenticated jobs screen to verify the worker can complete a fresh
 job. `APPSEC_TEST_COURSE_GUEST=yes` makes the analytics tests mandatory
 on an approved engine. A missing pinned image in that mode fails.
+
+
+### Premium workspace asset delivery
+
+Build the source at the exact release commit with the frozen frontend
+lock and run `python deploy/frontend_bundle.py deploy/frontend-dist` in the
+release environment. The command seals the bundle and prints the manifest
+SHA-256. Preserve the tracked source archive and the sealed asset directory
+as separate release inputs. The existing flat Docker COPY boundary remains
+in place. The worker's executable inputs and database schema are unchanged
+by the frontend.
+
+Mount the validated asset directory read-only at `/frontend`. Set
+`REVIEW_REACT_WORKSPACE=1` and `REVIEW_REACT_ASSET_SHA256` to the approved
+manifest SHA-256. The asset mount contains only `index.html`, the Vite
+`assets/` directory and the sealed manifest. The API checks those bytes
+before serving them. Verify `/workspace/app/`, a case and a job deep link,
+an asset, and the classic `/workspace` over the existing authorized tunnel.
+Missing assets and unsupported paths return 404. A bundle verification
+failure returns 503 without blocking the classic workspace.
+
+Retain the previous API image and container configuration. Before switching,
+verify an online state backup on a separate path and exercise both images
+on disposable state. To roll back, restore the previous API container
+against the same live state. Avoid DB replacement during frontend rollback.
+The worker remains supervised under the original runtime. Keep public
+ingress disabled until the separately reviewed HTTPS configuration is verified.

@@ -1,5 +1,7 @@
 # Independent product review: security workspace frontend
 
+This file records the original frontend delivery against its older RC. For the integrated Academic V1 contract and operating instructions, see [the frontend README](../../frontend/README.md) and [the release install guide](../release/INSTALL.md).
+
 Base: branch `team/frontend-r1` at `2297de2` (RC backend `4dfe9e3` plus 27 React/design files from `ossama/r1-design-review` at `de018c9`). Every file and line reference below was checked against that commit (prototype files) or the current checkout (backend files under `deploy/`, unchanged by this branch).
 
 Labels used in this review:
@@ -148,5 +150,5 @@ The remaining risk is outside the frontend: anyone with tunnel access in tunnel 
    - The inbox needs one run read per distinct run on the page to show file and tool. This is bounded by page size but wasteful; see the inbox contract above.
    - Repository grouping is capped at 1,000 runs.
    - Assignment has no reviewer directory.
-   - Dark theme only; a light theme was out of scope.
+   - The source delivery supports light and dark themes.
    - Screen-reader testing so far is axe-core only, with no manual NVDA or VoiceOver pass yet.

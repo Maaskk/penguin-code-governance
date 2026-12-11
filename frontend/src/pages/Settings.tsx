@@ -90,9 +90,8 @@ export function Settings() {
           ) : (
             <Card>
               <Notice title="Account not confirmed">
-                The release candidate has no identity endpoint; the account is
-                read from a scan you can access, and you have none. Your role is
-                still enforced by the server.
+                The account could not be read. The server still enforces its
+                role and scope.
               </Notice>
             </Card>
           )}
@@ -180,11 +179,7 @@ export function Settings() {
           </dl>
         </Card>
       </div>
-      <Soon
-        icon="user"
-        title="Team administration"
-        contract="GET /api/workspace/context/me and GET /api/workspace/reviewers"
-      >
+      <Soon icon="user" title="Team administration">
         Accounts, roles and repository scopes are provisioned by the operator on
         the server. This interface does not grant or change privileges.
       </Soon>

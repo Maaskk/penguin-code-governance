@@ -31,6 +31,8 @@ FILES = (
     "demo/evaluation/rules/weak-digest.yml", "demo/evaluation/rules/weak-digest.java",
 )
 TREES = ("app", "deploy", "docs/release")
+FRONTEND_TREES = ("frontend", "docs/frontend")
+FRONTEND_SUFFIXES = {".css", ".html", ".json", ".md", ".mjs", ".py", ".ts", ".tsx", ".yaml"}
 APP_SUFFIXES = {".py", ".java", ".html", ".sh", ".rego", ".xml", ".yml", ".scanners"}
 
 
@@ -42,7 +44,8 @@ def payload(root, revision):
                                        env=environment(), timeout=25)
     if git("rev-parse", revision+"^{commit}").decode().strip() != revision:
         raise ValueError("Expected exact commit")
-    raw = git("archive", "--format=tar", revision, "--", *TREES, *FILES)
+    frontend = FRONTEND_TREES if git("ls-tree", revision, "--", "frontend").strip() else ()
+    raw = git("archive", "--format=tar", revision, "--", *TREES, *frontend, *FILES)
     if len(raw) > 32*1024*1024:
         raise ValueError("Source archive exceeds budget")
     result = {}
@@ -55,6 +58,8 @@ def payload(root, revision):
                 allowed = True
             elif item.name.startswith(("app/", "deploy/")):
                 allowed = path.suffix in APP_SUFFIXES or path.name == "Dockerfile"
+            elif frontend and item.name.startswith(("frontend/", "docs/frontend/")):
+                allowed = "node_modules" not in path.parts and path.suffix in FRONTEND_SUFFIXES
             else:
                 allowed = item.name.startswith("docs/release/") and path.suffix in {".md", ".example"}
             if (not allowed or not item.isfile() or path.is_absolute() or

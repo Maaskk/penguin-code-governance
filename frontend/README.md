@@ -6,7 +6,7 @@ The bundle contains no fixture data, credentials or API origin. Requests stay on
 
 ## Toolchain
 
-- Node 22.12 or newer (verified on 24.21)
+- Node 22.13 or newer (integrated build uses Node 24.12.0)
 - pnpm 11.25.0. If it is not installed, run every `pnpm` command below as `npx -y pnpm@11.25.0 …`.
 
 ```sh
@@ -14,6 +14,7 @@ pnpm --dir frontend install --frozen-lockfile
 pnpm --dir frontend run lint        # strict TypeScript + Prettier check
 pnpm --dir frontend test            # node --test unit tests (lib/, links)
 pnpm --dir frontend run build       # writes deploy/frontend-dist (git-ignored)
+python deploy/frontend_bundle.py deploy/frontend-dist   # seal with API dependencies installed
 pnpm --dir frontend run dev         # Vite on :5173, proxies /api and exports to WORKSPACE_BACKEND
 ```
 
@@ -27,7 +28,7 @@ pnpm --dir frontend run dev         # Vite on :5173, proxies /api and exports to
 - a synthetic `example/payments-service` Git repository: three scanners, bandit partial coverage, an older revision, a separate restricted gitleaks report and an SBOM;
 - the synthetic catalog fixture from the unit tests, review history, pipeline receipts, and one audit job drained by the real worker.
 
-It also serves `deploy/frontend-dist` at `/workspace/app/`, in this process only. Set up a Python 3.12 virtual environment:
+It uses the same authenticated asset route as the API to serve the sealed bundle. Set up a Python 3.12 virtual environment:
 
 ```sh
 python3.12 -m venv .venv-frontend
@@ -63,7 +64,7 @@ Set `CHROME_BIN` when Playwright's pinned Chromium is not installed.
 
 ## Serving
 
-The RC `deploy/server.py` does not serve `/workspace/app/` yet. The opt-in serving patch, Dockerfile change, migration and rollback steps are in `docs/frontend/HANDOFF.md`. No SQLite migration is required. The original report and both exports keep their routes.
+Academic V1 serves `/workspace/app/` for named accounts when the immutable bundle and its digest are configured. See `docs/release/INSTALL.md` for packaging and rollback. The original report, classic workspace and both exports keep their routes.
 
 ## Backup and recovery
 

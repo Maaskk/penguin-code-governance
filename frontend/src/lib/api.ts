@@ -196,20 +196,12 @@ export function forgetWorkspace(run: string) {
 export interface Identity {
   user: string;
   canReview: boolean;
-  source: string;
 }
-let identityPromise: Promise<Identity | null> | undefined;
-/**
- * The RC has no identity endpoint. The workspace projection of any authorized
- * run reports the account and reviewer capability; with no authorized run the
- * identity is unknown rather than guessed.
- */
-export function loadIdentity(): Promise<Identity | null> {
-  identityPromise ??= loadAllRuns().then(async ({ runs }) => {
-    if (!runs.length) return null;
-    const ws = await loadWorkspace(runs[0].id);
-    return { user: ws.user, canReview: ws.can_review, source: runs[0].id };
-  });
+let identityPromise: Promise<Identity> | undefined;
+export function loadIdentity(): Promise<Identity> {
+  identityPromise ??= request<{ user: string; can_review: boolean }>(
+    "/api/workspace/context/me",
+  ).then(({ user, can_review }) => ({ user, canReview: can_review }));
   identityPromise.catch(() => (identityPromise = undefined));
   return identityPromise;
 }
