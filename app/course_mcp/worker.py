@@ -1,45 +1,19 @@
 """Operator-selected public course tools, invoked by the durable audit worker."""
-import asyncio
 import json
 import os
 from pathlib import Path
 import subprocess
-import sys
 import time
-import tempfile
+import selectors
+import signal
 
 from .receipt import PUBLIC_DIGEST, load_cases, digest
+from app.course_admission import allowed_report, public_report
 ROOT = Path(__file__).resolve().parents[2]
-
-# Pin the admitted scanner report separately from its derived feedback receipt.
-# Supplied at installation from the packaged original public scanner artifacts.
-def public_report():
-    from benchmark.replay_investigations import ARTIFACTS, PIN, SOURCE
-    from app.review import read_scan
-    from app.agents import audit
-    paths = {name:SOURCE+name for name in (ROOT/"benchmark/planner/development-files.txt").read_text().splitlines()}
-    findings = []
-    for tool,(sha,rule) in ARTIFACTS.items():
-        rows,receipt = read_scan(ROOT/"docs/research/r0"/("head-"+tool+".sarif"))
-        if receipt["sha256"] != sha or receipt["issues"]:
-            raise ValueError("public_artifact_integrity")
-        for row in rows:
-            if row["rule"].rsplit(".",1)[-1]==rule:
-                findings.append(dict(row,tool=tool,file=paths[row["file"]],state="Snapshot"))
-    expected = audit({"repo":"OWASP-Benchmark/BenchmarkJava","commit":PIN,"tools":{"semgrep":"complete","pmd":"complete"},"findings":findings})
-    return expected
-
-
-def allowed_report(report, restricted):
-    expected = public_report()
-    if (restricted
-        or any(report.get(k)!=expected[k] for k in ("repo","commit","tools","findings","reviews"))):
-        raise ValueError("public_receipt_only")
-    return expected
-
 
 def execute(report, restricted, check, analytics=False):
     allowed_report(report, restricted)
+    cases = load_cases()
     check()
     started=time.monotonic()
     # The operator configures an isolated interpreter. The request cannot select it.
@@ -52,27 +26,39 @@ def execute(report, restricted, check, analytics=False):
         args.append("--sandbox")
     env={k:os.environ[k] for k in ("SYSTEMROOT","WINDIR","PATH","DOCKER_CONFIG") if k in os.environ}
     # This process reads only the pinned packaged receipt. Input report stays in the worker.
-    with tempfile.TemporaryFile() as output:
-        proc=subprocess.Popen(args,cwd=ROOT,env=env,stdin=subprocess.DEVNULL,stdout=output,stderr=subprocess.DEVNULL)
+    raw = bytearray()
+    with subprocess.Popen(args, cwd=ROOT, env=env, stdin=subprocess.DEVNULL,
+                          stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                          start_new_session=True) as proc, selectors.DefaultSelector() as ready:
         try:
-            while proc.poll() is None:
+            ready.register(proc.stdout, selectors.EVENT_READ)
+            while ready.get_map() or proc.poll() is None:
                 check()
-                if time.monotonic()-started>45:
+                if time.monotonic() - started > 45:
                     raise TimeoutError("course_runtime_timeout")
-                if output.tell()>65536:
-                    raise ValueError("course_output_budget")
-                time.sleep(0.05)
-            output.seek(0)
-            raw=output.read(65537)
+                if not ready.get_map():
+                    time.sleep(0.05)
+                    continue
+                for key, _ in ready.select(0.05):
+                    chunk = os.read(key.fd, min(8192, 65537 - len(raw)))
+                    if not chunk:
+                        ready.unregister(key.fileobj)
+                    raw.extend(chunk)
+                    if len(raw) > 65536:
+                        raise ValueError("course_output_budget")
         finally:
             if proc.poll() is None:
-                proc.kill()
-                proc.wait()
+                # Let the runner clean up its named guest before forcing termination.
+                proc.terminate()
+                try:
+                    proc.wait(timeout=9)
+                except subprocess.TimeoutExpired:
+                    os.killpg(proc.pid, signal.SIGKILL)
+                    proc.wait()
     check()
-    if proc.returncode or len(raw)>65536:
+    if proc.returncode:
         raise ValueError("course_runtime_failed")
     value=json.loads(raw)
-    cases=load_cases()
     rows=value.get("cases",[])
     if value.get("receipt_digest")!=PUBLIC_DIGEST or len(rows)!=8 or len({r["case"] for r in rows})!=8:
         raise ValueError("course_output_integrity")
@@ -84,7 +70,8 @@ def execute(report, restricted, check, analytics=False):
             raise ValueError("course_output_integrity")
     expected={"disagreements":8,"by_scanners":{"1":0,"2":8,"3":0,"4":0},
               "by_evidence":{"verified":0,"unknown":8}}
-    if value.get("totals")!=expected:
+    if (value.get("totals") != expected
+            or value.get("analytics") != ("docker" if analytics else "local_reference")):
         raise ValueError("course_totals_integrity")
     reflection=value.get("reflection",{})
     if (reflection.get("status")!="objective_checks" or reflection.get("model_requests")!=0

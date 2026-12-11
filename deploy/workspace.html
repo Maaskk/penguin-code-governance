@@ -29,7 +29,7 @@ body{padding-left:210px}main{max-width:1700px}header{height:56px}.grid{margin-to
 <header><span class="brand"><b class="mark" aria-hidden="true">&#9707;</b> Engineering workspace</span><span>/ Investigations</span><span class="context" id="identity"></span></header>
 <nav class="app-nav" aria-label="Workspace navigation"><strong>Security workspace</strong>
 <small>Work</small><a href="#global-inbox">All investigations</a>
-<a href="#activity">Activity</a>
+<a href="#activity">Activity</a><a href="#audit-jobs">Audit jobs</a>
 <small>Security</small><a href="#catalog">Repositories</a><a href="#room">Investigation room</a><a href="#explorer">Evidence explorer</a>
 <small>Delivery</small><a href="#delivery">Pipelines</a>
 <small>Intelligence</small><a href="#studio">Agent Studio</a></nav>
@@ -50,6 +50,7 @@ body{padding-left:210px}main{max-width:1700px}header{height:56px}.grid{margin-to
 <details id="catalog"><summary>Repository catalog</summary><div id="catalog-rows"></div></details>
 <nav aria-label="Report navigation"><label>Repository<select id="repo"></select></label><label>Scan revision<select id="runs"></select></label><a id="legacy" hidden>Scan report</a><button id="intake" class="primary" hidden>Submit finding</button></nav>
 <details id="delivery"><summary>Pipeline and release evidence</summary><div id="receipts"></div></details>
+<details id="audit-jobs"><summary>Audit jobs</summary><div id="job-content"></div></details>
 <details id="explorer"><summary>Evidence explorer</summary><label>Filter observations<input type="search" id="evidence-search" placeholder="Scanner, rule, digest or path"></label><div id="observations"></div></details>
 <p id="notice" role="status"></p><div class="grid">
 <section class="panel"><h2>Inbox</h2><label>Search investigations<input type="search" id="search" placeholder="Title, rule, file or owner"></label><label>Lifecycle<select id="filter"><option value="">All statuses</option><option>open</option><option>investigating</option><option>awaiting_evidence</option><option>reviewed</option></select></label><div id="queue"></div></section>
@@ -88,7 +89,7 @@ function destination(run, id) {
 async function api(path, body, headers = {}) {
   const response = await fetch(path, body ? {method:'POST',headers:{'Content-Type':'application/json',...headers},body:JSON.stringify(body)} : {});
   if (!response.ok) {
-    const message = {401:'Sign in to continue.',403:'You do not have permission.',404:'Record unavailable.',409:'Another engineer updated this investigation. Reload and compare the latest history before resubmitting.',422:'Check the fields and reviewer access.'};
+    const message = {401:'Sign in to continue.',403:'You do not have permission.',404:'Record unavailable.',409:'Another engineer updated this investigation. Reload and compare the latest history before resubmitting.',422:'Check the fields and reviewer access.',503:'This runtime is unavailable.'};
     const error = new Error(message[response.status] || 'Request failed. Retry after refreshing.');
     error.status = response.status;
     throw error;
@@ -348,6 +349,72 @@ function inspect(item) {
     });
   }
 }
+function enableAuditJobs() {
+  const panel=$('audit-jobs'), content=$('job-content');
+  const endpoint='/api/workspace/'+encodeURIComponent(key)+'/audit-jobs';
+  const labels={admitted_evidence:'Admitted scanner evidence',public_course_mcp:'Public course MCP',
+    public_course_analytics:'Public course analytics'};
+  const action=element(content,'form');
+  const label=element(action,'label','Audit profile');
+  const selector=element(label,'select');
+  const start=element(action,'button','Start audit');
+  action.hidden=true;
+  const refresh=element(content,'button','Refresh jobs');refresh.type='button';
+  const status=element(content,'p');status.setAttribute('role','status');
+  const list=element(content,'div');
+
+  async function load() {
+    refresh.disabled=true;
+    status.textContent='Loading audit jobs…';
+    try {
+      const [profiles,jobs]=await Promise.all([api(endpoint+'/profiles'),api(endpoint)]);
+      selector.replaceChildren();
+      for(const profile of profiles.available)option(selector,labels[profile],profile);
+      action.hidden=!data.can_review || !profiles.available.length;
+      list.replaceChildren();
+      if(!jobs.length)element(list,'p','No audits queued for this report.','empty');
+      for(const job of jobs) {
+        const row=element(list,'article');
+        element(row,'strong',(labels[job.profile] || job.profile)+' · '+job.status);
+        if(job.issue)element(row,'p',job.issue,'alert');
+        const links=element(row,'div',null,'toolbar');
+        const route=endpoint+'/'+encodeURIComponent(job.id);
+        for(const [title,part] of [['Trace','trace'],['Integrations','integrations']]){
+          const link=element(links,'a',title);link.href=route+'/'+part;
+        }
+        if(job.cursor){
+          const detail=element(row,'details');
+          element(detail,'summary','View saved stages');
+          detail.ontoggle=async()=>{
+            if(!detail.open || detail.childElementCount>1)return;
+            const result=element(detail,'div','Loading saved stages…');
+            try{
+              const trace=await api(route+'/trace');
+              result.replaceChildren();
+              for(const [stage,body] of Object.entries(trace)){
+                element(result,'h3',stage);
+                if(body.course)fields(result,[['Course',body.course.status],['Cases',body.course.cases],
+                  ['Disagreements',body.course.disagreements],['Analytics',body.course.analytics]]);
+              }
+            }catch(error){result.textContent=error.message;}
+          };
+        }
+      }
+      status.textContent=!profiles.available.includes('public_course_analytics')?'Course analytics unavailable for this report.':'';
+    }catch(error){status.textContent=error.message;}
+    finally{refresh.disabled=false;}
+  }
+  action.onsubmit=async event=>{
+    event.preventDefault();start.disabled=true;
+    try{await api(endpoint,{profile:selector.value,inference:'offline'});await load();}
+    catch(error){status.textContent=error.message;}
+    finally{start.disabled=false;}
+  };
+  refresh.onclick=load;
+  panel.ontoggle=()=>{if(panel.open)load();};
+  if(location.hash==='#audit-jobs')panel.open=true;
+}
+
 async function start() {
   let activityCursor;
   async function loadActivity(reset){
@@ -404,6 +471,7 @@ async function start() {
   if (!runs.length){$('notice').textContent='No scans available to this account. Investigations appear when a repository report is imported.';return;}
   key=url.searchParams.get('run') || runs[0].id;
   data=await api('/api/workspace/'+encodeURIComponent(key));
+  enableAuditJobs();
   executionReceipts=await api('/api/workspace/'+key+'/executions');
   const pipelineRecords=await api('/api/workspace/'+key+'/pipelines');
   for(const record of pipelineRecords){

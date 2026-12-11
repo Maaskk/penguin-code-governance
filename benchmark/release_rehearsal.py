@@ -12,6 +12,7 @@ import re
 import subprocess
 import sys
 
+from app.course_admission import PUBLIC_INPUTS
 from app.workspace_recovery import backup, restore, verify, file_identity
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -68,7 +69,7 @@ def copy_sources(dockerfile):
     require(fields and fields[-1] == "./" and 1 <= len(fields[:-1]) <= 64,
             "Expected flat deployment copy")
     sources = fields[:-1]
-    require(all(PATH.fullmatch(p) for p in sources) and len(set(sources)) == len(sources),
+    require(all(PATH.fullmatch(p) or p in PUBLIC_INPUTS for p in sources) and len(set(sources)) == len(sources),
             "Unsupported release source path")
     names = [Path(p).name for p in sources]
     require(len(set(names)) == len(names) and REQUIRED <= set(names),

@@ -75,3 +75,22 @@ de scanners, de réflexion et de DefectDojo à partir des reçus validés.
 En cas d'échec du direct, utiliser `--fixture java --decision deferred`
 pour rejouer le cas hors ligne. Garder l'évaluation sur le nouveau
 jeu aveugle en attente d'une sélection et d'une annotation indépendantes.
+
+## Parcours V1 dans le navigateur
+
+1. Ouvrir le tunnel SSH approuvé et accéder à `/workspace` avec le compte réviseur.
+2. Choisir le rapport public conservé, ouvrir **Audit jobs**, lancer **Public course MCP**,
+   puis actualiser jusqu'à `review_ready`.
+3. Déplier les étapes sauvegardées et parcourir collect, correlate, investigate et report.
+   Rapprocher les sévérités Semgrep et PMD, puis montrer l'état de preuve et l'applicabilité ASVS.
+4. Ouvrir un dossier, différer la décision en explicitant la preuve manquante, puis recharger
+   et montrer l'évènement dans l'historique. Faire la comparaison avec le compte lecteur.
+5. Présenter séparément les résultats objectifs de R7. Sur huit cas publics, V1 obtient
+   8 échecs sur 40 contrôles et V2 en obtient 0 sur 40. Chaque version garde
+   16 critères non jugés et l'échantillon contient 8 désaccords entre scanners.
+   Cette mesure couvre la projection de preuves et l'abstention documentée.
+
+L'évaluation à l'aveugle sur nouveaux cas, le chronométrage des réviseurs,
+l'activation du bac à sable analytique et le raccordement de la nouvelle
+interface restent des sujets distincts. Voir la matrice du dossier de preuves
+pour les états effectivement observés lors de la livraison.
