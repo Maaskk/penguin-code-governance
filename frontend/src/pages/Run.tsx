@@ -41,7 +41,7 @@ import {
   Tabs,
 } from "../ui/kit";
 import { DependencyView } from "./Dependencies";
-import { JobList, LaunchJob } from "./Job";
+import { AuditJobs } from "./Job";
 import { RunAgentReceipts } from "./Agents";
 import { RepoAvatar } from "./Scans";
 import "./run.css";
@@ -85,7 +85,7 @@ export function Run() {
       <Load res={res} context="this scan" label="Loading scan" rows={8}>
         {(ws) => (
           <>
-            <RunHeader run={run} ws={ws} />
+            <RunHeader run={run} ws={ws} showAuditLink={tab !== "jobs"} />
             <div className="run-tabs">
               <Tabs
                 label="Scan sections"
@@ -130,12 +130,7 @@ export function Run() {
               {tab === "findings" && <Findings run={run} ws={ws} />}
               {tab === "evidence" && <EvidenceExplorer run={run} ws={ws} />}
               {tab === "coverage" && <CoverageView ws={ws} />}
-              {tab === "jobs" && (
-                <div className="stack">
-                  {ws.can_review && <LaunchJob run={run} ws={ws} />}
-                  <JobList run={run} />
-                </div>
-              )}
+              {tab === "jobs" && <AuditJobs run={run} ws={ws} />}
               {tab === "agents" && <RunAgentReceipts run={run} />}
               {tab === "pipelines" && <PipelineView run={run} ws={ws} />}
               {tab === "dependencies" && <DependencyView run={run} />}
@@ -169,7 +164,15 @@ function ToolChips({ ws }: { ws: Workspace }) {
   );
 }
 
-function RunHeader({ run, ws }: { run: string; ws: Workspace }) {
+function RunHeader({
+  run,
+  ws,
+  showAuditLink,
+}: {
+  run: string;
+  ws: Workspace;
+  showAuditLink: boolean;
+}) {
   const all = useAllRuns();
   const summary = all.data?.runs.find((r) => r.id === run);
   const tools = Object.values(ws.tools);
@@ -208,6 +211,11 @@ function RunHeader({ run, ws }: { run: string; ws: Workspace }) {
         </div>
       </div>
       <div className="run-hero-side">
+        {showAuditLink && ws.can_review && (
+          <Link className="primary" to={runPath(run, "jobs")}>
+            <Icon name="agent" size={14} /> Run agents
+          </Link>
+        )}
         <Exports run={run} />
         <ToolChips ws={ws} />
         <span className="small muted">

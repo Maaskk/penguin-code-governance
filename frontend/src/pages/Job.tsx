@@ -1,6 +1,12 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { ApiError, post, useResource, useSticky } from "../lib/api";
+import {
+  ApiError,
+  post,
+  useResource,
+  useSticky,
+  type Resource,
+} from "../lib/api";
 import { explain } from "../lib/errors";
 import {
   formatDuration,
@@ -93,9 +99,23 @@ const PROFILES: [string, string, string, IconName][] = [
   ],
 ];
 
-export function LaunchJob({ run, ws }: { run: string; ws: Workspace }) {
+export function useAuditJobs(run: string | null) {
+  return useResource<AuditJob[]>(
+    run ? `/api/workspace/${enc(run)}/audit-jobs` : null,
+  );
+}
+
+export function LaunchJob({
+  run,
+  ws,
+  jobs,
+}: {
+  run: string;
+  ws: Workspace;
+  jobs: Resource<AuditJob[]>;
+}) {
   const navigate = useNavigate();
-  const [profile, setProfile] = useState("admitted_evidence");
+  const [selected, setSelected] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<ApiError>();
   const restricted = "gitleaks" in ws.tools;
@@ -105,10 +125,22 @@ export function LaunchJob({ run, ws }: { run: string; ws: Workspace }) {
       : null,
   );
   const available = profiles.data?.available ?? [];
+  const profile =
+    selected ??
+    (available.includes("public_course_mcp")
+      ? "public_course_mcp"
+      : available[0]);
+  const existing = jobs.data?.find(
+    (job) => job.profile === profile && job.inference === "offline",
+  );
   if (!ws.can_review) return null;
   async function submit(e: FormEvent) {
     e.preventDefault();
-    if (!available.includes(profile)) return;
+    if (busy || !profile || !available.includes(profile) || !jobs.data) return;
+    if (existing) {
+      navigate(jobPath(run, existing.id));
+      return;
+    }
     setBusy(true);
     setError(undefined);
     try {
@@ -137,19 +169,32 @@ export function LaunchJob({ run, ws }: { run: string; ws: Workspace }) {
       aria-label="Start an audit job"
     >
       <header className="ov-head">
-        <h2>Start an audit job</h2>
+        <h2>Run agents</h2>
         <span className="small muted">
-          Queued for the separate trusted worker. The same profile twice returns
-          the existing job.
+          Collect → Correlate → Investigate → Report
         </span>
       </header>
       {profiles.error && (
         <Problem error={profiles.error} context="available audit profiles" />
       )}
-      <fieldset className="profile-grid" disabled={profiles.loading}>
+      {jobs.error && (
+        <Problem
+          error={jobs.error}
+          context="audit history"
+          retry={jobs.reload}
+        />
+      )}
+      <fieldset className="profile-grid" disabled={profiles.loading || busy}>
         <legend className="sr-only">Profile</legend>
         {PROFILES.map(([id, label, note, icon]) => {
-          if (id === "public_course_mcp" && !available.includes(id))
+          if (
+            id !== "admitted_evidence" &&
+            !available.includes(id) &&
+            !(
+              id === "public_course_analytics" &&
+              available.includes("public_course_mcp")
+            )
+          )
             return null;
           const disabled = !available.includes(id);
           return (
@@ -167,7 +212,10 @@ export function LaunchJob({ run, ws }: { run: string; ws: Workspace }) {
                 value={id}
                 checked={profile === id}
                 disabled={disabled}
-                onChange={() => setProfile(id)}
+                onChange={() => {
+                  setSelected(id);
+                  setError(undefined);
+                }}
               />
               <span className="pc-icon" aria-hidden="true">
                 <Icon name={icon} size={16} />
@@ -184,16 +232,32 @@ export function LaunchJob({ run, ws }: { run: string; ws: Workspace }) {
           );
         })}
       </fieldset>
-      <p className="small muted">
-        Offline inference. No hosted model requests.
-      </p>
+      {existing ? (
+        <p className="small muted" role="status">
+          This profile already has a run. <State value={existing.status} /> ·{" "}
+          {existing.cursor} of 4 stages recorded.
+        </p>
+      ) : (
+        <p className="small muted">
+          Runs offline on admitted evidence from the selected scan.
+        </p>
+      )}
       {error && <Problem error={error} context="this audit job" />}
       <div className="launch-foot">
         <button
           className="primary"
-          disabled={busy || !available.includes(profile)}
+          disabled={
+            busy || !profile || !available.includes(profile) || !jobs.data
+          }
         >
-          <Icon name="agent" size={14} /> Queue job
+          <Icon name="agent" size={14} />{" "}
+          {busy
+            ? "Starting…"
+            : existing?.status === "review_ready"
+              ? "Open completed audit"
+              : existing
+                ? "Open audit"
+                : "Run agents"}
         </button>
       </div>
     </form>
@@ -211,8 +275,17 @@ function MiniStages({ cursor }: { cursor: number }) {
   );
 }
 
-export function JobList({ run }: { run: string }) {
-  const res = useResource<AuditJob[]>(`/api/workspace/${enc(run)}/audit-jobs`);
+export function AuditJobs({ run, ws }: { run: string; ws: Workspace }) {
+  const res = useAuditJobs(run);
+  return (
+    <div className="stack">
+      {ws.can_review && <LaunchJob key={run} run={run} ws={ws} jobs={res} />}
+      <JobList run={run} res={res} />
+    </div>
+  );
+}
+
+function JobList({ run, res }: { run: string; res: Resource<AuditJob[]> }) {
   return (
     <section className="ov-card run-section" aria-labelledby="jobs-h">
       <header className="ov-head">

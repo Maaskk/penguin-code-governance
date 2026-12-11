@@ -277,6 +277,11 @@ function Hero({
           <Link className="hero-btn primary" to="/inbox?status=open">
             Review open findings <Icon name="chevron" size={14} />
           </Link>
+          {reviewer && (
+            <Link className="hero-btn" to="/agents">
+              <Icon name="agent" size={14} /> Run agents
+            </Link>
+          )}
           {mine ? (
             <Link className="hero-btn" to="/inbox?owner=me">
               {mine} assigned to you

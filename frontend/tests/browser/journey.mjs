@@ -313,9 +313,7 @@ await step("reviewer can cancel a queued job (versioned)", async () => {
 });
 await step("Agent Studio separates inventory from receipts", async () => {
   await open(reviewer, `/agents?run=${runs.head}`);
-  await reviewer
-    .getByText("tool availability below is an inventory", { exact: false })
-    .waitFor();
+  await reviewer.getByRole("heading", { name: "Tool inventory" }).waitFor();
   await reviewer.getByRole("heading", { name: "Course runtime" }).waitFor();
   assert.deepEqual(
     await axe(reviewer, "agents"),
@@ -323,6 +321,43 @@ await step("Agent Studio separates inventory from receipts", async () => {
     JSON.stringify(a11y.at(-1)),
   );
   await shot(reviewer, "11-agent-studio");
+});
+await step("overview launches a real audit from Agent Studio", async () => {
+  await open(reviewer, "/");
+  await reviewer.getByRole("link", { name: "Run agents", exact: true }).click();
+  await reviewer.waitForURL(/\/agents$/);
+  await reviewer.getByLabel("Scan", { exact: true }).selectOption(runs.older);
+  const form = reviewer.getByRole("form", { name: "Start an audit job" });
+  await form.getByRole("button", { name: "Run agents", exact: true }).click();
+  await reviewer.waitForURL(/\/jobs\/[a-f0-9]{32}$/);
+  const job = new URL(reviewer.url()).pathname.split("/").at(-1);
+  const result = await getJson(
+    reviewer,
+    `/api/workspace/${runs.older}/audit-jobs/${job}`,
+  );
+  assert.equal(result.status, "queued");
+  assert.equal(result.profile, "admitted_evidence");
+  assert.equal(result.inference, "offline");
+});
+await step("existing audit opens without sending another job", async () => {
+  await open(reviewer, `/agents?run=${runs.head}`);
+  let submissions = 0;
+  const count = (req) => {
+    if (req.method() === "POST" && req.url().endsWith("/audit-jobs"))
+      submissions++;
+  };
+  reviewer.on("request", count);
+  try {
+    await reviewer
+      .getByRole("button", { name: "Open completed audit" })
+      .click();
+    await reviewer.waitForURL(/\/jobs\/[a-f0-9]{32}$/);
+    await reviewer.locator(".trace-card").last().waitFor();
+    assert.equal(await reviewer.locator(".trace-card").count(), 4);
+    assert.equal(submissions, 0);
+  } finally {
+    reviewer.off("request", count);
+  }
 });
 await step("intelligence catalog search", async () => {
   await open(reviewer, "/intelligence?kind=weaknesses&q=CWE-89");

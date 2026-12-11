@@ -9,12 +9,13 @@ import type {
   Paged,
   SignedReceipt,
   ToolInventory,
+  Workspace,
 } from "../lib/types";
 import { useTitle } from "../Shell";
 import { Icon } from "../ui/icons";
 import { Empty, Json, Load, PageHeader, Sha } from "../ui/kit";
 import { Card, IconChip, Pill, RunPicker, useRunParam } from "../ui/RunPicker";
-import { STAGES, TraceView } from "./Job";
+import { LaunchJob, STAGES, TraceView, useAuditJobs } from "./Job";
 
 type EvidenceClass = "validated" | "pipeline" | "implemented" | "pending";
 const CLASSES: { key: EvidenceClass; label: string; tone: string }[] = [
@@ -47,13 +48,49 @@ export function Agents() {
   useTitle("Agent Studio");
   const inv = useResource<ToolInventory>("/api/agents/tools");
   const picker = useRunParam();
+  const ws = useResource<Workspace>(
+    picker.run ? `/api/workspace/${enc(picker.run)}` : null,
+  );
+  const jobs = useAuditJobs(picker.run || null);
   return (
     <div className="page an-page">
       <PageHeader
         eyebrow="Analysis"
         title="Agent Studio"
-        description="Four deterministic roles hand evidence forward in a fixed order. Tool availability below is an inventory, not proof that a tool ran; per-scan receipts show what actually executed."
+        description="Choose a published scan, run its available audit profile, and follow the four stages."
       />
+      <Card
+        title="Select a scan"
+        id="select-agent-scan"
+        aside={<RunPicker picker={picker} />}
+      >
+        {picker.run && (
+          <Load res={ws} context="the selected scan" rows={2}>
+            {(scan) =>
+              scan.can_review ? (
+                <div className="run-kit">
+                  <LaunchJob
+                    key={picker.run}
+                    run={picker.run}
+                    ws={scan}
+                    jobs={jobs}
+                  />
+                </div>
+              ) : (
+                <p className="an-sub">
+                  You can open the receipts below. A reviewer can start an
+                  audit.
+                </p>
+              )
+            }
+          </Load>
+        )}
+      </Card>
+      <h2>Tool inventory</h2>
+      <p className="an-sub">
+        Live execution appears in the selected audit’s trace. Inventory entries
+        describe prior acceptance or implementation.
+      </p>
       <Load res={inv} context="the role tool inventory" rows={6}>
         {(d) => {
           const all = countClasses(d.tools);
@@ -173,13 +210,11 @@ export function Agents() {
           );
         }}
       </Load>
-      <Card
-        title="Receipts for a scan"
-        id="receipts-h"
-        aside={<RunPicker picker={picker} />}
-      >
-        {picker.run ? <RunAgentReceipts run={picker.run} /> : null}
-      </Card>
+      {picker.run && (
+        <Card title="Receipts for the selected scan" id="receipts-h">
+          <RunAgentReceipts run={picker.run} jobs={jobs} />
+        </Card>
+      )}
       <Card title="Course runtime" id="course-runtime">
         <p className="an-sub">
           The pinned public profile runs MCP offline when the server admits the
@@ -222,9 +257,16 @@ function InfoKpi({
   );
 }
 
-export function RunAgentReceipts({ run }: { run: string }) {
+export function RunAgentReceipts({
+  run,
+  jobs: sharedJobs,
+}: {
+  run: string;
+  jobs?: Resource<AuditJob[]>;
+}) {
   const base = `/api/workspace/${enc(run)}`;
-  const jobs = useResource<AuditJob[]>(base + "/audit-jobs");
+  const ownJobs = useAuditJobs(sharedJobs ? null : run);
+  const jobs = sharedJobs ?? ownJobs;
   const latest = jobs.data?.find((j) => j.cursor > 0);
   const trace = useResource<JobTrace>(
     latest ? `${base}/audit-jobs/${enc(latest.id)}/trace` : null,
