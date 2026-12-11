@@ -111,7 +111,7 @@ export function PullRequests() {
               />
             </Card>
           ) : (
-            <div className="ov-card">
+            <Card title="Admitted dossiers" id="prs-empty-h">
               <Illustration
                 icon="pr"
                 title="No pull request admissions"
@@ -126,7 +126,7 @@ export function PullRequests() {
                 The operator has not admitted any PR dossier in your repository
                 scope. Admitted dossiers will list these fields.
               </Illustration>
-            </div>
+            </Card>
           )
         }
       </Load>

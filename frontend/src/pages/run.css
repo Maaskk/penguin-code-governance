@@ -656,7 +656,7 @@
   height: 30px;
   border-radius: 9px;
   background: color-mix(in srgb, var(--c-reviewed) 14%, transparent);
-  color: color-mix(in srgb, var(--c-reviewed) 75%, var(--text));
+  color: color-mix(in srgb, var(--c-reviewed) 50%, var(--text));
 }
 :where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
   .partial
@@ -756,7 +756,7 @@
 :where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
   .pipe-badge.ok {
   background: color-mix(in srgb, var(--c-reviewed) 14%, transparent);
-  color: color-mix(in srgb, var(--c-reviewed) 75%, var(--text));
+  color: color-mix(in srgb, var(--c-reviewed) 50%, var(--text));
 }
 
 /* Tables inside cards */
@@ -983,7 +983,7 @@
   .at-success
   .at-node {
   background: color-mix(in srgb, var(--c-reviewed) 18%, var(--panel));
-  color: color-mix(in srgb, var(--c-reviewed) 75%, var(--text));
+  color: color-mix(in srgb, var(--c-reviewed) 50%, var(--text));
 }
 :where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
   .at-card {
@@ -1319,7 +1319,7 @@
   padding: 2px 8px;
   border-radius: 999px;
   background: color-mix(in srgb, var(--c-reviewed) 14%, transparent);
-  color: color-mix(in srgb, var(--c-reviewed) 75%, var(--text));
+  color: color-mix(in srgb, var(--c-reviewed) 50%, var(--text));
   font-weight: 600;
 }
 :where(.run-page, .job-page, .scans-page, .repos-page, .repo-detail, .run-kit)
