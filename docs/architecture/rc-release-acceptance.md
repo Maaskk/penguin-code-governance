@@ -158,3 +158,39 @@ any new attempt. Public CI reports metadata only.
   stages to evidence receipts. Use retained results for scanners and hosted
   models. Demonstrate private admission and post-review restore with synthetic
   data. Show incomplete CodeQL coverage and the remaining release gates.
+
+## Final-delivery checkpoint
+
+The next release patch makes raw publication unavailable on the release
+branch and skips public scanning until the trusted base provides the
+metadata projector. The default branch requires a separate owner action
+on the containment PR. Do not infer default-branch protection from
+this release patch or from successful fixtures.
+
+The fixture-only Linux CI path uses two separately built immutable
+images and authored evidence. It compares the previous and candidate
+runtime on disposable database copies, retains review history and
+requires the previous worker to complete a new job. Team VPS v2
+acceptance and live private publication remain separate operator gates.
+The private admission verifier also checks named reviewer/viewer
+readback and cross-repository denial over explicit loopback.
+
+| Gate | Status | Evidence or dependency |
+| --- | --- | --- |
+| F01 Workspace and jobs | Blocked | Classic workspace exists. The owner-reviewed frontend integration is outstanding. |
+| F02 Findings, source and review | Blocked | The backend exposes scoped authenticated review and distinguishes unavailable source. The returned frontend must exercise those states. |
+| F03 A1–A4 tools and activity | Blocked | The backend exposes its actual worker trace. Wire R6/R7 projections only after Hamza’s integrated acceptance. |
+| F04 Inventory, provenance and external integrations | Blocked | Existing backend evidence has individual receipts. Each frontend view needs its exact API contract and unavailable behavior verified. |
+| F05 Browser acceptance | Blocked | Await the integrated frontend, frozen-lockfile validation and authenticated browser runs at 1440, 1024 and 390 pixels. Cover loading, empty, error, 401/403/404/409, keyboard accessibility and safe exports. |
+| D01 Technical report | Implemented | [French report draft](../release/DEFENSE-FR.md), pending final integration evidence. |
+| D02 Defense and demo | Implemented | The draft includes a fixture-based demo and offline fallback. The final team review is outstanding. |
+| D03 Source delivery | Tested | [Install and operation](../release/INSTALL.md), [dependency review](../release/DEPENDENCIES.md) and [proposed notes](../release/RELEASE-NOTES.md). The owner must settle redistribution and authorize the tag after gate closure. |
+
+At the inspected heads the release patch has no common changed files
+with R6 or the frontend delivery. R6 adds course analytics and MCP
+with separate optional setup and no shared server/worker changes.
+There is no published R7 head in the inspected repository. The frontend
+contract anticipates immutable inventory/policy receipts, scoped
+collaboration with version conflicts and explicit unavailable states.
+Review those mappings with its owner. Do not enable its production path
+or mark browser acceptance before the combined candidate is tested.

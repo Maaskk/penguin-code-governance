@@ -1,0 +1,114 @@
+# Install and operate the release candidate
+
+Use the approved source revision and the private delivery manifest. Match
+archive and member SHA-256 values, image ID and release label before install.
+Keep the candidate and last accepted image by immutable ID. Build and test
+only the trusted engine source. Keep the state and evidence outside the
+source checkout.
+
+## Offline service
+
+The baseline uses Python 3.12, Linux, Git, local SQLite and a private
+directory. From the release root on a connected preparation host, create
+a Python 3.12 virtual environment and download the pinned wheel set for
+the target platform.
+
+~~~bash
+python3.12 -m venv /absolute/private/release-venv
+/absolute/private/release-venv/bin/python -m pip download --only-binary=:all: \
+  -r requirements-release.txt -d /absolute/private/wheelhouse
+~~~
+
+Record the wheel SHA-256 inventory and verify it on the offline host.
+Run the same environment creation there, then install with
+`python -m pip install --no-index --find-links /absolute/private/wheelhouse -r requirements-release.txt`
+and run `python -m pip check`. Keep the target platform and wheel inventory
+with the receipt. The Dockerfile pins its base image and direct runtime
+packages. The apt inputs and container transitive resolution still vary
+unless the reviewed image itself is retained.
+
+As the dedicated OS account, create two private 0700 directories and set
+the variables from [the example](operator.env.example) in a private
+environment. Provision reviewers and viewers on that same database,
+using a separate scope for each account. The account CLI prompts for the
+password. Run the following from source with the chosen venv activated.
+
+~~~bash
+umask 077
+export AUDIT_DB=/absolute/private/state/audit.db
+export PENGUIN_AUTH=accounts PENGUIN_OFFLINE=yes APPSEC_HOSTED_OPT_IN=no
+export PYTHONPATH=deploy:app
+python -m deploy.accounts reviewer reviewer --repo OWNER/REPOSITORY
+python -m deploy.accounts viewer viewer --repo OWNER/REPOSITORY
+python -m uvicorn server:app --host 127.0.0.1 --port 18080
+# In a second console with the same exports:
+python -m deploy.audit_worker --state /absolute/private/worker --watch
+~~~
+
+Access the loopback service through the approved SSH tunnel. Check an
+authenticated reviewer GET to /api/runs, anonymous 401, cross-repository
+404 and viewer write denial. An authorized operator can enqueue an
+authored admitted-evidence/offline fixture to verify worker readiness and
+the collect, correlate, investigate and report trace. Start with
+admitted evidence. Optional scanners and providers require an approved
+input policy and separate activation. The worker registry is absent by
+default and the hosted-provider opt-in is disabled.
+
+For Docker, use the approved immutable image and a fresh private state
+mount. The server runs as UID 65534, with 0644 read-only application
+files and 0700/0600 state owned by the runtime UID. Use the same numeric
+account for the host worker where practical. Use a read-only root,
+cap-drop ALL, no new privileges, a small /tmp tmpfs, bounded memory/CPU/PIDs,
+and a loopback port. The runnable example for these settings is
+`benchmark.rc_deployment_smoke`. Never mount an existing production state
+directory into a smoke container.
+
+## Backup and two-image acceptance
+
+Use `python -m app.workspace_recovery backup --source PRIVATE_DB --directory NEW_BACKUP --private-data-consent`,
+then `python -m app.workspace_recovery verify --directory NEW_BACKUP` and
+`python -m app.workspace_recovery restore --directory NEW_BACKUP --destination NEW_DB --private-data-consent`.
+Check integrity, current human-review history and scoped reads. Preserve
+a fresh consistent backup after release-era human events.
+
+On the authorized disposable host, the two-image rehearsal requires that
+both local images already carry the exact reviewed OCI revision labels.
+The earlier engine checkout must be clean and at the previous revision.
+Run as the authorized operator with the actual private scratch path
+and the actual local Unix Docker socket.
+
+~~~bash
+python -m benchmark.rc_deployment_smoke --output NEW_PRIVATE_SCRATCH \
+  --revision CANDIDATE_FULL_COMMIT --candidate-image sha256:CANDIDATE_IMAGE_ID \
+  --previous-revision PREVIOUS_FULL_COMMIT --previous-image sha256:PREVIOUS_IMAGE_ID \
+  --previous-engine PREVIOUS_TRUSTED_CHECKOUT --docker-endpoint unix:///LOCAL_SOCKET
+~~~
+
+This builds a fresh authored workspace, operates on disposable copies and
+stops on incompatible schema or scoped history. Require both image IDs,
+later human events, a previous-worker job and roll-forward idempotence in
+the receipt. The separately authorized VPS launcher checks unchanged
+existing service snapshots and requires appsec.rc-vps-smoke.v2. A local
+Docker rehearsal does not authorize an in-place production downgrade.
+
+## Private publication
+
+In the owner-approved private environment, select a same-repo fixture PR
+and record exact repository/PR numeric IDs, base tip, head, merge base,
+draft state and reviewed worker digest in the private approval JSON.
+Derive merge base from the approved local Git mirror. Check the pinned
+local inputs and authorize the local worker separately. Keep its sealed
+result on the private destination and use a read-only GitHub token only
+if required.
+
+~~~bash
+python -m deploy.pr_admission --job PRIVATE_SEALED_JOB --database PRIVATE_DB \
+  --trusted-identity PRIVATE_APPROVAL_JSON --admit-private
+python -m benchmark.verify_private_pr --job PRIVATE_SEALED_JOB --database PRIVATE_DB \
+  --repo OWNER/REPOSITORY --number PR_NUMBER --head FULL_HEAD --review-id REVIEW_ID \
+  --loopback http://127.0.0.1:18080 --accounts REVIEWER VIEWER OTHER_SCOPE
+~~~
+
+Record the independent database audit and named scoped HTTP receipt.
+The verifier sends read-only loopback requests and prompts for passwords.
+No report or credential is sent through a public Actions artifact.

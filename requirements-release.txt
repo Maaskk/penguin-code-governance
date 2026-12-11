@@ -1,0 +1,7 @@
+-r requirements-course.txt
+-r requirements-intelligence.txt
+-r requirements-telemetry.txt
+-c requirements-release-constraints.txt
+fastapi==0.115.12
+httpx==0.28.1
+uvicorn==0.34.3
