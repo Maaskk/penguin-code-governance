@@ -5,7 +5,8 @@ import urllib.request
 from pathlib import Path
 from typing import Literal
 from fastapi import FastAPI, HTTPException, Query, Request
-from starlette.middleware.trustedhost import TrustedHostMiddleware
+from ingress import Ingress, public_host
+PUBLIC_HOST = public_host(os.environ.get("APPSEC_PUBLIC_HOST"))
 from urllib.parse import urlsplit
 from fastapi.responses import HTMLResponse, PlainTextResponse
 from pydantic import BaseModel, Field
@@ -30,7 +31,7 @@ app.include_router(product_review_router)
 app.include_router(pr_review_router)
 
 
-app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1", "[::1]"])
+
 
 
 def allowed_write_origin(origins, host):
@@ -204,3 +205,7 @@ def assist(key:str,fid:str):
 @app.get("/report.sarif")
 def export_sarif(run: str|None=None):
     return sarif(report_for(run))
+
+
+# Last registration is outermost, so authority validation precedes authentication.
+app.add_middleware(Ingress, hostname=PUBLIC_HOST)
