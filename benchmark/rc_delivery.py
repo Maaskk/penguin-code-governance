@@ -74,8 +74,10 @@ def inventory(image, revision):
     env["DOCKER_HOST"] = prefix[-1]
     env["SYFT_CHECK_FOR_APP_UPDATE"] = "false"
     with TemporaryDirectory(prefix="penguin-sbom-") as folder:
+        config = Path(folder) / "syft.yaml"
+        config.write_text("check-for-app-update: false\n", encoding="utf-8")
         destination = Path(folder) / "image.cdx.json"
-        subprocess.run(["syft", "-c", os.devnull, "scan", "--from", "docker", image,
+        subprocess.run(["syft", "-c", str(config), "scan", "--from", "docker", image,
                         "-o", f"cyclonedx-json={destination}"],
                        env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                        check=True, timeout=180)
