@@ -11,6 +11,7 @@ import subprocess
 import tarfile
 from tempfile import TemporaryDirectory
 
+from app.course_admission import PUBLIC_INPUTS
 from app.dojo_release_prepare import local_prefix
 from app.operational_scan import environment
 
@@ -18,6 +19,8 @@ ROOT = Path(__file__).resolve().parents[1]
 REVISION = re.compile(r"[0-9a-f]{40}")
 IMAGE = re.compile(r"sha256:[0-9a-f]{64}")
 FILES = (
+    *PUBLIC_INPUTS, "docs/course/public-baseline.json", "docs/course/requirements-mcp-linux312.txt",
+    "benchmark/course_demo.py", "benchmark/course_worker.py",
     "requirements-course.txt", "requirements-intelligence.txt", "requirements-telemetry.txt",
     "requirements-release.txt", "requirements-release-constraints.txt",
     "scripts/rc_vps_smoke.sh", "scripts/rc_vps_remote.sh", "scripts/rc_vps_diagnose.sh",
@@ -133,12 +136,15 @@ def canonical(doc):
     return (json.dumps(doc, sort_keys=True, indent=2)+"\n").encode()
 
 
-def write_bundle(output, content, revision, image, sbom, packages, worker=None):
+def write_bundle(output, content, revision, image, sbom, packages, worker=None, mcp=None):
     content = dict(content, **{"inventory/image.cdx.json": (0o644, sbom)})
     if worker is not None:
         content["inventory/worker-python.json"] = (0o644, worker)
+    if mcp is not None:
+        content["inventory/mcp-python.json"] = (0o644, mcp)
     manifest = {"schema":"appsec.delivery.v1", "source_revision":revision, "local_image_id":image,
                 "sbom_components":packages, "worker_inventory_included":worker is not None,
+                "mcp_inventory_included":mcp is not None,
                 "production_approved":False, "redistribution_approved":False,
                 "files":[{"path":name,"bytes":len(data),"sha256":hashlib.sha256(data).hexdigest()}
                          for name, (_,data) in sorted(content.items())]}
@@ -160,13 +166,15 @@ def main():
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--worker-python", type=Path,
                         help="Trusted Python 3.12 worker venv to inventory independently")
+    parser.add_argument("--mcp-python", type=Path, help="Separate trusted Python 3.12 MCP environment")
     args = parser.parse_args()
     os.umask(0o077)
     try:
         content=payload(ROOT,args.revision)
         sbom,count=inventory(args.image,args.revision)
         worker=worker_inventory(args.worker_python) if args.worker_python else None
-        result=write_bundle(args.output,content,args.revision,args.image,sbom,count,worker)
+        mcp=worker_inventory(args.mcp_python) if args.mcp_python else None
+        result=write_bundle(args.output,content,args.revision,args.image,sbom,count,worker,mcp)
         result["worker_inventory_included"]=worker is not None
     except (OSError,ValueError,KeyError,subprocess.SubprocessError) as exc:
         print(json.dumps({"status":"incomplete","reason":type(exc).__name__}))

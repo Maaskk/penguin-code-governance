@@ -1,12 +1,12 @@
 """Actual MCP execution through the existing authenticated durable worker."""
 import json
 import os
-from pathlib import Path
+import unittest
 from unittest.mock import patch
 import test_rc_audit_jobs
 from deploy import audit_worker
 import store
-from app.course_mcp.worker import public_report, allowed_report
+from app.course_admission import public_report, allowed_report
 
 
 class CourseWorker(test_rc_audit_jobs.AuditJobs):
@@ -43,6 +43,7 @@ class CourseWorker(test_rc_audit_jobs.AuditJobs):
             db.execute("update audit_steps set body='{}' where position=2")
         self.assertEqual(self.request("GET",url+"/trace").status_code,409)
 
+    @unittest.skipUnless(os.getenv("APPSEC_TEST_COURSE_GUEST") == "yes", "pinned analytics guest suite is opt-in")
     def test_analytics_worker(self):
         self.use_public()
         job=self.request("POST",self.url,json={"profile":"public_course_analytics"}).raise_for_status().json()

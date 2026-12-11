@@ -129,3 +129,42 @@ No report or credential is sent through a public Actions artifact.
   image inventory and the exact platform wheel hashes. [License decision sheet](NOTICE-DECISION.md)
 - Use the [operator closure sheet](OPERATOR-CLOSURE.md) for the
   two-image wrapper and the remaining authorization gates.
+
+## Academic V1 persistent service
+
+Use a separate image, container, service unit, SQLite state and backup
+directory. Match the image revision label and digest before starting.
+Bind the API to a free host loopback port and use a strict SSH tunnel.
+A shared public HTTPS route needs a separately approved ingress and
+certificate. Keep existing services and firewalls in place.
+
+The API image runs as UID 65534. The systemd worker needs access to the
+same private SQLite directory and files. On a host using that numeric
+identity, put the release behind a root-owned directory traversable by
+a project-only supplemental group assigned to the worker. Do not add
+the user to the Docker group. Use an independent 0700 worker directory,
+a read-only systemd sandbox with explicit write paths and restart on
+failure. Set `APPSEC_COURSE_PYTHON` to the dedicated MCP interpreter
+and set `APPSEC_COURSE_PROFILES=public_course_mcp` on an MCP-only API.
+An explicitly configured API returns 503 for unavailable course
+profiles. The analytics profile requires separate access to the exact
+already-reviewed guest on a local engine. Keep the socket out of the API.
+
+For Linux x86_64 with CPython 3.12 and glibc 2.34+, install both the
+worker and MCP from the verified platform wheelhouses. Use independent
+environments and run `pip check` on each.
+
+~~~bash
+python3.12 -m venv PRIVATE_MCP_ENV
+PRIVATE_MCP_ENV/bin/pip install --no-index --find-links PRIVATE_MCP_WHEELS \
+  --only-binary=:all: --require-hashes -r docs/course/requirements-mcp-linux312.txt
+PRIVATE_MCP_ENV/bin/pip check
+~~~
+
+Seed only an approved authored report or the report generated from the
+packaged public admissions module. Pass an explicit repository scope
+when provisioning every account. Keep hosted model opt-in off, keep
+the repository worker registry unset, and use the actual session's
+authenticated jobs screen to verify the worker can complete a fresh
+job. `APPSEC_TEST_COURSE_GUEST=yes` makes the analytics tests mandatory
+on an approved engine. A missing pinned image in that mode fails.

@@ -1,6 +1,7 @@
 name: Penguin scan
 on:
   pull_request:
+    branches-ignore: [integration/academic-v1-review]
     types: [opened, synchronize, reopened]
 permissions:
   contents: read

@@ -208,3 +208,16 @@ does not close B06 or create a shared worker receipt. Final browser
 acceptance and the integrated candidate remain gated on teammate
 deliveries. No production, merge, live scanner, provider, waiver or
 distribution approval is inferred from this work.
+
+## Academic V1 combined candidate
+
+The classic UI, loopback API, scoped queue, host worker and SQLite share
+one release revision. HTTP course admission validates retained SARIF and
+the public path list from an explicit read-only payload. The worker
+checks the public receipt digest before starting the isolated MCP process.
+MCP tool results and optional constrained guest aggregates are distinct
+from the native evidence pipeline and from the reviewer's decision.
+Record deployment, browser verification, restart and recovery against the
+exact deployed image and commit. Historical acceptance remains bound to
+its original revision. General R4 catalog binding, premium frontend
+acceptance and independent blinded evaluation retain their separate gates.

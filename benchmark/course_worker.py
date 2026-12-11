@@ -2,15 +2,17 @@
 import argparse
 import asyncio
 import json
+import signal
 
 from app.course_analytics.evaluation import Observation, Reference, Report, score
 from app.course_analytics.sandbox import EXPRESSION, reference, run
-from app.course_mcp.receipt import PUBLIC_FILE, PUBLIC_DIGEST
+from app.course_mcp.receipt import PUBLIC_FILE, PUBLIC_DIGEST, project
 from benchmark.course_demo import read_public
 
 
 def evaluate_reports():
     receipt=json.loads(PUBLIC_FILE.read_bytes())
+    project(receipt)
     totals={"V1":{"failures":0,"measured":0,"unjudged":0},
             "V2":{"failures":0,"measured":0,"unjudged":0}}
     for row in receipt["rows"]:
@@ -36,7 +38,12 @@ def evaluate_reports():
             "totals":totals,"independent_human_labels":False,"model_requests":0}
 
 
+def stop(*_):
+    raise SystemExit(1)
+
+
 def main():
+    signal.signal(signal.SIGTERM, stop)
     parser=argparse.ArgumentParser()
     parser.add_argument("--sandbox",action="store_true")
     args=parser.parse_args()
