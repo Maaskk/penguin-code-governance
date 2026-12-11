@@ -89,7 +89,21 @@ if regular(failure) and failure.stat().st_size<=4096:
             failure_phase=data["phase"]
     except (ValueError,OSError,AttributeError,TypeError):
         pass
-deployment=receipt(root/"deployment/receipt.json"); final=receipt(root/"receipt.json")
+startup_causes=[]
+deployment_dir=root/"deployment"
+if deployment_dir.is_dir() and not deployment_dir.is_symlink():
+    allowed_causes={"container_oom","container_exited","authenticated_request_rejected",
+                    "application_http_500","host_loopback_unreachable","state_permissions","readiness_unresolved"}
+    for path in sorted(deployment_dir.glob("startup-*.json"))[:3]:
+        if regular(path) and path.stat().st_size<=8192:
+            try:
+                result=json.loads(path.read_bytes())
+                cause=result.get("cause")
+                if result.get("schema")=="appsec.rc-startup-diagnostics.v1" and cause in allowed_causes:
+                    startup_causes.append(cause)
+            except (ValueError,OSError,AttributeError,TypeError):
+                pass
+deployment=receipt(deployment_dir/"receipt.json"); final=receipt(root/"receipt.json")
 phase=("completion_receipt_present" if final=="verified_isolated_vps_restart" else
        "postflight_or_final_receipt" if deployment=="verified_container_restart" else
        "deployment_smoke" if smoke["present"] else "dependency_installation" if install["present"] else
@@ -97,7 +111,7 @@ phase=("completion_receipt_present" if final=="verified_isolated_vps_restart" el
        "snapshot_or_source_preparation" if regular(before) else "preflight_or_before_snapshot")
 print(json.dumps({"schema":"appsec.rc-vps-read-only-diagnosis.v1","phase_inferred_from_files":phase,
     "archive_present_and_private":regular(a),"archive_revision_matches":archive_ok,
-    "recorded_failure_phase":failure_phase,"required_tools_available":all(shutil.which(x) for x in ("git","tar","docker","curl","python3")),
+    "recorded_failure_phase":failure_phase,"startup_failure_categories":startup_causes,"required_tools_available":all(shutil.which(x) for x in ("git","tar","docker","curl","python3")),
     "python_venv_available":run([sys.executable,"-I","-B","-c","import ensurepip, venv"])[0]==0,"python_version":".".join(map(str,sys.version_info[:3])),
     "available_ram_mib_now":mem,"workspace_free_mib_now":shutil.disk_usage(root).free//1048576,
     "local_docker_socket":bool(endpoint),"docker_free_mib_now":docker_disk,
