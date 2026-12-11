@@ -118,22 +118,62 @@ def evaluate(cohort, cohort_sha, oracle, arms):
             "independent_assemblage_requires_operator_evidence": True}
 
 
+def freeze(root, selection):
+    root = root.resolve(strict=True)
+    require(root.is_dir() and isinstance(selection, dict) and 0 < len(selection) <= 256,
+            "Expected a private source directory and bounded case selection")
+    cases = {}
+    seen = set()
+    for key, value in selection.items():
+        require(identifier(key) and isinstance(value, str) and len(value)<=512
+                and not Path(value).is_absolute(), "Invalid case selection")
+        path = root / value
+        require(root in path.parents and path.resolve(strict=True)==path and path.is_file()
+                and path not in seen, "Case must be a unique regular file beneath the source directory")
+        seen.add(path)
+        with path.open("rb") as stream:
+            raw=stream.read(LIMIT+1)
+        require(0<len(raw)<=LIMIT,"Case input exceeds byte budget")
+        cases[key] = hashlib.sha256(raw).hexdigest()
+    return {"schema":"penguin.blind-cohort.v1","cases":cases}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--cohort", type=Path, required=True)
-    parser.add_argument("--cohort-sha256", required=True)
-    parser.add_argument("--oracle", type=Path, required=True)
-    parser.add_argument("--oracle-sha256", required=True)
+    actions = parser.add_subparsers(dest="action", required=True)
+    locker = actions.add_parser("freeze")
+    locker.add_argument("--root", type=Path, required=True)
+    locker.add_argument("--selection", type=Path, required=True)
+    locker.add_argument("--output", type=Path, required=True)
+    scorer = actions.add_parser("score")
+    scorer.add_argument("--cohort", type=Path, required=True)
+    scorer.add_argument("--cohort-sha256", required=True)
+    scorer.add_argument("--oracle", type=Path, required=True)
+    scorer.add_argument("--oracle-sha256", required=True)
+    scorer.add_argument("--arm-lock", type=Path, required=True,
+                        help="JSON mapping of each arm to its approved pre-unblinding output SHA-256")
     for name in ARMS:
-        parser.add_argument("--"+name.replace("_","-"), type=Path, required=True)
+        scorer.add_argument("--"+name.replace("_","-"), type=Path, required=True)
     args = parser.parse_args()
     try:
+        if args.action == "freeze":
+            cohort = freeze(args.root, read(args.selection)[0])
+            raw = (json.dumps(cohort, sort_keys=True, indent=2)+"\n").encode()
+            with args.output.open("xb") as stream:
+                stream.write(raw)
+            print(json.dumps({"cohort_sha256":hashlib.sha256(raw).hexdigest(),"cases":len(cohort["cases"])}))
+            return
         cohort, checksum = read(args.cohort, args.cohort_sha256)
         oracle, oracle_sha = read(args.oracle, args.oracle_sha256)
-        result = evaluate(cohort, checksum, oracle, {name: read(getattr(args,name))[0] for name in ARMS})
+        locks, lock_sha = read(args.arm_lock)
+        require(isinstance(locks,dict) and set(locks)==set(ARMS)
+                and all(isinstance(value,str) and DIGEST.fullmatch(value) for value in locks.values()),
+                "All arms must be sealed before scoring")
+        result = evaluate(cohort, checksum, oracle,
+                          {name:read(getattr(args,name), locks[name])[0] for name in ARMS})
     except (OSError, ValueError, TypeError, KeyError, AttributeError) as exc:
         raise SystemExit(f"Evaluation rejected ({type(exc).__name__}).") from None
-    print(json.dumps(dict(result, oracle_sha256=oracle_sha), indent=2))
+    print(json.dumps(dict(result, oracle_sha256=oracle_sha, arm_lock_sha256=lock_sha), indent=2))
 
 
 if __name__ == "__main__":

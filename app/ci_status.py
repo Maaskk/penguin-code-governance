@@ -110,7 +110,8 @@ def artifact_id(doc):
 
 def verify_public_status(scope, artifacts, projected):
     """Check bounded operator-read metadata without granting evidence authority."""
-    require(isinstance(artifacts,dict) and artifacts.get("total_count")==1
+    require(isinstance(artifacts,dict) and type(artifacts.get("total_count")) is int
+            and artifacts["total_count"]==1
             and isinstance(artifacts.get("artifacts"),list) and len(artifacts["artifacts"])==1)
     artifact=artifacts["artifacts"][0]
     require(isinstance(artifact,dict) and artifact.get("name")=="penguin-status"
@@ -122,6 +123,7 @@ def verify_public_status(scope, artifacts, projected):
            "production_approved":False,"raw_evidence_included":False,"independently_attested":False}
     require(isinstance(projected,dict) and set(projected)==set(flags)|{"tools","observation_counts"})
     require(all(type(projected[k]) is type(v) and projected[k]==v for k,v in flags.items()))
+    require(type(projected["pr"]["number"]) is int)
     tools=projected["tools"]
     counts=projected["observation_counts"]
     require(isinstance(tools,dict) and set(tools)==set(TOOLS)

@@ -101,7 +101,7 @@ def main():
                           previous_image=a.previous_image, previous_engine=a.previous_engine)
         phase = "receipt"
         confirm_receipt(receipt, a.revision, a.candidate_image, a.previous_revision, a.previous_image)
-    except Exception as exc:
+    except (Exception, KeyboardInterrupt) as exc:
         result = {"status": "incomplete", "phase": phase, "error_type": type(exc).__name__}
     else:
         raw = (scratch / "deployment" / "receipt.json").read_bytes()

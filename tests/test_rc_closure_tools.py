@@ -45,6 +45,21 @@ class ClosureToolsTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             blind.evaluate(cohort,"0"*64,oracle,arms)
 
+    def test_freeze_hashes_without_emitting_paths_and_rejects_links(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root=Path(folder).resolve()
+            fixture=root/"authored.txt"
+            fixture.write_text("authored file")
+            cohort=blind.freeze(root,{"id1":fixture.name})
+            self.assertEqual(cohort["schema"],"penguin.blind-cohort.v1")
+            self.assertNotIn(fixture.name,str(cohort))
+            link=root/"link.txt"
+            link.symlink_to(fixture)
+            with self.assertRaises(ValueError):
+                blind.freeze(root,{"id1":link.name})
+            with self.assertRaises(ValueError):
+                blind.freeze(root,{"id1":fixture.name,"id2":fixture.name})
+
     def test_real_guided_worker_and_scoped_review(self):
         with tempfile.TemporaryDirectory() as folder, contextlib.redirect_stdout(io.StringIO()):
             receipt=run(Path(folder),"java","deferred")

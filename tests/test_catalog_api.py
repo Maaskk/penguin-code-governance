@@ -2,6 +2,7 @@ import os
 import sys
 import tempfile
 import unittest
+from contextlib import ExitStack
 from pathlib import Path
 from unittest.mock import patch
 
@@ -19,15 +20,17 @@ class CatalogApiTest(unittest.TestCase):
     def setUp(self):
         tmp=tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
+        contexts=ExitStack()
+        self.addCleanup(contexts.close)
         folder=Path(tmp.name)
         catalog=folder/"catalog.sqlite"
         build(catalog,fixture_inputs(),"2026-01-01")
-        self.enterContext(patch.object(store,"DB",folder/"workspace.sqlite"))
-        self.enterContext(patch.dict(os.environ,PENGUIN_AUTH="accounts",PENGUIN_CATALOG_DB=str(catalog)))
+        contexts.enter_context(patch.object(store,"DB",folder/"workspace.sqlite"))
+        contexts.enter_context(patch.dict(os.environ,PENGUIN_AUTH="accounts",PENGUIN_CATALOG_DB=str(catalog)))
         self.password="fixture-password-123"
         provision("reader","viewer",self.password,["team/repo"])
         provision("other","viewer",self.password,["team/other"])
-        self.client=self.enterContext(TestClient(app,base_url="http://localhost"))
+        self.client=contexts.enter_context(TestClient(app,base_url="http://localhost"))
         self.key=store.publish({"title":"Fixture","repo":"team/repo","commit":"a"*40,
             "tools":{"semgrep":"complete"},"findings":[{"tool":"semgrep","rule":"fixture","file":"Example.java",
              "line":1,"message":"Fixture","severity":"warning","state":"New",

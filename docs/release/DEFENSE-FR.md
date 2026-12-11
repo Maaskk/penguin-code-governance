@@ -59,3 +59,19 @@ résultats publics déjà acceptés. En secours, présenter les reçus et des
 captures de la fixture. Toute démo MCP, Code as Action ou frontend final
 dépend de la preuve d’intégration correspondante. Garder hors écran les
 secrets, les rapports privés et les transcriptions des prestataires.
+
+## Démonstration locale en cinq minutes
+
+Lancer `python -m benchmark.rc_guided_demo` dans l'environnement
+hors ligne. Choisir Java ou Python. Le scénario crée un dépôt de
+démonstration avec une révision Git, deux observations rédigées pour
+la classe et une base SQLite temporaire. Montrer les quatre étapes,
+les deux gravités et la lecture de la citation liée à la révision.
+Saisir par exemple `deferred` pour voir l'événement réellement
+enregistré. L'indisponibilité de preuves sémantiques reste visible.
+
+Le scénario n'exécute aucun scanner ni modèle. Présenter les preuves
+de scanners, de réflexion et de DefectDojo à partir des reçus validés.
+En cas d'échec du direct, utiliser `--fixture java --decision deferred`
+pour rejouer le cas hors ligne. Garder l'évaluation sur le nouveau
+jeu aveugle en attente d'une sélection et d'une annotation indépendantes.
