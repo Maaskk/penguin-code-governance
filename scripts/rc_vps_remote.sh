@@ -137,7 +137,8 @@ assert len(raw) <= 65536
 receipt = json.loads(raw)
 assert receipt["status"] == "verified_container_restart" and receipt["release_revision"] == revision
 checks = ("container_replaced", "state_persisted", "repository_isolation",
-          "human_review_persisted", "idempotence", "backup_restore", "worker_process_restarted")
+          "human_review_persisted", "idempotence", "backup_restore", "worker_process_restarted",
+          "nonroot_runtime_modes_verified")
 assert all(receipt[key] is True for key in checks)
 assert all(receipt[key] == 0 for key in ("new_scans", "model_requests", "automatic_decisions"))
 assert re.fullmatch(r"sha256:[0-9a-f]{64}", receipt["image_id"])

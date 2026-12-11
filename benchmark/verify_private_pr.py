@@ -2,12 +2,14 @@
 
 Run on the trusted operator machine with the workspace stopped/quiescent.
 Never prints source, paths inside reports, credentials, raw findings or raw
-receipts. No network, scanners, admission, or automatic security decision.
+receipts. Optional named-account verification sends read-only requests to loopback.
+No scanners, admission, or automatic security decision.
 """
 import argparse
 from contextlib import closing
 from datetime import datetime, timezone
 import hashlib
+from getpass import getpass
 import json
 from pathlib import Path
 import re
@@ -15,7 +17,7 @@ import sqlite3
 
 from app.product_pr import load_completed
 from app.product_receipt import encode, binding, validate
-from app.pr_remote import scope, currentness_receipt
+from app.pr_remote import scope, currentness_receipt, unique_object
 from app.trusted_pr import minimal_metadata, worker_environment
 from app.workspace_recovery import private_file, inspect, connect_read, file_identity
 
@@ -106,6 +108,62 @@ def verify_admission(job,database,repo,number,head,review_id):
                            "selected_secret_scope_only","no_automatic_closure_or_merge"]}
 
 
+def verify_named_readback(client, audit, reviewer, viewer, outside):
+    """Use read-only HTTP requests to verify the named workspace scopes."""
+    users=[credentials[0] for credentials in (reviewer,viewer,outside)]
+    require(len(set(users))==3 and all(user and ":" not in user and len(user)<=80 for user in users),
+            "Three distinct named accounts required")
+
+    def get(path, credentials=None, status=200):
+        with client.stream("GET",path,auth=credentials) as response:
+            require(response.status_code==status,"Unexpected scoped HTTP status")
+            if status!=200:
+                return None
+            raw=bytearray()
+            for chunk in response.iter_bytes(65536):
+                raw.extend(chunk)
+                require(len(raw)<=8*1024*1024,"Scoped response exceeded byte budget")
+            return json.loads(raw,object_pairs_hook=unique_object)
+
+    review_id=audit["workspace_review_id"]
+    pr=audit["pr"]
+    path="/api/workspace/pr-reviews/"+review_id
+    get(path,status=401)
+    get(path,outside,status=404)
+    for credentials in (reviewer,viewer):
+        entry=get(path,credentials)
+        require(entry["id"]==review_id and scope(entry["pr"])==pr
+                and entry["pr"]["merge_base"]==audit["merge_base"]
+                and entry["run_ids"]=={label: row["run_id"] for label,row in audit["reports"].items()}
+                and entry["review_required"] is True and entry["production_approved"] is False,
+                "Scoped PR readback differs")
+        history=get(path+"/currentness",credentials)
+        require(history["total"]==audit["historical_currentness_receipts"]
+                and history["remote_attestation"] is False,"Scoped currentness readback differs")
+        for label, row in audit["reports"].items():
+            inbox=get("/api/workspace/"+row["run_id"],credentials)
+            require(inbox["user"]==credentials[0] and inbox["can_review"] is (credentials==reviewer)
+                    and inbox["repo"]==pr["repo"] and inbox["commit"]==pr["head"]
+                    and inbox["tools"]==row["tools"],"Named account role or report scope differs")
+    get("/api/workspace/"+audit["reports"]["ordinary"]["run_id"],outside,status=404)
+    return {"status":"verified_named_loopback_readback","named_accounts":3,
+            "anonymous_denied":True,"cross_repository_denied":True,
+            "reviewer_and_viewer_scope_matches":True,"requests_mutated_workspace":0}
+
+
+def readback(origin, audit, names):
+    import httpx
+    require(re.fullmatch(r"http://(?:127\.0\.0\.1|\[::1\]):[1-9][0-9]{0,4}",origin)
+            and int(origin.rsplit(":",1)[1])<=65535,
+            "An explicit numeric HTTP loopback origin is required")
+    require(len(set(names))==3 and all(0<len(name)<=80 and ":" not in name for name in names),
+            "Three distinct named accounts required")
+    auth=[(name,getpass(f"{label} password: ")) for label,name in zip(("Reviewer","Viewer","Other repository"),names)]
+    require(all(password for _,password in auth),"Nonempty account credentials required")
+    with httpx.Client(base_url=origin,trust_env=False,follow_redirects=False,timeout=8) as client:
+        return verify_named_readback(client,audit,*auth)
+
+
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--job",type=Path,required=True)
@@ -114,9 +172,15 @@ def main():
     p.add_argument("--number",type=int,required=True)
     p.add_argument("--head",required=True)
     p.add_argument("--review-id",required=True)
+    p.add_argument("--loopback",help="Optional isolated HTTP origin reached locally or through an approved SSH tunnel")
+    p.add_argument("--accounts",nargs=3,metavar=("REVIEWER","VIEWER","OTHER_REPO"))
     a=p.parse_args()
+    if (a.loopback is None)!=(a.accounts is None):
+        p.error("--loopback and --accounts are required together")
     try:
         r=verify_admission(a.job,a.database,a.repo,a.number,a.head,a.review_id)
+        if a.loopback is not None:
+            r["named_readback"]=readback(a.loopback,r,a.accounts)
     except Exception as exc:
         r={"status":"incomplete","reason":type(exc).__name__,"production_approved":False}
     print(json.dumps(r,indent=2))

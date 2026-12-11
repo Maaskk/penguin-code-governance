@@ -1,7 +1,7 @@
 name: RC backend regression
 on:
   push:
-    branches: [ossama/rc-backend-recovery, ossama/rc-release-engineering]
+    branches: [ossama/rc-backend-recovery, ossama/rc-release-engineering, ossama/rc-fixture-validation]
   workflow_dispatch:
 permissions:
   contents: read
@@ -43,13 +43,14 @@ jobs:
           done
 
   isolated-package:
-    if: github.ref == 'refs/heads/ossama/rc-release-engineering'
+    if: github.ref == 'refs/heads/ossama/rc-release-engineering' || github.ref == 'refs/heads/ossama/rc-fixture-validation'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
         with:
           python-version: '3.12'
@@ -62,4 +63,11 @@ jobs:
           root="$(mktemp -d)"
           trap 'sudo rm -rf -- "$root"' EXIT
           py="$(command -v python)"
-          sudo env PATH="$PATH" "$py" -m benchmark.rc_deployment_smoke --revision "$GITHUB_SHA" --output "$root/deployment"
+          previous=5f8880f3595a1a820cb19e14c4033912cbf24b00
+          git worktree add --detach "$root/previous" "$previous"
+          "$py" -c 'from benchmark.rc_deployment_smoke import stage_build_context; from pathlib import Path; import sys; stage_build_context(Path(sys.argv[1]), Path(sys.argv[2]))' "$root/previous" "$root/previous-build"
+          docker build --label "org.opencontainers.image.revision=$previous" \
+            --iidfile "$root/previous.id" "$root/previous-build"
+          sudo env PATH="$PATH" "$py" -m benchmark.rc_deployment_smoke \
+            --revision "$GITHUB_SHA" --output "$root/deployment" \
+            --previous-image "$(cat "$root/previous.id")" --previous-revision "$previous" --previous-engine "$root/previous"

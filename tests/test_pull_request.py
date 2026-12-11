@@ -368,6 +368,7 @@ class PullRequestTest(unittest.TestCase):
     def test_trusted_publication_verifies_sealed_fixture_then_admits_atomically(self):
         from app.trusted_pr import publish_sealed
         from app.pr_remote import scope
+        from benchmark.verify_private_pr import verify_admission, verify_named_readback
         from fastapi.testclient import TestClient
 
         self.assertEqual(self.invoke()["status"],"review_ready")
@@ -427,6 +428,7 @@ class PullRequestTest(unittest.TestCase):
         password="disposable-publication-fixture-password"
         with patch.object(store,"DB",destination),patch.dict(os.environ,PENGUIN_AUTH="accounts"):
             provision("viewer","viewer",password,[REPO])
+            provision("owner","reviewer",password,[REPO])
             provision("other","reviewer",password,["different/repo"])
             with store.database() as db:
                 self.assertEqual(db.execute("SELECT count(*) FROM pr_reviews").fetchone()[0],1)
@@ -439,6 +441,11 @@ class PullRequestTest(unittest.TestCase):
                 self.assertEqual(client.get(path+"/currentness",auth=viewer).json()["total"],2)
                 job_url="/api/workspace/"+detail["run_ids"]["ordinary"]+"/audit-jobs"
                 self.assertEqual(client.post(job_url,auth=viewer,json={}).status_code,403)
+                audit=verify_admission(self.job,destination,REPO,7,head,first["workspace_review_id"])
+                result=verify_named_readback(client,audit,("owner",password),viewer,("other",password))
+                self.assertEqual(result["status"],"verified_named_loopback_readback")
+                with self.assertRaises(ValueError):
+                    verify_named_readback(client,audit,viewer,("owner",password),("other",password))
 
 
     def test_enrichment_preserves_actual_session_events_and_later_decisions(self):
