@@ -1,0 +1,6 @@
+# Pourquoi Code as Action ?
+Une expression Python compose trois agrégations sur des cas anonymisés. L’alternative effectue trois appels de fonctions locales. Le temps du conteneur inclut le démarrage et la vérification de l’image. Les durées mesurées ne garantissent aucun gain de vitesse.
+
+Le tableau admet 128 lignes, 16 Kio, cinq colonnes et des valeurs énumérées. Aucun script n’est évalué par Python sur l’hôte. L’analyse AST limite la grammaire sans constituer une isolation. L’image locale est fixée par son identifiant de contenu. Le conteneur utilise le réseau none, une racine en lecture seule, un utilisateur numérique sans privilèges, aucune capacité, aucun volume hôte, 64 Mio, 16 processus et un demi-CPU. Le délai est de huit secondes, la sortie de 2 Kio. Le tableau passe sur stdin. L’image ne peut être téléchargée par le runner. Le résultat est comparé à trois calculs déterministes indépendants avant restitution.
+
+Le test utilise uniquement des expressions rédigées pour le cours. Une première expression lit une colonne absente. Une nouvelle exécution explicitement distincte corrige le nom. Aucune décision de sécurité, lecture du dépôt cible ou génération par modèle n’est incluse. Reproduction avec l’image locale vérifiée : `python -m benchmark.course_analytics`.

@@ -99,7 +99,7 @@ def process(job, root, checkout, registry, telemetry=None):
                         new,body=scan_pair(item,batch,check,restricted)
                     body["enrollment_sha256"] = queue.digest(item)
                     body["artifact_directory"] = batch.name
-                elif job["profile"] != "admitted_evidence":
+                elif job["profile"] != "admitted_evidence" and not job["profile"].startswith("public_course_"):
                     if not checkout or restricted:
                         raise ValueError("Fresh public scan unavailable")
                     batch = Path(tempfile.mkdtemp(prefix="scan-",dir=folder))
@@ -126,9 +126,17 @@ def process(job, root, checkout, registry, telemetry=None):
                     if job["profile"]=="enrolled_full":
                         restricted |= set(item["full_scan"]["secret_paths"])
                     local = item["checkout"]
-                body = engine.investigate(report,checkout,folder,job["inference"],check,restricted,local=local)
+                if job["profile"].startswith("public_course_"):
+                    from app.course_mcp.worker import execute
+                    course = execute(report,restricted,check,analytics=job["profile"]=="public_course_analytics")
+                    body = engine.investigate(report,None,folder,"offline",check,restricted)
+                    body["course"] = course
+                else:
+                    body = engine.investigate(report,checkout,folder,job["inference"],check,restricted,local=local)
             else:
                 body = engine.write_up(report,outputs["investigate"])
+                if "course" in outputs["investigate"]:
+                    body["course"] = outputs["investigate"]["course"]
                 if "ecosystem" in outputs["collect"]:
                     body["ecosystem"]=outputs["collect"]["ecosystem"]["tools"]
             check()

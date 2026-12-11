@@ -1,0 +1,19 @@
+{
+  "schema_version": "course.report.v1",
+  "case": "demo-hash",
+  "revision": "0123456789abcdef0123456789abcdef01234567",
+  "observations": [
+    {
+      "scanner": "semgrep",
+      "level": "error",
+      "ref": "scan.a.1"
+    }
+  ],
+  "citations": [],
+  "mapping": "ASVS.demo",
+  "abstention_reason": null,
+  "decision": "confirmed",
+  "review_required": false,
+  "explanation": "Flagged by one tool.",
+  "uncertainty": ""
+}

@@ -1,0 +1,46 @@
+{
+  "provenance": "authored public table and expressions",
+  "rows": 3,
+  "baseline": {
+    "tool_calls": 3,
+    "seconds": 0.0003040999999939231,
+    "result": {
+      "disagreements": 2,
+      "by_scanners": {
+        "1": 1,
+        "2": 2,
+        "3": 0,
+        "4": 0
+      },
+      "by_evidence": {
+        "verified": 1,
+        "unknown": 2
+      }
+    }
+  },
+  "code_action": {
+    "tool_calls": 1,
+    "seconds": 0.9107320000000527,
+    "result": {
+      "disagreements": 2,
+      "by_scanners": {
+        "1": 1,
+        "2": 2,
+        "3": 0,
+        "4": 0
+      },
+      "by_evidence": {
+        "verified": 1,
+        "unknown": 2
+      }
+    }
+  },
+  "separate_failed_trial": {
+    "feedback": "script_failed",
+    "seconds": 1.286500100000012
+  },
+  "script_revision": "replaced unknown column with disagreement after definite failure",
+  "image": "sha256:02108f5d322dd89f1c9e552442c25acb0543dfdbc455693a5599624f20d9155d",
+  "model_calls": 0,
+  "token_usage": null
+}

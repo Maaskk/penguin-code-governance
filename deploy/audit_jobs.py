@@ -18,7 +18,7 @@ COLUMNS = "id,run,profile,inference,status,cursor,deadline,issue,report_id,versi
 
 class Admission(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    profile: Literal["admitted_evidence", "public_java_rescan", "public_java_context", "enrolled_pair", "enrolled_full"] = "admitted_evidence"
+    profile: Literal["admitted_evidence", "public_java_rescan", "public_java_context", "enrolled_pair", "enrolled_full", "public_course_mcp", "public_course_analytics"] = "admitted_evidence"
     inference: Literal["hosted", "offline"] = "offline"
 
 
@@ -71,6 +71,14 @@ def create(run: str, body: Admission, request: Request):
             raise HTTPException(422, "Trusted public Java snapshot required")
         if body.profile.startswith("enrolled_") and body.inference != "offline":
             raise HTTPException(422, "Enrolled repository scans are local only")
+        if body.profile.startswith("public_course_"):
+            from app.course_mcp.worker import allowed_report
+            try:
+                if body.inference != "offline":
+                    raise ValueError("offline_required")
+                allowed_report(report, __import__("store").secret_paths(report,db))
+            except ValueError as exc:
+                raise HTTPException(422, "Exact public course receipt and offline mode required") from exc
         existing = db.execute("SELECT id FROM audit_jobs WHERE run=? AND profile=? AND inference=?",
                               (run,body.profile,body.inference)).fetchone()
         if existing:
@@ -158,6 +166,7 @@ def integration_status(run: str, job: str):
         external.append({"tool":"scopeforge","status":"interface_unspecified","kind":"external"})
         return {"job":job,"status":record["status"],"revision":report["commit"],
                 "scanners":scanners,"companions":extra,"external":external,
+                "course":saved.get("investigate",{}).get("course",{"status":"not_requested"}),
                 "review_required":True,"production_approved":False}
 
 @router.post("/{job}/{action}")
