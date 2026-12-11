@@ -1,0 +1,155 @@
+{
+  "receipt_digest": "c0510f9b70e0148cafbd2f17dda7b54028c173c48760d93a8695e5333c97777c",
+  "cases": [
+    {
+      "case": "2e83ff9930a45e967a78cafc",
+      "V1": {
+        "levels": {
+          "semgrep": "error",
+          "pmd": "warning"
+        },
+        "priority": "error"
+      },
+      "V2": {
+        "source_status": "insufficient_evidence",
+        "applicability": "insufficient_evidence"
+      },
+      "report_critique": null,
+      "human_decision": null,
+      "review_required": true
+    },
+    {
+      "case": "3234c28f88e851b9f056e0cb",
+      "V1": {
+        "levels": {
+          "semgrep": "error",
+          "pmd": "warning"
+        },
+        "priority": "error"
+      },
+      "V2": {
+        "source_status": "insufficient_evidence",
+        "applicability": "insufficient_evidence"
+      },
+      "report_critique": null,
+      "human_decision": null,
+      "review_required": true
+    },
+    {
+      "case": "848fb5f93de5b803b6a46790",
+      "V1": {
+        "levels": {
+          "semgrep": "error",
+          "pmd": "warning"
+        },
+        "priority": "error"
+      },
+      "V2": {
+        "source_status": "insufficient_evidence",
+        "applicability": "insufficient_evidence"
+      },
+      "report_critique": null,
+      "human_decision": null,
+      "review_required": true
+    },
+    {
+      "case": "973c886c8c7c7011eccd9855",
+      "V1": {
+        "levels": {
+          "semgrep": "error",
+          "pmd": "warning"
+        },
+        "priority": "error"
+      },
+      "V2": {
+        "source_status": "insufficient_evidence",
+        "applicability": "insufficient_evidence"
+      },
+      "report_critique": null,
+      "human_decision": null,
+      "review_required": true
+    },
+    {
+      "case": "d4f54e442b887cae536a07db",
+      "V1": {
+        "levels": {
+          "semgrep": "error",
+          "pmd": "warning"
+        },
+        "priority": "error"
+      },
+      "V2": {
+        "source_status": "insufficient_evidence",
+        "applicability": "insufficient_evidence"
+      },
+      "report_critique": null,
+      "human_decision": null,
+      "review_required": true
+    },
+    {
+      "case": "dedeb1449369013dcd0c1c3b",
+      "V1": {
+        "levels": {
+          "semgrep": "error",
+          "pmd": "warning"
+        },
+        "priority": "error"
+      },
+      "V2": {
+        "source_status": "insufficient_evidence",
+        "applicability": "insufficient_evidence"
+      },
+      "report_critique": null,
+      "human_decision": null,
+      "review_required": true
+    },
+    {
+      "case": "f76bec8ab2269d66070f00ae",
+      "V1": {
+        "levels": {
+          "semgrep": "error",
+          "pmd": "warning"
+        },
+        "priority": "error"
+      },
+      "V2": {
+        "source_status": "insufficient_evidence",
+        "applicability": "insufficient_evidence"
+      },
+      "report_critique": null,
+      "human_decision": null,
+      "review_required": true
+    },
+    {
+      "case": "ff686b6cfcdb8bd8cb08b6fb",
+      "V1": {
+        "levels": {
+          "semgrep": "error",
+          "pmd": "warning"
+        },
+        "priority": "error"
+      },
+      "V2": {
+        "source_status": "insufficient_evidence",
+        "applicability": "insufficient_evidence"
+      },
+      "report_critique": null,
+      "human_decision": null,
+      "review_required": true
+    }
+  ],
+  "totals": {
+    "disagreements": 8,
+    "by_scanners": {
+      "1": 0,
+      "2": 8,
+      "3": 0,
+      "4": 0
+    },
+    "by_evidence": {
+      "verified": 0,
+      "unknown": 8
+    }
+  },
+  "analytics": "docker"
+}

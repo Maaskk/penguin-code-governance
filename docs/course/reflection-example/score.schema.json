@@ -1,0 +1,85 @@
+{
+  "$defs": {
+    "Check": {
+      "additionalProperties": false,
+      "properties": {
+        "criterion": {
+          "pattern": "^[a-zA-Z0-9_.:-]{1,80}$",
+          "title": "Criterion",
+          "type": "string"
+        },
+        "passed": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Passed"
+        },
+        "evidence_refs": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Evidence Refs",
+          "type": "array"
+        },
+        "provenance": {
+          "title": "Provenance",
+          "type": "string"
+        }
+      },
+      "required": [
+        "criterion",
+        "passed",
+        "evidence_refs",
+        "provenance"
+      ],
+      "title": "Check",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "course.report-evaluation.v1",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "report_digest": {
+      "title": "Report Digest",
+      "type": "string"
+    },
+    "checks": {
+      "items": {
+        "$ref": "#/$defs/Check"
+      },
+      "title": "Checks",
+      "type": "array"
+    },
+    "measured": {
+      "title": "Measured",
+      "type": "integer"
+    },
+    "failures": {
+      "title": "Failures",
+      "type": "integer"
+    },
+    "missing": {
+      "title": "Missing",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "schema_version",
+    "report_digest",
+    "checks",
+    "measured",
+    "failures",
+    "missing"
+  ],
+  "title": "Score",
+  "type": "object"
+}
