@@ -6,7 +6,7 @@ from unittest.mock import patch
 import test_rc_audit_jobs
 from deploy import audit_worker
 import store
-from app.course_mcp.worker import public_report, allowed_report
+from app.course_admission import public_report, allowed_report
 
 
 class CourseWorker(test_rc_audit_jobs.AuditJobs):

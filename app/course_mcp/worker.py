@@ -8,7 +8,7 @@ import selectors
 import signal
 
 from .receipt import PUBLIC_DIGEST, load_cases, digest
-from app.course_admission import allowed_report, public_report
+from app.course_admission import allowed_report
 ROOT = Path(__file__).resolve().parents[2]
 
 def execute(report, restricted, check, analytics=False):
@@ -21,7 +21,7 @@ def execute(report, restricted, check, analytics=False):
     if not python or not Path(python).is_absolute() or not Path(python).is_file():
         raise ValueError("course_runtime_unavailable")
     module="benchmark.course_worker"
-    args=[python,"-E","-s","-m",module]
+    args=[python,"-E","-s","-B","-m",module]
     if analytics:
         args.append("--sandbox")
     env={k:os.environ[k] for k in ("SYSTEMROOT","WINDIR","PATH","DOCKER_CONFIG") if k in os.environ}
