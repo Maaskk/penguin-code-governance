@@ -1,6 +1,6 @@
 # RC release acceptance manifest
 
-Evidence reviewed December 11, 2026 against the [frozen roadmap](final-release-roadmap.md).
+Evidence reviewed against the [frozen roadmap](final-release-roadmap.md).
 Each historical or synthetic receipt applies to its recorded revision, fixture and
 environment. There are no waivers on record.
 
@@ -15,7 +15,7 @@ environment. There are no waivers on record.
 | B05 Hosted tools | Tested | 31b3605 and 2316c3a retain native tool and Groq/Gemini evidence. The worker at 5d151af defaults offline and bounds hosted dispatch to eligible public cases. OpenRouter 429 and Alibaba 403 are recorded failures. Historical experiments are closed. |
 | B06 Hamza delivery | Blocked | R6 at b2edab5 adds R5 course modules and fixtures. MCP protocol and Code as Action still need acceptance through the shared runtime. PRs #7–10 and #12 need review. |
 | B07 Evidence and human review | Tested | c982e55 has 22 observations in 14 groups, with eight severity disagreements and human review required. Historical PR #6 had six ordinary cases, two reports and one independent currentness receipt. See [PR #6 rehearsal](real-pr-review-rehearsal.md). |
-| B08 Unified deployment | Blocked | Historical service CI and scoped local tests cover components. Team VPS startup diagnosis and the integrated release receipt are outstanding. |
+| B08 Unified deployment | Blocked | Real services, local authored audits and same-image team VPS restart/restore have scoped receipts. The combined release with the final teammate deliveries still needs acceptance. |
 
 [Baseline regression 48657491345](https://github.com/Maaskk/penguin-code-governance/actions/runs/48657491345) · [Historical Linux deployment 48645381698](https://github.com/Maaskk/penguin-code-governance/actions/runs/48645381698)
 
@@ -44,7 +44,7 @@ environment. There are no waivers on record.
 | --- | --- | --- |
 | C01 Trusted PR status | Blocked | Dec 10 scan and comment succeeded historically. Scan run 48567865358 emitted metadata only. Legacy run 48568247035 then failed at artifact retrieval. f32f818 fails closed for public repositories on the legacy raw path. Final acceptance requires an authorized test PR on the integrated base-controlled policy. |
 | C02 Private publication | Blocked | The new operator command binds the approved GitHub identity, merge base and worker digest to an independently verified seal. Controlled tests exercise real SQLite admission and scoped app readback with fixture scanner outputs and injected metadata. A separate live read verified PR #11 at b89e2d8 and rejected a stale identity. An authorized CI-to-team-VPS acceptance remains outstanding. Historical PR #6 used local operator admission. |
-| C03 Immutable package and recovery | Blocked | 4dfe9e3 produced no final team VPS receipt. The operator reported a first HTTP readiness timeout, matching archive, local Docker socket and unchanged service snapshot. An independent read-only connection was refused on the configured local SSH tunnel. The current smoke checks authenticated worker/API, container replacement and same-image restore with a post-review event. Cross-version packaged Python rehearsal and two-image VPS rollback are separate checks. |
+| C03 Immutable package and recovery | Blocked | Same-image team VPS restart/restore passed at 5f8880f (operator receipt) and 71900d5 (independently checked deployment receipt). Real Linux CI has two-image evidence. The owner-only launcher is ready, while the team VPS two-image receipt and final integrated target acceptance remain open. |
 | C04 Final integration | Blocked | B06, B08, I12 and live C acceptance remain open. Browser acceptance and the frontend production switch follow C04. |
 
 [Legacy failed publication 48568247035](https://github.com/Maaskk/penguin-code-governance/actions/runs/48568247035) · [PR #11](https://github.com/Maaskk/penguin-code-governance/pull/11) · [Issue #15](https://github.com/Maaskk/penguin-code-governance/issues/15)
@@ -84,20 +84,16 @@ python3.12 -m venv /absolute/private/rc-venv
 APPSEC_HOSTED_OPT_IN=no /absolute/private/rc-venv/bin/python -m unittest discover -s tests
 ~~~
 
-Once the configured SSH tunnel is back, inspect the original run read-only.
+For a specifically approved historical diagnosis, supply the recorded
+private remote directory and the exact archived revision.
 
 ~~~bash
-bash scripts/rc_vps_diagnose.sh root@cyberlab 2222 \
-  /var/tmp/appsec-rc-vps.P9GyBYvc 4dfe9e3d52a4b6fa8f54f3a9c1523946f9591611
+bash scripts/rc_vps_diagnose.sh AUTHORIZED_SSH_TARGET SSH_PORT PRIVATE_RUN_DIR HISTORICAL_REVISION
 ~~~
 
-After resolving the cause and separately authorizing a retry, use a clean
-checkout at the exact reviewed release.
-
-~~~bash
-bash scripts/rc_vps_smoke.sh root@cyberlab 2222 \
-  "$(git rev-parse HEAD)" --authorize-isolated-build
-~~~
+Re-use the accepted same-image receipts for their original scope.
+A fresh isolated test of the final integrated release would require a
+separate owner authorization and a clean exact reviewed checkout.
 
 Require the appsec.rc-vps-smoke.v2 receipt with revision, source hash,
 image ID, deployment receipt hash and matched service snapshots. Inspect
@@ -194,3 +190,21 @@ contract anticipates immutable inventory/policy receipts, scoped
 collaboration with version conflicts and explicit unavailable states.
 Review those mappings with its owner. Do not enable its production path
 or mark browser acceptance before the combined candidate is tested.
+
+## Remaining independent and integration evidence
+
+[Operator closure sheet](../release/OPERATOR-CLOSURE.md) lists C01/C02
+approval and verification commands, team two-image recovery, and the
+remaining owner decisions. [Integration readiness](../release/INTEGRATION-READINESS.md)
+records the already exercised local interfaces and exact inputs still
+needed. [Blind evaluation](../release/BLIND-EVALUATION.md) defines the
+separate new comparison and its independent review requirements.
+The historical OWASP and Juliet results remain unchanged.
+
+The local guided demo and offline Scorecard projection are tested
+independent tools. The MCP Inspector calls to the reviewed standalone
+course seed succeeded and rejected an out-of-scope case. That result
+does not close B06 or create a shared worker receipt. Final browser
+acceptance and the integrated candidate remain gated on teammate
+deliveries. No production, merge, live scanner, provider, waiver or
+distribution approval is inferred from this work.

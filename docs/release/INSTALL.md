@@ -112,3 +112,20 @@ python -m benchmark.verify_private_pr --job PRIVATE_SEALED_JOB --database PRIVAT
 Record the independent database audit and named scoped HTTP receipt.
 The verifier sends read-only loopback requests and prompts for passwords.
 No report or credential is sent through a public Actions artifact.
+
+## Optional release evidence tools
+
+- `python -m benchmark.rc_guided_demo` runs a disposable local Git and
+  SQLite walkthrough, with the option to record an authored decision.
+  It reuses the actual app and worker without a GitHub pull request.
+- `python -m benchmark.rc_scorecard --report SCORECARD_JSON --sha256
+  APPROVED_SHA --repo github.com/OWNER/REPOSITORY --revision FULL_COMMIT`
+  presents an existing public Scorecard as a separate hygiene report.
+  Unknown scores remain null. This invokes no scanner and does not
+  participate in release decisions.
+- The delivery packager accepts `--worker-python /absolute/venv/bin/python`
+  to include a separate inventory of the installed Python worker
+  packages and their declared license metadata. Record both the inspected
+  image inventory and the exact platform wheel hashes. [License decision sheet](NOTICE-DECISION.md)
+- Use the [operator closure sheet](OPERATOR-CLOSURE.md) for the
+  two-image wrapper and the remaining authorization gates.
