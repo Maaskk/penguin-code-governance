@@ -43,6 +43,15 @@ class CourseWorker(test_rc_audit_jobs.AuditJobs):
             db.execute("update audit_steps set body='{}' where position=2")
         self.assertEqual(self.request("GET",url+"/trace").status_code,409)
 
+    def test_analytics_worker(self):
+        self.use_public()
+        job=self.request("POST",self.url,json={"profile":"public_course_analytics"}).raise_for_status().json()
+        audit_worker.drain(self.root/"worker")
+        state=self.request("GET",self.url+"/"+job["id"]).json()
+        self.assertEqual(state["status"],"review_ready")
+        trace=self.request("GET",self.url+"/"+job["id"]+"/trace").json()
+        self.assertEqual(trace["report"]["course"]["analytics"],"verified")
+
     def test_hosted_and_origin_rejected(self):
         self.use_public()
         self.assertEqual(self.request("POST",self.url,json={"profile":"public_course_mcp","inference":"hosted"}).status_code,422)
