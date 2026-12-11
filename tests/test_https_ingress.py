@@ -90,4 +90,8 @@ class HTTPS(unittest.TestCase):
         self.assertEqual(r.status_code,400)
 
     def test_without_public_configuration(self):
+        layer=next(m for m in app.user_middleware if m.cls is Ingress)
+        layer.kwargs["hostname"]=None
+        app.middleware_stack=None
+        self.assertEqual(self.request("GET","/api/runs").status_code,400)
         self.assertEqual(self.api.get("/api/runs",headers={"host":"localhost"},auth=("writer",self.password)).status_code,200)
