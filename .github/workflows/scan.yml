@@ -6,32 +6,53 @@ permissions:
   contents: read
 jobs:
   scan:
+    if: github.event.pull_request.head.repo.id == github.event.repository.id
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - name: Check out reviewed base
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           ref: ${{ github.event.pull_request.base.sha }}
           path: base
           persist-credentials: false
-      - uses: actions/checkout@v4
+      - name: Check base policy availability
+        id: policy
+        run: |
+          set -eu
+          if [[ -f base/app/ci_status.py && ! -L base/app/ci_status.py ]]; then
+            echo 'ready=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'ready=false' >> "$GITHUB_OUTPUT"
+            echo 'The reviewed base does not yet have the metadata projector. No report or artifact was created.' >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Check out same-repository head data
+        if: steps.policy.outputs.ready == 'true'
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           ref: ${{ github.event.pull_request.head.sha }}
           path: head
           persist-credentials: false
       - name: Scan snapshots with the base branch policy
-        run: bash base/app/scan.sh
-      - name: Build portable report
-        id: report
+        if: steps.policy.outputs.ready == 'true'
+        run: umask 077; bash base/app/scan.sh > "$RUNNER_TEMP/penguin-scan.log" 2>&1
+      - name: Build private scanner report
+        if: steps.policy.outputs.ready == 'true'
         env:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           PR_NUMBER: ${{ github.event.number }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
-          python3 base/app/review.py --input input --output report --repo "$GITHUB_REPOSITORY" --commit "$HEAD_SHA" --title "Pull request #$PR_NUMBER" --tools semgrep bandit
-          echo "new=$(jq '[.findings[] | select(.state=="New")] | length' report/report.json)" >> "$GITHUB_OUTPUT"
-          echo "status=$(jq -r  'if all(.tools[]; .=="complete") then "complete" else "incomplete" end'  report/report.json)" >> "$GITHUB_OUTPUT"
-      - uses: actions/upload-artifact@v4
+          umask 077
+          python3 base/app/review.py --input input --output report --repo "$GITHUB_REPOSITORY" --commit "$HEAD_SHA" --title "Pull request #$PR_NUMBER" --tools semgrep bandit > "$RUNNER_TEMP/penguin-report.log" 2>&1
+          mkdir -p status
+          # Base policy must already include the status projector; never run the PR copy.
+          python3 base/app/ci_status.py status report/report.json status/status.json --repo "$GITHUB_REPOSITORY" --number "$PR_NUMBER" --base "$BASE_SHA" --head "$HEAD_SHA"
+      - name: Upload metadata-only status
+        if: steps.policy.outputs.ready == 'true'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: penguin-${{ steps.report.outputs.status }}-${{ steps.report.outputs.new }}
-          path: report/
-          retention-days: 14
+          name: penguin-status
+          path: status/status.json
+          retention-days: 7
+          if-no-files-found: error

@@ -7,30 +7,57 @@ permissions:
   actions: read
   pull-requests: write
 concurrency:
-  group: penguin-comment-${{ github.event.workflow_run.head_branch }}
+  group: penguin-comment-${{ github.event.workflow_run.pull_requests[0].number }}
   cancel-in-progress: false
 jobs:
   comment:
-    if: github.event.workflow_run.event == 'pull_request'
+    if: vars.PENGUIN_ENABLE_CI_COMMENTS == 'yes' && github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.head_repository.full_name == github.repository
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
-      - uses: actions/github-script@v7
+      - uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b
         with:
           script: |
             const run = context.payload.workflow_run;
             const repo = context.repo;
-            const pr = run.pull_requests?.[0];
-            if (!pr) return core.warning('No associated pull request.');
-            const current = (await github.rest.pulls.get({...repo, pull_number:pr.number})).data;
-            if (current.head.sha !== run.head_sha || current.state !== 'open') return;
-            const artifacts = (await github.rest.actions.listWorkflowRunArtifacts({...repo,run_id:run.id})).data.artifacts;
-            const artifact = artifacts.find(a => /^penguin-(complete|incomplete)-\d+$/.test(a.name));
+            const repoId = context.payload.repository.id;
+            const repoName = repo.owner + '/' + repo.repo;
+            const isId = n => Number.isSafeInteger(n) && n > 0;
+            const isSha = v => typeof v === 'string' && /^[a-f0-9]{40}$/.test(v);
+            if (!isId(repoId) || !isId(run.id) || run.run_attempt !== 1 ||
+                run.event !== 'pull_request' || run.status !== 'completed' ||
+                run.repository?.id !== repoId || run.head_repository?.id !== repoId ||
+                run.path !== '.github/workflows/scan.yml' || run.pull_requests?.length !== 1) return;
+            const pr = run.pull_requests[0];
+            if (!isId(pr.id) || !isId(pr.number) || pr.base?.repo?.id !== repoId ||
+                pr.head?.repo?.id !== repoId || !isSha(pr.base.sha) ||
+                !isSha(pr.head.sha) || pr.head.sha !== run.head_sha) return;
+            const workflow = (await github.rest.actions.getWorkflow({...repo,workflow_id:'scan.yml'})).data;
+            if (workflow.id !== run.workflow_id || workflow.path !== run.path) return;
+            const list = (await github.rest.actions.listJobsForWorkflowRun({...repo,run_id:run.id,per_page:10})).data;
+            if (list.total_count !== list.jobs?.length || list.total_count !== 1) return;
+            const job = list.jobs[0];
+            if (job.name !== 'scan' || job.run_id !== run.id || job.status !== 'completed') return;
+            const uploads = (job.steps || []).filter(step => step.name === 'Upload metadata-only status');
+            if (uploads.length > 1) return;
+            const upload = uploads[0]?.conclusion;
+            const summary = run.conclusion === 'success' && job.conclusion === 'success' && upload === 'success'
+              ? 'Scan workflow completed and reported a metadata status. Evidence requires independent review.'
+              : run.conclusion === 'skipped' || job.conclusion === 'skipped' ||
+                (run.conclusion === 'success' && job.conclusion === 'success' && upload === 'skipped')
+                ? 'Scan was skipped. This run provides no scan results.'
+                : run.conclusion === 'success' && job.conclusion === 'success'
+                  ? 'No completed status step was reported. Review the workflow run.'
+                  : 'Scan workflow did not finish successfully. Review the workflow run.';
+            const current = (await github.rest.pulls.get({...repo,pull_number:pr.number})).data;
+            if (current.id !== pr.id || current.number !== pr.number || current.state !== 'open' ||
+                current.head?.sha !== run.head_sha || current.base?.sha !== pr.base.sha ||
+                current.head?.repo?.id !== repoId || current.base?.repo?.id !== repoId ||
+                current.head.repo.full_name !== repoName || current.base.repo.full_name !== repoName) return;
             const marker = '<!-- penguin-pr-review -->';
-            let summary = 'Partial scan. The scanner or report job did not finish.';
-            if (run.conclusion === 'success' && artifact?.name.startsWith('penguin-complete-')) {
-              summary = 'Semgrep and Bandit completed. New alerts: **' + artifact.name.split('-')[2] + '**.';
-            }
-            const body = [marker,'### Penguin code review',summary,'Commit: `'+current.head.sha.slice(0,12)+'`','[Scan run and downloadable report]('+run.html_url+')'].join('\n\n');
+            // Job metadata is a workflow status, never a scanner verdict.
+            const url = 'https://github.com/' + repoName + '/actions/runs/' + run.id;
+            const body = [marker,'### Penguin code review',summary,'Commit: '+current.head.sha.slice(0,12),'[Workflow run]('+url+')'].join('\n\n');
             const args = {...repo,issue_number:pr.number};
             const comments = await github.paginate(github.rest.issues.listComments,args);
             const previous = comments.find(c => c.user.login === 'github-actions[bot]' && c.body.includes(marker));
