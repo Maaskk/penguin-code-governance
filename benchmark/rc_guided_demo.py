@@ -89,6 +89,10 @@ def run(root, fixture, decision):
                 print(observation["tool"], observation["severity"], observation["file"])
             print("Pinned fixture citation", citation["id"])
             print("Worker evidence status", trace["investigate"]["assessments"][0]["source_status"])
+            for mapped in trace["report"]["mapped"]:
+                item=mapped["assessment"]
+                print("ASVS",item["id"],item["status"])
+                print("Reviewer question",item["question"])
             print("Human review required", trace["report"]["review_required"])
             if decision is None and sys.stdin.isatty():
                 decision = input("Record a demo decision (confirmed / dismissed / deferred / Enter to skip): ").strip()
@@ -106,6 +110,8 @@ def run(root, fixture, decision):
             if client.get(url, auth=("other", password)).status_code != 404:
                 raise ValueError("Unrelated repository could see the trace")
             history = client.get(f"/api/runs/{run_id}/history", auth=reviewer).raise_for_status().json()
+            for event in history:
+                print("Review history",event["kind"],event["value"]["status"],event["value"]["reviewer"])
             return {"profile": "admitted_evidence", "repository": repo, "stages": state["completed"],
                     "observations": len(case["evidence"]), "human_events": len(history),
                     "decision_authored": bool(decision), "new_scans": 0,
