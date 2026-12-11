@@ -3,16 +3,19 @@ import json
 import os
 from pathlib import Path
 from unittest.mock import patch
-from test_rc_audit_jobs import AuditJobs
+import test_rc_audit_jobs
 from deploy import audit_worker
 import store
 from app.course_mcp.worker import public_report, allowed_report
 
 
-class CourseWorker(AuditJobs):
+class CourseWorker(test_rc_audit_jobs.AuditJobs):
     def use_public(self):
-        report=public_report()
-        self.run=store.publish(report,public_snapshot=True)
+        report=dict(public_report(),title="Pinned public two-scanner course receipt")
+        from accounts import provision
+        for name,role in (("one","reviewer"),("two","viewer")):
+            provision(name,role,self.pw,[report["repo"]])
+        self.run=store.publish(report)
         self.url="/api/workspace/"+self.run+"/audit-jobs"
 
     def test_public_worker(self):
@@ -28,6 +31,7 @@ class CourseWorker(AuditJobs):
         trace=self.request("GET",url+"/trace").json()
         course=trace["investigate"]["course"]
         self.assertEqual(course["disagreements"],8)
+        self.assertEqual(course["reflection"]["totals"]["V2"]["unjudged"],16)
         self.assertEqual(trace["report"]["course"],course)
         self.assertEqual(audit_worker.drain(self.root/"worker"),0)
         self.assertEqual(self.request("GET",url+"/trace").json(),trace)

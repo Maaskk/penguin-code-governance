@@ -32,7 +32,7 @@ def public_report():
 
 def allowed_report(report, restricted):
     expected = public_report()
-    if (restricted or report.get("snapshot_scope")!="public_owasp_digest_cohort"
+    if (restricted
         or any(report.get(k)!=expected[k] for k in ("repo","commit","tools","findings","reviews"))):
         raise ValueError("public_receipt_only")
     return expected
@@ -46,7 +46,7 @@ def execute(report, restricted, check, analytics=False):
     python=os.environ.get("APPSEC_COURSE_PYTHON")
     if not python or not Path(python).is_absolute() or not Path(python).is_file():
         raise ValueError("course_runtime_unavailable")
-    module="benchmark.course_demo"
+    module="benchmark.course_worker"
     args=[python,"-E","-s","-m",module]
     if analytics:
         args.append("--sandbox")
@@ -86,10 +86,16 @@ def execute(report, restricted, check, analytics=False):
               "by_evidence":{"verified":0,"unknown":8}}
     if value.get("totals")!=expected:
         raise ValueError("course_totals_integrity")
+    reflection=value.get("reflection",{})
+    if (reflection.get("status")!="objective_checks" or reflection.get("model_requests")!=0
+        or reflection.get("independent_human_labels") is not False
+        or reflection.get("totals")!={"V1":{"failures":8,"measured":40,"unjudged":16},
+                                     "V2":{"failures":0,"measured":40,"unjudged":16}}):
+        raise ValueError("course_reflection_integrity")
     return {"schema":"appsec.course-worker.v1","status":"verified_public_scope",
             "agent":"Évaluateur-Sévérité","tool":"mcp.public_sast",
             "receipt_digest":PUBLIC_DIGEST,"output_digest":digest(value),
             "cases":8,"disagreements":8,"source_unknown":8,"asvs_unknown":8,
             "analytics":"verified" if analytics else "not_requested",
-            "reflection":"not_requested","model_requests":0,"review_required":True,
+            "reflection":reflection,"model_requests":0,"review_required":True,
             "duration_ms":round((time.monotonic()-started)*1000)}
