@@ -9,15 +9,10 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+from app.course_admission import ARTIFACTS, PIN, SOURCE
 from app.review import read_scan
 from app.scanner_investigation import ScanScope, investigate_observation
 
-PIN = "cf1a3e951c25e07dee587d5d6f5474f22f81928c"
-SOURCE = "src/main/java/org/owasp/benchmark/testcode/"
-ARTIFACTS = {
-    "semgrep": ("fa81c7c8d6424cfd7b2ec86361cfd516eea6c70a60a2c4306214ab2eeb2c39b4", "weak-java-digest"),
-    "pmd": ("651f13881b4c8bc7e448ef37d000e368ee728fd3b6ca415e36a07a8a859d41de", "WeakDigestLiteral"),
-}
 
 
 def replay(checkout):

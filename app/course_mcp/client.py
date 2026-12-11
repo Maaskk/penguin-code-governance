@@ -24,7 +24,7 @@ async def connect():
                                    cwd=ROOT, env={})
     with open(os.devnull, "w") as err:
         async with stdio_client(params, errlog=err) as (reader, writer):
-            async with ClientSession(reader, writer, read_timeout_seconds=timedelta(seconds=10)) as session:
+            async with ClientSession(reader, writer, read_timeout_seconds=timedelta(seconds=20)) as session:
                 await session.initialize()
                 yield session
 

@@ -53,3 +53,13 @@ the operator checklist and release notes current. Final C04 depends on
 the delivery receipts, live fixture and private publication evidence,
 team VPS acceptance for the required target, and actual owner
 dispositions.
+
+## Academic V1 contract
+
+Classic workspace and scoped durable audits are the V1 interface.
+The server admits a digest-bound snapshot from two retained public SARIF
+files. The isolated Python 3.12 MCP child reads the pinned public receipt
+and the trusted worker independently checks its output before checkpointing.
+Analytics, hosted providers, private publication and other integrations
+have their own prerequisites and receipts. R4 general guidance still needs
+an admitted catalog/component binding. Premium frontend acceptance is V1.1.

@@ -1,19 +1,32 @@
 """Repository-scoped queue. Only the separate trusted worker may advance stages."""
 import hashlib
 import json
+import os
+from pathlib import Path
 import time
 from uuid import uuid4
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, ConfigDict
-from store import database
+from store import database, secret_paths
 from workspace import authorized_report, require_reviewer
 
 router = APIRouter(prefix="/api/workspace/{run}/audit-jobs")
 STAGES = ("collect", "correlate", "investigate", "report")
 PUBLIC = ("OWASP-Benchmark/BenchmarkJava", "cf1a3e951c25e07dee587d5d6f5474f22f81928c")
 COLUMNS = "id,run,profile,inference,status,cursor,deadline,issue,report_id,version,source_sha"
+
+COURSE_PROFILES = ("public_course_mcp", "public_course_analytics")
+
+
+def validate_course_report(report, restricted):
+    # Production uses a flat, allowlisted server payload.
+    if Path(__file__).parent.name == "deploy":
+        from app.course_admission import allowed_report
+    else:
+        from course_admission import allowed_report
+    allowed_report(report, restricted)
 
 
 class Admission(BaseModel):
@@ -72,13 +85,15 @@ def create(run: str, body: Admission, request: Request):
         if body.profile.startswith("enrolled_") and body.inference != "offline":
             raise HTTPException(422, "Enrolled repository scans are local only")
         if body.profile.startswith("public_course_"):
-            from app.course_mcp.worker import allowed_report
             try:
                 if body.inference != "offline":
                     raise ValueError("offline_required")
-                allowed_report(report, __import__("store").secret_paths(report,db))
-            except ValueError as exc:
+                validate_course_report(report, secret_paths(report, db))
+            except (OSError, ValueError) as exc:
                 raise HTTPException(422, "Exact public course receipt and offline mode required") from exc
+            configured = os.getenv("APPSEC_COURSE_PROFILES")
+            if configured is not None and body.profile not in configured.split(","):
+                raise HTTPException(503, "Course runtime unavailable")
         existing = db.execute("SELECT id FROM audit_jobs WHERE run=? AND profile=? AND inference=?",
                               (run,body.profile,body.inference)).fetchone()
         if existing:
@@ -97,6 +112,22 @@ def history(run: str):
         schema(db)
         authorized_report(db,run)
         return [select_job(db,run,row[0]) for row in db.execute("SELECT id FROM audit_jobs WHERE run=? ORDER BY rowid DESC",(run,))]
+
+
+@router.get("/profiles")
+def profiles(run: str):
+    with database() as db:
+        report = authorized_report(db, run)
+        configured = os.getenv("APPSEC_COURSE_PROFILES", "").split(",")
+        available = [] if "gitleaks" in report["tools"] else ["admitted_evidence"]
+        if any(profile in configured for profile in COURSE_PROFILES):
+            try:
+                validate_course_report(report, secret_paths(report, db))
+            except (OSError, ValueError):
+                pass
+            else:
+                available.extend(profile for profile in COURSE_PROFILES if profile in configured)
+        return {"available": available}
 
 
 @router.get("/{job}")

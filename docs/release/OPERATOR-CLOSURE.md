@@ -113,3 +113,13 @@ and leaves production recovery to the independently reviewed runbook.
 - Approve source licensing and third-party redistribution after
   contributor and dependency review. Review the proposed tag and
   approved exact evidence before any production decision, merge or tag.
+
+## Academic V1 review path
+
+Use the dedicated academic review base for the draft integration PR.
+The scan workflow excludes that base so a draft cannot invoke the
+legacy publication chain. Source review and fixture CI are separate from
+the C01 and C02 owner decisions above. Keep checkout, SSH parameters,
+account passwords, SQLite state, and restore/restart evidence in the
+private operator handoff. Reuse existing accepted historical evidence at
+its recorded scope.

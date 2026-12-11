@@ -1,7 +1,7 @@
 name: RC backend regression
 on:
   push:
-    branches: [ossama/rc-backend-recovery, ossama/rc-release-engineering, ossama/rc-fixture-validation]
+    branches: [ossama/rc-backend-recovery, ossama/rc-release-engineering, ossama/rc-fixture-validation, integration/academic-v1, integration/academic-v1-frontend]
   workflow_dispatch:
 permissions:
   contents: read
@@ -32,14 +32,14 @@ jobs:
             if [[ -f "$script" ]]; then bash -n "$script"; fi
           done
       - name: Full authored Python regression
-        if: github.ref == 'refs/heads/ossama/rc-fixture-validation'
+        if: github.ref == 'refs/heads/ossama/rc-fixture-validation' || github.ref == 'refs/heads/integration/academic-v1' || github.ref == 'refs/heads/integration/academic-v1-frontend'
         env:
           APPSEC_HOSTED_OPT_IN: 'no'
         run: |
           set -euo pipefail
           python -m unittest discover -s tests
       - name: Run focused regression suites (no hosted requests)
-        if: github.ref != 'refs/heads/ossama/rc-fixture-validation'
+        if: github.ref != 'refs/heads/ossama/rc-fixture-validation' && github.ref != 'refs/heads/integration/academic-v1' && github.ref != 'refs/heads/integration/academic-v1-frontend'
         env:
           APPSEC_HOSTED_OPT_IN: 'no'
         run: |
@@ -52,7 +52,7 @@ jobs:
           done
 
   isolated-package:
-    if: github.ref == 'refs/heads/ossama/rc-release-engineering' || github.ref == 'refs/heads/ossama/rc-fixture-validation'
+    if: github.ref == 'refs/heads/ossama/rc-release-engineering' || github.ref == 'refs/heads/ossama/rc-fixture-validation' || github.ref == 'refs/heads/integration/academic-v1' || github.ref == 'refs/heads/integration/academic-v1-frontend'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -80,3 +80,29 @@ jobs:
           sudo env PATH="$PATH" "$py" -m benchmark.rc_deployment_smoke \
             --revision "$GITHUB_SHA" --output "$root/deployment" \
             --previous-image "$(cat "$root/previous.id")" --previous-revision "$previous" --previous-engine "$root/previous"
+
+  academic-course:
+    if: github.ref == 'refs/heads/integration/academic-v1' || github.ref == 'refs/heads/integration/academic-v1-frontend'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - name: Verify actual MCP and durable worker in separate runtimes
+        env:
+          APPSEC_HOSTED_OPT_IN: 'no'
+        run: |
+          set -euo pipefail
+          python -m pip --isolated install --index-url https://pypi.org/simple -r requirements-release.txt
+          python -m venv "$RUNNER_TEMP/course-mcp"
+          export APPSEC_COURSE_PYTHON="$RUNNER_TEMP/course-mcp/bin/python"
+          "$APPSEC_COURSE_PYTHON" -m pip --isolated install --index-url https://pypi.org/simple --only-binary=:all: --require-hashes -r docs/course/requirements-mcp-linux312.txt
+          "$APPSEC_COURSE_PYTHON" -m pip check
+          "$APPSEC_COURSE_PYTHON" -m unittest discover -s tests -p test_course_mcp.py
+          "$APPSEC_COURSE_PYTHON" -m unittest discover -s tests -p test_course_demo.py
+          PYTHONPATH="tests:deploy:app:." python -m unittest test_r7_course_worker.CourseWorker.test_public_worker
+          echo 'Pinned Docker analytics guest acceptance runs only on its authorized local engine.' >> "$GITHUB_STEP_SUMMARY"

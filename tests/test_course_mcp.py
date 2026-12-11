@@ -1,13 +1,17 @@
 import asyncio
+from importlib.util import find_spec
 import json
 import os
 import unittest
 from unittest.mock import AsyncMock, patch
 
-from mcp.client.stdio import get_default_environment
-from app.course_mcp.client import call, connect
 from app.course_mcp.receipt import PUBLIC_FILE, PUBLIC_DIGEST, load_cases, lookup, project
-from benchmark.course_mcp_trace import trace
+
+HAS_MCP = find_spec("mcp") is not None
+if HAS_MCP:
+    from mcp.client.stdio import get_default_environment
+    from app.course_mcp.client import call, connect
+    from benchmark.course_mcp_trace import trace
 
 
 class Projection(unittest.TestCase):
@@ -32,11 +36,13 @@ class Projection(unittest.TestCase):
         for row in load_cases().values():
             self.assertEqual(set(row), {"case_id","levels","priority","asvs","source_status","review_required"})
 
+    @unittest.skipUnless(HAS_MCP, "isolated MCP SDK required")
     def test_environment(self):
         with patch.dict(os.environ, {"GITHUB_TOKEN":"test-only","GROQ_API_KEY":"test-only"}):
             self.assertFalse({"GITHUB_TOKEN","GROQ_API_KEY"} & get_default_environment().keys())
 
 
+@unittest.skipUnless(HAS_MCP, "isolated MCP SDK required")
 class Protocol(unittest.IsolatedAsyncioTestCase):
     async def test_discovery(self):
         async with connect() as s:

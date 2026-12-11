@@ -1,0 +1,30 @@
+{
+  "name": "review-workspace",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test tests/*.test.mjs",
+    "lint": "tsc --noEmit && prettier --check src tests",
+    "format": "prettier --write src tests",
+    "test:browser": "node tests/browser/journey.mjs"
+  },
+  "dependencies": {
+    "@fontsource/ibm-plex-mono": "5.2.7",
+    "@fontsource/ibm-plex-sans": "5.2.8",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "react-router-dom": "7.18.7"
+  },
+  "devDependencies": {
+    "@types/react": "19.2.7",
+    "@types/react-dom": "19.2.3",
+    "axe-core": "^4.14.1",
+    "prettier": "3.8.1",
+    "typescript": "5.9.3",
+    "vite": "8.4.2"
+  }
+}

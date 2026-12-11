@@ -20,6 +20,7 @@ from product_review_api import router as product_review_router
 from pr_api import router as pr_review_router
 
 from audit_jobs import router as audit_router
+from frontend_bundle import PREFIX as REACT_PREFIX, router as frontend_router
 
 app=FastAPI(title="Security review workspace")
 app.include_router(router)
@@ -28,6 +29,7 @@ app.include_router(integration_router)
 app.include_router(catalog_router)
 app.include_router(product_review_router)
 app.include_router(pr_review_router)
+app.include_router(frontend_router)
 
 
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1", "[::1]"])
@@ -56,11 +58,15 @@ async def protect_review_writes(request: Request, call_next):
             return PlainTextResponse("Cross-origin review requests are disabled", status_code=403)
     status, username, role, repos = await run_in_threadpool(authenticate, request.headers.get("authorization", ""), request.method)
     if status != 200:
-        headers = {"WWW-Authenticate": 'Basic realm="Penguin Review"'} if status == 401 else {}
+        headers = {"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"}
+        if status == 401:
+            headers["WWW-Authenticate"] = 'Basic realm="Penguin Review"'
         return PlainTextResponse("Access denied", status_code=status, headers=headers)
     request.state.username = username
     named = role in ("viewer","reviewer")
-    if request.url.path.startswith("/api/workspace/") and not named:
+    request.state.named = named
+    is_react = request.url.path == REACT_PREFIX or request.url.path.startswith(REACT_PREFIX + "/")
+    if (request.url.path.startswith("/api/workspace/") or is_react) and not named:
         return PlainTextResponse("Named accounts are required for the investigation workspace", status_code=403)
     request.state.can_review = named and role == "reviewer"
     token = repo_scope.set(repos if named else None)

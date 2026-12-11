@@ -154,6 +154,30 @@ def workspace():
     return Path(__file__).with_name("workspace.html").read_text(encoding="utf-8")
 
 
+@router.get("/api/workspace/context/me")
+def identity(request: Request):
+    return {"user": request.state.username, "can_review": request.state.can_review}
+
+
+@router.get("/api/workspace/research/cohorts")
+def archived_cohorts():
+    # Fixed projection of the verified retrospective public development result.
+    return {
+        "scope": "public_development_cohort",
+        "cohort": "OWASP Benchmark Java CWE-328",
+        "revision": "cf1a3e951c25e07dee587d5d6f5474f22f81928c",
+        "evidence_path": "docs/research/course-final-hash-evaluation.md",
+        "evidence_sha256": "0decd3410ecde2634f76340e362ec10d4430eef8b4d1c0b11ee9031e50527a91",
+        "files": 236,
+        "methods": [
+            {"name": "Archived scanner union", "tp": 89, "fp": 0, "fn": 40, "tn": 107},
+            {"name": "Archived configuration-aware union", "tp": 129, "fp": 0, "fn": 0, "tn": 107},
+        ],
+        "holdout": None,
+        "review_time": None,
+    }
+
+
 @router.get("/api/workspace/{key}")
 def inbox(key: str, request: Request):
     with database() as db:

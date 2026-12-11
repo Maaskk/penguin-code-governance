@@ -127,20 +127,24 @@ def command(docker, name, program=GUEST):
 async def execute(argv, data, timeout=8):
     proc = await asyncio.create_subprocess_exec(*argv, stdin=-1, stdout=-1,
                                                 stderr=asyncio.subprocess.DEVNULL)
+    async def exchange():
+        proc.stdin.write(data)
+        await proc.stdin.drain()
+        proc.stdin.close()
+        try:
+            await proc.stdout.readexactly(MAX_OUTPUT+1)
+        except asyncio.IncompleteReadError as exc:
+            raw = exc.partial
+        else:
+            raise ValueError("output_budget")
+        if await proc.wait() != 0:
+            raise ValueError("script_failed")
+        return raw
+
     try:
-        async with asyncio.timeout(timeout):
-            proc.stdin.write(data)
-            await proc.stdin.drain()
-            proc.stdin.close()
-            try:
-                await proc.stdout.readexactly(MAX_OUTPUT+1)
-            except asyncio.IncompleteReadError as exc:
-                raw = exc.partial
-            else:
-                raise ValueError("output_budget")
-            if await proc.wait() != 0:
-                raise ValueError("script_failed")
-            return raw
+        return await asyncio.wait_for(exchange(), timeout)
+    except asyncio.TimeoutError as exc:
+        raise TimeoutError("sandbox_timeout") from exc
     finally:
         if proc.returncode is None:
             proc.kill()
