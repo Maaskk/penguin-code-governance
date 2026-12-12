@@ -20,6 +20,7 @@ SCANNER_PROFILES = {
     "pmd": FRESH_PROFILE,
     "semgrep": "fresh_semgrep",
     "java_pair": "fresh_java_pair",
+    "bandit": "fresh_bandit",
 }
 JAVA_PAIR_TOOLS = ("pmd", "semgrep")
 TOOLS = {
@@ -101,10 +102,10 @@ def scanner_binding(entry, tool):
         return entry["binding"]
     if tool == "java_pair":
         semgrep = scanner_binding(entry, "semgrep")
-        if semgrep:
+        if semgrep and entry["binding"]:
             return "java_pair:" + queue.digest([entry["binding"], semgrep])
         return None
-    return entry.get("semgrep", {}).get("binding")
+    return entry.get(tool, {}).get("binding")
 
 
 def scanner_version(entry, tool):
@@ -122,7 +123,7 @@ class EnrollmentRequest(Input):
 
 class Preflight(Input):
     pair: str = Field(pattern=r"^[a-f0-9]{32}$")
-    tool: Literal["pmd", "semgrep", "java_pair"] = "pmd"
+    tool: Literal["pmd", "semgrep", "java_pair", "bandit"] = "pmd"
 
 
 class Start(Input):
@@ -252,6 +253,9 @@ def get_tool(tool, db):
             return dict(availability="not_configured", version=None, configured=False,
                         eligible=False, last_check=None, reason=exc.detail, allowed_actions=[])
     seen, rows = visible_catalog(db)
+    if tool == "otel" and time.time() - seen <= 30 and any(row.get("telemetry") is True for row in rows):
+        return dict(availability="available", configured=True, eligible=True, version=None,
+                    last_check=stamp(seen), reason=None, allowed_actions=["read_trace"])
     if (tool == "mcp" and time.time() - seen <= 30
             and "public_course_mcp" in os.getenv("APPSEC_COURSE_PROFILES", "").split(",")):
         scope, arguments = scope_clause()
@@ -290,7 +294,7 @@ class ToolStart(Start):
 @router.post("/tools.operation", status_code=202)
 def operate(body: ToolStart, request: Request, key: str | None = Header(None, alias="Idempotency-Key")):
     require_reviewer(request)
-    if body.tool not in JAVA_PAIR_TOOLS or body.op != "scan":
+    if body.tool not in SCANNER_PROFILES or body.tool not in TOOLS or body.op != "scan":
         raise HTTPException(503, "The selected tool operation is unavailable")
     return start_fresh(body, request, key, requested_tool=body.tool)
 
@@ -304,14 +308,17 @@ def history(tool: str = Query(max_length=40), offset: int = Query(0, ge=0, le=10
     with database() as db:
         schema(db)
         scope, parameters = scope_clause()
+        profiles = [SCANNER_PROFILES[tool]]
+        if tool in JAVA_PAIR_TOOLS:
+            profiles.append(SCANNER_PROFILES["java_pair"])
         rows = db.execute(f"""SELECT j.id,j.run,j.status,f.created,s.body,s.sha,last.body
             FROM fresh_runs f JOIN audit_jobs j ON j.id=f.id
             JOIN (SELECT id FROM reports WHERE {scope}) r ON r.id=j.run
             LEFT JOIN audit_steps s ON s.job=j.id AND s.position=0
             LEFT JOIN audit_steps last ON last.job=j.id AND last.position=j.cursor-1
-            WHERE instr(j.profile, ?) = 1 OR instr(j.profile, ?) = 1
+            WHERE substr(j.profile,1,instr(j.profile,':')-1) IN (SELECT value FROM json_each(?))
             ORDER BY f.created DESC,j.id DESC LIMIT 30 OFFSET ?""",
-            (*parameters, SCANNER_PROFILES[tool] + ":", SCANNER_PROFILES["java_pair"] + ":", offset))
+            (*parameters, json.dumps(profiles), offset))
         result = []
         for job, run, state, created, body, receipt, last in rows:
             collect, final = json.loads(body) if body else {}, json.loads(last) if last else {}

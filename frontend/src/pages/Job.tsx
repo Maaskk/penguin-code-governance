@@ -44,6 +44,7 @@ function freshScanner(profile: string) {
   if (profile.startsWith("fresh_pmd:")) return "PMD";
   if (profile.startsWith("fresh_semgrep:")) return "Semgrep";
   if (profile.startsWith("fresh_java_pair:")) return "PMD + Semgrep";
+  if (profile.startsWith("fresh_bandit:")) return "Bandit";
   return undefined;
 }
 
@@ -637,6 +638,19 @@ export function TraceView({ trace, run }: { trace: JobTrace; run: string }) {
               </header>
               <div className="trace-body">
                 <StepBody stage={s.key} step={step} run={run} />
+                {step.telemetry && (
+                  <div className="fact-row" aria-label="OpenTelemetry span">
+                    <Fact label="Span" value={step.telemetry.name} />
+                    <Fact
+                      label="Trace ID"
+                      value={<Sha value={step.telemetry.trace_id} />}
+                    />
+                    <Fact
+                      label="Span ID"
+                      value={<Sha value={step.telemetry.span_id} />}
+                    />
+                  </div>
+                )}
               </div>
               <Json value={step} summary="Stage checkpoint JSON" />
             </section>

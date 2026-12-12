@@ -28,13 +28,14 @@ interface Preflight {
   profile: string;
   expires_at: string;
   time_budget_seconds: number;
-  tools: { tool: string; version: string }[];
+  tools: { tool: keyof typeof AUDIT_SCANNERS; version: string }[];
 }
 
 const AUDIT_SCANNERS = {
   pmd: { label: "PMD", profile: "fresh_pmd" },
   semgrep: { label: "Semgrep", profile: "fresh_semgrep" },
   java_pair: { label: "PMD + Semgrep", profile: "fresh_java_pair" },
+  bandit: { label: "Bandit", profile: "fresh_bandit" },
 } as const;
 
 export function NewAudit() {
@@ -46,7 +47,11 @@ export function NewAudit() {
   const [pending, setPending] = useState(false);
   const selection = params.get("tool");
   const tool =
-    selection === "semgrep" || selection === "java_pair" ? selection : "pmd";
+    selection === "semgrep" ||
+    selection === "java_pair" ||
+    selection === "bandit"
+      ? selection
+      : "pmd";
   const scanner = AUDIT_SCANNERS[tool];
   const [error, setError] = useState("");
   const [consent, setConsent] = useState(false);
@@ -245,9 +250,7 @@ export function NewAudit() {
                 {confirmed.tools
                   .map(
                     (tool) =>
-                      (tool.tool === "semgrep" ? "Semgrep" : "PMD") +
-                      " " +
-                      tool.version,
+                      AUDIT_SCANNERS[tool.tool].label + " " + tool.version,
                   )
                   .join(", ")}{" "}
                 · Offline · No external cost

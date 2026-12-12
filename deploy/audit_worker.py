@@ -10,7 +10,7 @@ import time
 
 import audit_jobs as queue
 import operations_api
-from app import fresh_pmd, fresh_semgrep
+from app import fresh_bandit, fresh_pmd, fresh_semgrep
 import store
 from workspace import authorized_report
 from app import audit_execution as engine
@@ -44,12 +44,17 @@ def finish_failure(job, state, issue):
                    (state,issue,job["id"]))
 
 
-def scanner_row(item, semgrep):
+def scanner_row(item, semgrep, bandit=None):
     row = {key: item[key] for key in ("id", "run", "repo_id", "repo", "base", "head", "version")}
-    row["binding"] = queue.digest(item)
+    python = all(path.endswith(".py") for path in item["paths"])
+    row["binding"] = None if python else queue.digest(item)
     if semgrep:
         row["semgrep"] = {"version": semgrep["version"],
                           "binding": "semgrep:" + queue.digest([item, semgrep])}
+    if python and bandit:
+        row["bandit"] = {"version": bandit["version"],
+                         "binding": "bandit:" + queue.digest([item, bandit])}
+        row["version"] = bandit["version"]
     return row
 
 
@@ -65,7 +70,7 @@ def scan_java_pair(item, semgrep, batch, check, restricted):
     return pmd, collect
 
 
-def process(job, root, checkout, registry, telemetry=None, fresh=(), semgrep=None):
+def process(job, root, checkout, registry, telemetry=None, fresh=(), semgrep=None, bandit=None):
     def check():
         with store.database() as db:
             current = queue.select_job(db,job["run"],job["id"])
@@ -81,7 +86,7 @@ def process(job, root, checkout, registry, telemetry=None, fresh=(), semgrep=Non
             operations_api.schema(db)
             selected = db.execute("SELECT pair,binding FROM fresh_runs WHERE id=?", (job["id"],)).fetchone()
         fresh_item = next((row for row in fresh if selected == (row["id"],
-                          operations_api.scanner_binding(scanner_row(row, semgrep), scanner))
+                          operations_api.scanner_binding(scanner_row(row, semgrep, bandit), scanner))
                      and row["run"] == job["run"]), None)
         if not fresh_item:
             finish_failure(job, "failed", "fresh_enrollment_changed")
@@ -127,7 +132,7 @@ def process(job, root, checkout, registry, telemetry=None, fresh=(), semgrep=Non
         except ValueError:
             finish_failure(job,"failed","checkpoint_integrity")
             return
-        with (telemetry.stage(job["id"],stage) if telemetry else nullcontext()):
+        with (telemetry.stage(job["id"],stage) if telemetry and not telemetry.failed else nullcontext()) as span:
             started = time.time()
             new = None
             secret_new = None
@@ -138,6 +143,8 @@ def process(job, root, checkout, registry, telemetry=None, fresh=(), semgrep=Non
                     batch = Path(tempfile.mkdtemp(prefix="scan-", dir=folder))
                     if scanner == "java_pair":
                         new, body = scan_java_pair(fresh_item, semgrep, batch, check, restricted)
+                    elif scanner == "bandit":
+                        new, body = fresh_bandit.scan(fresh_item, bandit, batch, check, restricted)
                     elif scanner == "semgrep":
                         new, body = fresh_semgrep.scan(fresh_item, semgrep, batch, check, restricted)
                     else:
@@ -169,7 +176,7 @@ def process(job, root, checkout, registry, telemetry=None, fresh=(), semgrep=Non
                 body = engine.grouping(report)
             elif stage == "investigate":
                 if engine.grouping(report) != {k:v for k,v in outputs["correlate"].items()
-                                               if k not in ("duration_ms","started_at")}:
+                                               if k not in ("duration_ms","started_at","telemetry")}:
                     raise ValueError("Correlation handoff differs")
                 local = fresh_item["checkout"] if fresh_item else None
                 if job["profile"].startswith("enrolled_"):
@@ -196,6 +203,8 @@ def process(job, root, checkout, registry, telemetry=None, fresh=(), semgrep=Non
                     body["ecosystem"]=outputs["collect"]["ecosystem"]["tools"]
             check()
             body.update(started_at=started,duration_ms=round((time.time()-started)*1000))
+            if span:
+                body["telemetry"] = span
             with store.database() as db:
                 db.execute("BEGIN IMMEDIATE")
                 current = queue.select_job(db,job["run"],job["id"])
@@ -219,7 +228,7 @@ def process(job, root, checkout, registry, telemetry=None, fresh=(), semgrep=Non
                 job = queue.select_job(db,job["run"],job["id"])
 
 
-def worker_catalog(db, fresh, semgrep=None):
+def worker_catalog(db, fresh, semgrep=None, telemetry=False, bandit=None):
     visible = []
     for item in fresh:
         try:
@@ -232,12 +241,15 @@ def worker_catalog(db, fresh, semgrep=None):
             continue
         if "gitleaks" in report["tools"]:
             continue
-        visible.append(scanner_row(item, semgrep))
+        row = scanner_row(item, semgrep, bandit)
+        if telemetry:
+            row["telemetry"] = True
+        visible.append(row)
     db.execute("INSERT OR REPLACE INTO fresh_worker VALUES(1,?,?)",
                (int(time.time()), json.dumps(visible)))
 
 
-def drain(root, checkout=None, *, registry=None, once=False, telemetry=None, fresh=(), semgrep=None):
+def drain(root, checkout=None, *, registry=None, once=False, telemetry=None, fresh=(), semgrep=None, bandit=None):
     root.mkdir(mode=0o700,parents=True,exist_ok=True)
     if root.is_symlink() or root.stat().st_mode & 0o077:
         raise ValueError("Private worker state directory required")
@@ -249,11 +261,12 @@ def drain(root, checkout=None, *, registry=None, once=False, telemetry=None, fre
         if os.getenv("APPSEC_FRESH_PMD") or fresh:
             with store.database() as db:
                 operations_api.schema(db)
-                worker_catalog(db, fresh, semgrep)
+                worker_catalog(db, fresh, semgrep, telemetry is not None and not telemetry.failed, bandit)
         count = 0
         while (job := claim()) is not None:
             try:
-                process(job,root,checkout,registry,telemetry,fresh,semgrep)
+                with (telemetry.job(job["id"]) if telemetry and not telemetry.failed else nullcontext()):
+                    process(job,root,checkout,registry,telemetry,fresh,semgrep,bandit)
             except Stopped:
                 pass
             except Exception as error:
@@ -275,13 +288,21 @@ if __name__ == "__main__":
     parser.add_argument("--public-checkout",type=Path)
     parser.add_argument("--registry",type=Path,help="Private operator-controlled repository enrollments")
     parser.add_argument("--watch",action="store_true")
-    parser.add_argument("--otel-file",type=Path,help="Optional new private local OpenTelemetry JSONL export")
+    exporter = parser.add_mutually_exclusive_group()
+    exporter.add_argument("--otel-file",type=Path,help="Optional new private local OpenTelemetry JSONL export")
+    exporter.add_argument("--otel", action="store_true", help="Create a private span log under the worker state")
     args = parser.parse_args()
     os.umask(0o077)
     telemetry=None
-    if args.otel_file:
+    if args.otel or args.otel_file:
         from app.audit_telemetry import Telemetry
-        telemetry=Telemetry(args.otel_file)
+        destination = args.otel_file
+        if args.otel:
+            args.state.mkdir(mode=0o700, parents=True, exist_ok=True)
+            if args.state.is_symlink() or args.state.stat().st_mode & 0o077:
+                raise ValueError("Private worker state directory required")
+            destination = Path(tempfile.mkdtemp(prefix="otel-", dir=args.state)) / "spans.jsonl"
+        telemetry = Telemetry(destination)
     fresh = fresh_pmd.catalog(os.getenv("APPSEC_FRESH_PMD"), lambda: None)
     try:
         semgrep = fresh_semgrep.runtime(os.getenv("APPSEC_FRESH_SEMGREP"))
@@ -289,8 +310,14 @@ if __name__ == "__main__":
         print("Semgrep disabled because the worker could not verify its runtime", flush=True)
         semgrep = None
     try:
+        bandit = fresh_bandit.runtime(os.getenv("APPSEC_FRESH_BANDIT"))
+    except (OSError, ValueError, TypeError):
+        print("Bandit disabled because the worker could not verify its runtime", flush=True)
+        bandit = None
+    try:
         while True:
-            drain(args.state,args.public_checkout,registry=args.registry,telemetry=telemetry,fresh=fresh,semgrep=semgrep)
+            drain(args.state,args.public_checkout,registry=args.registry,telemetry=telemetry,
+                  fresh=fresh,semgrep=semgrep,bandit=bandit)
             if not args.watch:
                 break
             time.sleep(2)

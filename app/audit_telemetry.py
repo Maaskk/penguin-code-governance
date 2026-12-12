@@ -23,6 +23,7 @@ class Telemetry:
                             raise ValueError("Telemetry budget exhausted")
                         c=s.context
                         row={"trace_id":f"{c.trace_id:032x}","span_id":f"{c.span_id:016x}",
+                             "parent_span_id":f"{s.parent.span_id:016x}" if s.parent else None,
                              "name":s.name,"start_ns":s.start_time,"end_ns":s.end_time,
                              "status":s.status.status_code.name,"attributes":dict(s.attributes)}
                         owner.file.write(json.dumps(row,separators=(",",":"))+"\n")
@@ -39,13 +40,23 @@ class Telemetry:
         self.tracer=self.provider.get_tracer("appsec.audit")
 
     @contextmanager
+    def job(self, job):
+        if not re.fullmatch(r"[a-f0-9]{32}", job):
+            raise ValueError("Invalid telemetry job")
+        with self.tracer.start_as_current_span("audit.job", attributes={"audit.job_id": job},
+                                               record_exception=False, set_status_on_exception=False):
+            yield
+
+    @contextmanager
     def stage(self,job,stage):
         from opentelemetry.trace import Status, StatusCode
         if stage not in STAGES or not re.fullmatch(r"[a-f0-9]{32}",job):
             raise ValueError("Invalid telemetry scope")
         span=self.tracer.start_span("audit."+stage,attributes={"audit.job_id":job,"audit.stage":stage})
         try:
-            yield
+            context = span.get_span_context()
+            yield {"name": span.name, "trace_id": f"{context.trace_id:032x}",
+                   "span_id": f"{context.span_id:016x}"}
         except BaseException:
             span.set_status(Status(StatusCode.ERROR))
             raise

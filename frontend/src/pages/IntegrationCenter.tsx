@@ -406,7 +406,7 @@ function OpItem({
         <Link className="button" to={readPath}>
           Open workspace
         </Link>
-      ) : enabled && (tool.id === "pmd" || tool.id === "semgrep") ? (
+      ) : enabled && ["pmd", "semgrep", "bandit"].includes(tool.id) ? (
         <Link className="button primary" to={auditPath}>
           {op.label}
         </Link>
