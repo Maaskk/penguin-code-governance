@@ -4,7 +4,7 @@ All routes are same-origin under `/api/operations/`. Preserve the existing authe
 
 | Route | Input and expected behavior |
 | --- | --- |
-| `GET connections.get` | `tool=defectdojo` or `tool=dependency-track`. Returns the display label, credential presence, last verified readback, and permitted repository mappings. No credentials or network addresses are returned. |
+| `GET connections.get` | `tool=defectdojo` or `tool=dependency-track`. Returns the display label, credential presence, last verified readback, permitted repository mappings, and `publishable_mappings` for the current reviewer. No credentials or network addresses are returned. |
 | `GET dojo.mapping` | Optional `mapping` from `connections.get`. Verifies the product type, product, engagement, and PMD SARIF test in DefectDojo. |
 | `GET dojo.findings` | Optional `mapping` and `offset`. Reads findings scoped to the mapped test. |
 | `GET dojo.reports` | Optional `mapping` and `offset`. Lists complete stored PMD attempts that can feed the selected test. |

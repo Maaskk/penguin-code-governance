@@ -85,6 +85,18 @@ export const OPERATIONS = {
     response: "product type, product, engagements, tests with external IDs",
     permission: "viewer",
   },
+  "dojo.reports": {
+    title: "Eligible PMD reports",
+    input: "approved DefectDojo mapping",
+    response: "completed PMD reports in the mapped repository",
+    permission: "viewer (scoped)",
+  },
+  "service.operations": {
+    title: "Integration receipts",
+    input: "integration kind and page offset",
+    response: "scoped publication and synchronization receipts",
+    permission: "viewer (scoped)",
+  },
   "dojo.publish": {
     title: "DefectDojo import / reimport",
     input:

@@ -320,16 +320,23 @@ def remote_string(row, key):
 
 
 @router.get("/connections.get")
-def connection(tool: str = Query(max_length=40)):
+def connection(request: Request, tool: str = Query(max_length=40)):
+    publisher = request.state.username if request.state.can_review else None
+    return connection_data(tool, publisher)
+
+
+def connection_data(tool, publisher=None):
     if tool == "hosted-models":
         return dict(label="No destination registered", credential_present=False,
-                    last_test=None, test_state="not_configured", api="Unavailable", mappings=[])
+                    last_test=None, test_state="not_configured", api="Unavailable", mappings=[],
+                    publishable_mappings=[])
     config, token, api = connection_state(tool)
     repos = repo_scope.get()
     visible = [row for row in config.mappings if repos is None or row.repo in repos] if config else []
     if not visible:
         return dict(label="No destination registered", credential_present=False,
-                    last_test=None, test_state="not_configured", api=api, mappings=[])
+                    last_test=None, test_state="not_configured", api=api, mappings=[],
+                    publishable_mappings=[])
     with database() as db:
         schema(db)
         checks = dict(db.execute("SELECT target,checked FROM vendor_check WHERE kind=?", (tool,)))
@@ -337,7 +344,8 @@ def connection(tool: str = Query(max_length=40)):
     return dict(label=config.label, credential_present=bool(token),
                 last_test=timestamp(epoch) if epoch else None,
                 test_state="verified_readback" if token and epoch else "configured" if token else "not_configured",
-                api=api, mappings=[{"id": row.id, "repo": row.repo} for row in visible])
+                api=api, mappings=[{"id": row.id, "repo": row.repo} for row in visible],
+                publishable_mappings=[row.id for row in visible if token and publisher in row.publishers])
 
 
 @router.get("/dojo.mapping")
@@ -364,7 +372,7 @@ def dojo_findings(mapping: str | None = Query(None, pattern=SLUG), offset: int =
 
 
 def vendor_status(tool):
-    result = connection(tool)
+    result = connection_data(tool)
     configured = bool(result["mappings"] and result["credential_present"])
     verified = configured and result["test_state"] == "verified_readback"
     return dict(availability="available" if verified else "unknown" if configured else "not_configured",

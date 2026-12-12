@@ -58,6 +58,23 @@ class ServiceConnections(unittest.TestCase):
                 self.assertEqual(rows[0]["components"], 3)
                 self.assertNotIn("private-upstream", json.dumps(rows))
 
+    def test_connection_only_advertises_scoped_publication_grant(self):
+        config = vendor.Dojo(origin=self.origin, label="Example", mappings=[self.mapping])
+        for repos, user, token, expected in (
+            (["example/java"], "reviewer", "token", ["java-pmd"]),
+            (["example/java"], "viewer", "token", []),
+            (["example/other"], "reviewer", "token", []),
+            (["example/java"], "reviewer", None, []),
+        ):
+            with self.subTest(repos=repos, user=user, configured=token is not None):
+                scope = store.repo_scope.set(repos)
+                try:
+                    with patch.object(vendor, "connection_state", return_value=(config, token, "API v2")):
+                        result = vendor.connection_data("defectdojo", user)
+                finally:
+                    store.repo_scope.reset(scope)
+                self.assertEqual(result["publishable_mappings"], expected)
+
     def test_prohibits_unprotected_remote_and_non_origin_urls(self):
         for origin in ("http://example.test", "https://user@example.test", "https://example.test/export", "https://example.test?a=1"):
             with self.subTest(origin=origin), self.assertRaises(ValueError):
