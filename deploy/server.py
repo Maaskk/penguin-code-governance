@@ -5,7 +5,6 @@ import urllib.request
 from pathlib import Path
 from typing import Literal
 from fastapi import FastAPI, HTTPException, Query, Request
-from starlette.middleware.trustedhost import TrustedHostMiddleware
 from urllib.parse import quote, urlsplit
 from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse
 from fastapi.exceptions import RequestValidationError
@@ -13,6 +12,7 @@ from fastapi.exception_handlers import request_validation_exception_handler
 from pydantic import BaseModel, Field
 from agents import markdown, sarif
 from accounts import authenticate
+from ingress import Ingress, public_host
 from starlette.concurrency import run_in_threadpool
 from store import database, read, repo_scope, scope_clause, secret_paths
 from workspace import router, Decision, save_event
@@ -36,9 +36,6 @@ app.include_router(pr_review_router)
 app.include_router(frontend_router)
 app.include_router(session_api.router)
 app.include_router(operations_api.router)
-
-
-app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1", "[::1]"])
 
 
 @app.exception_handler(RequestValidationError)
@@ -75,9 +72,10 @@ async def protect_review_writes(request: Request, call_next):
     public_operation = sessions and request.method == "POST" and operation in session_api.PUBLIC_OPERATIONS
     if request.method not in {"GET", "HEAD", "OPTIONS"}:
         origins = request.headers.getlist("origin")
+        browser_origin = getattr(request.state, "public_origin", str(request.base_url).rstrip("/"))
         if (request.headers.get("sec-fetch-site") == "cross-site"
                 or not allowed_write_origin(origins, request.headers.get("host"))
-                or ((cookie or public_operation) and origins != [str(request.base_url).rstrip("/")])):
+                or ((cookie or public_operation) and origins != [browser_origin])):
             return PlainTextResponse("Cross-origin review requests are disabled", status_code=403)
     if cookie:
         session = await run_in_threadpool(session_api.identity, cookie)
@@ -119,6 +117,10 @@ async def protect_review_writes(request: Request, call_next):
     response.headers["Cache-Control"] = "private, no-store"
     response.headers["X-Content-Type-Options"] = "nosniff"
     return response
+
+
+# Validate the raw Host before the middleware above can handle authentication.
+app.add_middleware(Ingress, hostname=public_host(os.getenv("APPSEC_PUBLIC_HOST")))
 
 
 def report_for(key=None):
