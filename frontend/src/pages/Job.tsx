@@ -423,7 +423,10 @@ export function Job() {
                       {humanize(j.inference)} inference
                     </span>
                     <span className="meta-chip">
-                      Report digest <Sha value={j.source_sha} n={10} />
+                      {j.profile.startsWith("fresh_pmd:")
+                        ? "Input digest"
+                        : "Report digest"}{" "}
+                      <Sha value={j.source_sha} n={10} />
                     </span>
                     <span className="meta-chip">Version {j.version}</span>
                   </div>
@@ -690,20 +693,37 @@ function StepBody({
       <>
         <div className="chip-row">
           {Object.entries((s.scanners || {}) as Record<string, any>).map(
-            ([tool, v]) => (
-              <span
-                key={tool}
-                className={
-                  "tool-chip " +
-                  (v.status === "complete" ? "tc-ok" : "tc-partial")
-                }
-                title={humanize(v.origin)}
-              >
-                <i aria-hidden="true" />
-                {tool}
-                <span className="chip-state">{humanize(v.status)}</span>
-              </span>
-            ),
+            ([tool, v]) => {
+              const pair = v.base && v.head ? [v.base, v.head] : undefined;
+              const status =
+                v.status ??
+                (pair
+                  ? pair.every(
+                      (side) =>
+                        side.exit_code === 0 &&
+                        side.artifact?.sha256 &&
+                        side.artifact?.issues?.length === 0,
+                    )
+                    ? "complete"
+                    : "incomplete"
+                  : undefined);
+              return (
+                <span
+                  key={tool}
+                  className={
+                    "tool-chip " +
+                    (status === "complete" ? "tc-ok" : "tc-partial")
+                  }
+                  title={humanize(
+                    v.origin ?? (pair ? v.head.origin : undefined),
+                  )}
+                >
+                  <i aria-hidden="true" />
+                  {tool}
+                  <span className="chip-state">{humanize(status)}</span>
+                </span>
+              );
+            },
           )}
         </div>
         {s.report_sha && (
