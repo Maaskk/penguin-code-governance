@@ -1,6 +1,7 @@
 """Scope-bound controls for new worker runs and integration status."""
 from datetime import datetime, timezone
 import json
+import os
 import re
 import time
 from typing import Literal
@@ -10,12 +11,18 @@ from fastapi import APIRouter, Header, HTTPException, Query, Request
 from pydantic import BaseModel, ConfigDict, Field
 
 import audit_jobs as queue
-from store import database, scope_clause
+from store import database, scope_clause, secret_paths
 from workspace import authorized_report, require_reviewer
 
 router = APIRouter(prefix="/api/operations")
 FRESH_PROFILE = "fresh_pmd"
-SCANNER_PROFILES = {"pmd": FRESH_PROFILE, "semgrep": "fresh_semgrep"}
+SCANNER_PROFILES = {
+    "pmd": FRESH_PROFILE,
+    "semgrep": "fresh_semgrep",
+    "java_pair": "fresh_java_pair",
+    "bandit": "fresh_bandit",
+}
+JAVA_PAIR_TOOLS = ("pmd", "semgrep")
 TOOLS = {
     "semgrep": "No native Semgrep runtime is enrolled in this worker.",
     "pmd": "Waiting for the local PMD worker and an approved Java revision pair.",
@@ -93,7 +100,16 @@ def eligible_entry(db, pair):
 def scanner_binding(entry, tool):
     if tool == "pmd":
         return entry["binding"]
-    return entry.get("semgrep", {}).get("binding")
+    if tool == "java_pair":
+        semgrep = scanner_binding(entry, "semgrep")
+        if semgrep and entry["binding"]:
+            return "java_pair:" + queue.digest([entry["binding"], semgrep])
+        return None
+    return entry.get(tool, {}).get("binding")
+
+
+def scanner_version(entry, tool):
+    return entry["version"] if tool == "pmd" else entry[tool]["version"]
 
 
 class Input(BaseModel):
@@ -107,7 +123,7 @@ class EnrollmentRequest(Input):
 
 class Preflight(Input):
     pair: str = Field(pattern=r"^[a-f0-9]{32}$")
-    tool: Literal["pmd", "semgrep"] = "pmd"
+    tool: Literal["pmd", "semgrep", "java_pair", "bandit"] = "pmd"
 
 
 class Start(Input):
@@ -166,11 +182,12 @@ def preflight(body: Preflight, request: Request):
             raise HTTPException(429, "Too many active preflights")
         db.execute("INSERT INTO fresh_preflights VALUES(?,?,?,?,?)",
                    (identifier, actor, body.pair, binding, now + 600))
+    tools = JAVA_PAIR_TOOLS if body.tool == "java_pair" else (body.tool,)
     return dict(id=identifier, version=1, repo=entry["repo"], base=entry["base"], head=entry["head"],
                 profile=SCANNER_PROFILES[body.tool], worker="ready", expires_at=stamp(now + 600),
                 inference="offline", external_cost=0, time_budget_seconds=600,
-                tools=[dict(tool=body.tool, version=entry["version"] if body.tool == "pmd"
-                            else entry["semgrep"]["version"], eligible=True, reason=None)])
+                tools=[dict(tool=tool, version=scanner_version(entry, tool), eligible=True, reason=None)
+                       for tool in tools])
 
 
 def start_fresh(body, request, key, requested_tool=None):
@@ -188,7 +205,10 @@ def start_fresh(body, request, key, requested_tool=None):
                         (body.preflight, actor)).fetchone()
         if not pf:
             raise HTTPException(404, "Preflight not found")
-        tool = "semgrep" if pf[1].startswith("semgrep:") else "pmd"
+        prefix, separator, _ = pf[1].partition(":")
+        tool = prefix if separator else "pmd"
+        if tool not in SCANNER_PROFILES:
+            raise HTTPException(409, "Invalid scanner preflight")
         if requested_tool is not None and requested_tool != tool:
             raise HTTPException(409, "Preflight belongs to a different scanner")
         match = db.execute("""SELECT f.pair,f.binding,j.id,j.run FROM fresh_runs f
@@ -233,9 +253,26 @@ def get_tool(tool, db):
             return dict(availability="not_configured", version=None, configured=False,
                         eligible=False, last_check=None, reason=exc.detail, allowed_actions=[])
     seen, rows = visible_catalog(db)
+    if tool == "otel" and time.time() - seen <= 30 and any(row.get("telemetry") is True for row in rows):
+        return dict(availability="available", configured=True, eligible=True, version=None,
+                    last_check=stamp(seen), reason=None, allowed_actions=["read_trace"])
+    if (tool == "mcp" and time.time() - seen <= 30
+            and "public_course_mcp" in os.getenv("APPSEC_COURSE_PROFILES", "").split(",")):
+        scope, arguments = scope_clause()
+        records = db.execute(f"""SELECT id,body FROM reports WHERE {scope} AND
+            json_extract(body,'$.repo')=? AND json_extract(body,'$.commit')=? ORDER BY rowid DESC""",
+                             (*arguments, *queue.PUBLIC))
+        for run, raw in records:
+            report = json.loads(raw)
+            try:
+                queue.validate_course_report(report, secret_paths(report, db))
+            except (OSError, ValueError):
+                continue
+            return dict(availability="available", configured=True, eligible=True, version=None,
+                        last_check=stamp(seen), reason=None, allowed_actions=["open_course"], run=run)
     enrolled = next((entry for entry in rows if scanner_binding(entry, tool)), None) if tool in SCANNER_PROFILES else None
     ready = bool(enrolled) and time.time() - seen <= 30
-    version = (enrolled["version"] if tool == "pmd" else enrolled["semgrep"]["version"]) if ready else None
+    version = scanner_version(enrolled, tool) if ready else None
     return dict(availability="available" if ready else "not_configured",
                 version=version, configured=ready, eligible=ready,
                 last_check=stamp(seen) if tool in SCANNER_PROFILES and seen else None,
@@ -257,7 +294,7 @@ class ToolStart(Start):
 @router.post("/tools.operation", status_code=202)
 def operate(body: ToolStart, request: Request, key: str | None = Header(None, alias="Idempotency-Key")):
     require_reviewer(request)
-    if body.tool not in SCANNER_PROFILES or body.op != "scan":
+    if body.tool not in SCANNER_PROFILES or body.tool not in TOOLS or body.op != "scan":
         raise HTTPException(503, "The selected tool operation is unavailable")
     return start_fresh(body, request, key, requested_tool=body.tool)
 
@@ -271,13 +308,17 @@ def history(tool: str = Query(max_length=40), offset: int = Query(0, ge=0, le=10
     with database() as db:
         schema(db)
         scope, parameters = scope_clause()
+        profiles = [SCANNER_PROFILES[tool]]
+        if tool in JAVA_PAIR_TOOLS:
+            profiles.append(SCANNER_PROFILES["java_pair"])
         rows = db.execute(f"""SELECT j.id,j.run,j.status,f.created,s.body,s.sha,last.body
             FROM fresh_runs f JOIN audit_jobs j ON j.id=f.id
             JOIN (SELECT id FROM reports WHERE {scope}) r ON r.id=j.run
             LEFT JOIN audit_steps s ON s.job=j.id AND s.position=0
             LEFT JOIN audit_steps last ON last.job=j.id AND last.position=j.cursor-1
-            WHERE instr(j.profile, ?) = 1
-            ORDER BY f.created DESC,j.id DESC LIMIT 30 OFFSET ?""", (*parameters, SCANNER_PROFILES[tool] + ":", offset))
+            WHERE substr(j.profile,1,instr(j.profile,':')-1) IN (SELECT value FROM json_each(?))
+            ORDER BY f.created DESC,j.id DESC LIMIT 30 OFFSET ?""",
+            (*parameters, json.dumps(profiles), offset))
         result = []
         for job, run, state, created, body, receipt, last in rows:
             collect, final = json.loads(body) if body else {}, json.loads(last) if last else {}

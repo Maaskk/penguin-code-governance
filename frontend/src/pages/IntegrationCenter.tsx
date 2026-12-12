@@ -14,7 +14,7 @@ import { NotFound, useTitle } from "../Shell";
 import { Empty, KV, PageHeader, Section, Tabs } from "../ui/kit";
 import { Icon } from "../ui/icons";
 import { Contract, StatusPill } from "../ui/ops";
-import { jobPath } from "../lib/query";
+import { jobPath, runPath } from "../lib/query";
 import { Integrations as JobIntegrations } from "./Governance";
 import {
   Publication,
@@ -30,6 +30,7 @@ interface ToolStatus {
   last_check: string | null;
   reason: string | null;
   allowed_actions: string[];
+  run?: string;
 }
 interface OpRow {
   id: string;
@@ -385,11 +386,13 @@ function OpItem({
     : status?.reason;
   const auditPath = "/audits/new?tool=" + encodeURIComponent(tool.id);
   const readPath =
-    tool.id === "mcp" || tool.id === "otel"
-      ? "/scans"
-      : tool.id === "github-ci"
-        ? "/pull-requests"
-        : undefined;
+    tool.id === "mcp" && status?.run
+      ? runPath(status.run, "jobs")
+      : tool.id === "otel"
+        ? "/scans"
+        : tool.id === "github-ci"
+          ? "/pull-requests"
+          : undefined;
   return (
     <li className="op-item">
       <div className="op-main">
@@ -403,7 +406,7 @@ function OpItem({
         <Link className="button" to={readPath}>
           Open workspace
         </Link>
-      ) : enabled && (tool.id === "pmd" || tool.id === "semgrep") ? (
+      ) : enabled && ["pmd", "semgrep", "bandit"].includes(tool.id) ? (
         <Link className="button primary" to={auditPath}>
           {op.label}
         </Link>

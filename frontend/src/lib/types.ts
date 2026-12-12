@@ -223,6 +223,7 @@ export interface CourseReceipt {
 
 export interface StageBase {
   course?: CourseReceipt;
+  telemetry?: { name: string; trace_id: string; span_id: string };
   agent?: string;
   started_at?: number;
   duration_ms?: number;

@@ -50,8 +50,9 @@ def catalog(config, check):
                 or not isinstance(item["run"], str) or not re.fullmatch(r"[a-f0-9]{20,64}", item["run"])):
             raise ValueError("Invalid enrolled identity")
         _entry({**{k: item[k] for k in ("repo", "checkout", "head", "base", "paths")}, "bandit_image": None})
-        if item["base"] == item["head"] or any(not path.endswith(".java") for path in item["paths"]):
-            raise ValueError("Distinct approved Java revisions required")
+        suffixes = {Path(path).suffix for path in item["paths"]}
+        if item["base"] == item["head"] or suffixes not in ({".java"}, {".py"}):
+            raise ValueError("Distinct approved revisions with one supported language required")
         identifier = hashlib.sha256(f'{item["repo_id"]}:{item["base"]}:{item["head"]}'.encode()).hexdigest()[:32]
         entries.append(dict(item, id=identifier, version=VERSION, runtime=str(runner),
                             runtime_sha256=hash_source.hexdigest(), rules_sha256=hashfile(RULES)))

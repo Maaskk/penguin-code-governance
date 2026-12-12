@@ -25,10 +25,18 @@ interface Preflight {
   base: string;
   head: string;
   worker: string;
+  profile: string;
   expires_at: string;
   time_budget_seconds: number;
-  tools: { tool: string; version: string }[];
+  tools: { tool: keyof typeof AUDIT_SCANNERS; version: string }[];
 }
+
+const AUDIT_SCANNERS = {
+  pmd: { label: "PMD", profile: "fresh_pmd" },
+  semgrep: { label: "Semgrep", profile: "fresh_semgrep" },
+  java_pair: { label: "PMD + Semgrep", profile: "fresh_java_pair" },
+  bandit: { label: "Bandit", profile: "fresh_bandit" },
+} as const;
 
 export function NewAudit() {
   useTitle("New audit");
@@ -37,8 +45,14 @@ export function NewAudit() {
   const navigate = useNavigate();
   const pairs = useContract<Pair[]>("enrollments.list");
   const [pending, setPending] = useState(false);
-  const tool = params.get("tool") === "semgrep" ? "semgrep" : "pmd";
-  const toolName = tool === "semgrep" ? "Semgrep" : "PMD";
+  const selection = params.get("tool");
+  const tool =
+    selection === "semgrep" ||
+    selection === "java_pair" ||
+    selection === "bandit"
+      ? selection
+      : "pmd";
+  const scanner = AUDIT_SCANNERS[tool];
   const [error, setError] = useState("");
   const [consent, setConsent] = useState(false);
   const [preflight, setPreflight] = useState<Preflight>();
@@ -55,7 +69,7 @@ export function NewAudit() {
     preflight.base === selected.base &&
     preflight.head === selected.head &&
     preflight.repo === selected.repo &&
-    preflight.tools.some((entry) => entry.tool === tool)
+    preflight.profile === scanner.profile
       ? preflight
       : undefined;
 
@@ -86,17 +100,18 @@ export function NewAudit() {
     setPending(true);
     setError("");
     try {
-      const job = params.has("tool")
-        ? await runContract<AuditJob>(
-            "tools.operation",
-            { preflight: confirmed.id, consent, tool, op: "scan" },
-            key.current,
-          )
-        : await runContract<AuditJob>(
-            "audit.startFresh",
-            { preflight: confirmed.id, consent },
-            key.current,
-          );
+      const job =
+        params.has("tool") && tool !== "java_pair"
+          ? await runContract<AuditJob>(
+              "tools.operation",
+              { preflight: confirmed.id, consent, tool, op: "scan" },
+              key.current,
+            )
+          : await runContract<AuditJob>(
+              "audit.startFresh",
+              { preflight: confirmed.id, consent },
+              key.current,
+            );
       navigate(jobPath(job.run, job.id));
     } catch (e) {
       setError(contractError(e));
@@ -183,17 +198,22 @@ export function NewAudit() {
                   setParams(next);
                 }}
               >
-                <option value="pmd">PMD</option>
-                {(selected.tools?.includes("semgrep") ||
-                  tool === "semgrep") && (
-                  <option value="semgrep">Semgrep</option>
-                )}
+                {Object.entries(AUDIT_SCANNERS)
+                  .filter(
+                    ([id]) =>
+                      id === tool || (selected.tools ?? ["pmd"]).includes(id),
+                  )
+                  .map(([id, entry]) => (
+                    <option key={id} value={id}>
+                      {entry.label}
+                    </option>
+                  ))}
               </select>
             </label>
           )}
           {selected?.tools && !selected.tools.includes(tool) && (
             <p className="small muted">
-              {toolName} is unavailable for this pair.
+              {scanner.label} is unavailable for this pair.
             </p>
           )}
           <div className="agent-strip" aria-label="Agent pipeline">
@@ -230,9 +250,7 @@ export function NewAudit() {
                 {confirmed.tools
                   .map(
                     (tool) =>
-                      (tool.tool === "semgrep" ? "Semgrep" : "PMD") +
-                      " " +
-                      tool.version,
+                      AUDIT_SCANNERS[tool.tool].label + " " + tool.version,
                   )
                   .join(", ")}{" "}
                 · Offline · No external cost

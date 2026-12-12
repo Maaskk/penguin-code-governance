@@ -43,7 +43,16 @@ import "./run.css";
 function freshScanner(profile: string) {
   if (profile.startsWith("fresh_pmd:")) return "PMD";
   if (profile.startsWith("fresh_semgrep:")) return "Semgrep";
+  if (profile.startsWith("fresh_java_pair:")) return "PMD + Semgrep";
+  if (profile.startsWith("fresh_bandit:")) return "Bandit";
   return undefined;
+}
+
+function profileName(profile: string) {
+  const scanner = freshScanner(profile);
+  if (scanner) return `Fresh ${scanner} audit`;
+  if (profile.startsWith("public_course_mcp:")) return "Public course MCP";
+  return humanize(profile);
 }
 
 export const STAGES = [
@@ -140,10 +149,9 @@ export function LaunchJob({
     (job) => job.profile === profile && job.inference === "offline",
   );
   if (!ws.can_review) return null;
-  async function submit(e: FormEvent) {
-    e.preventDefault();
+  async function start(fresh = false) {
     if (busy || !profile || !available.includes(profile) || !jobs.data) return;
-    if (existing) {
+    if (existing && !fresh) {
       navigate(jobPath(run, existing.id));
       return;
     }
@@ -152,7 +160,7 @@ export function LaunchJob({
     try {
       const job = await post<AuditJob>(
         `/api/workspace/${enc(run)}/audit-jobs`,
-        { profile, inference: "offline" },
+        { profile, inference: "offline", ...(fresh ? { fresh: true } : {}) },
       );
       navigate(jobPath(run, job.id));
     } catch (err) {
@@ -171,7 +179,10 @@ export function LaunchJob({
   return (
     <form
       className="ov-card launch-card"
-      onSubmit={submit}
+      onSubmit={(event: FormEvent) => {
+        event.preventDefault();
+        void start();
+      }}
       aria-label="Start an audit job"
     >
       <header className="ov-head">
@@ -250,6 +261,15 @@ export function LaunchJob({
       )}
       {error && <Problem error={error} context="this audit job" />}
       <div className="launch-foot">
+        {profile === "public_course_mcp" && existing && (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => void start(true)}
+          >
+            Run MCP again
+          </button>
+        )}
         <button
           className="primary"
           disabled={
@@ -323,11 +343,7 @@ function JobList({ run, res }: { run: string; res: Resource<AuditJob[]> }) {
                           {j.id.slice(0, 12)}
                         </Link>
                       </td>
-                      <td>
-                        {freshScanner(j.profile)
-                          ? `Fresh ${freshScanner(j.profile)} audit`
-                          : humanize(j.profile)}
-                      </td>
+                      <td>{profileName(j.profile)}</td>
                       <td>
                         <span className={"inf-pill inf-" + j.inference}>
                           {humanize(j.inference)}
@@ -420,10 +436,7 @@ export function Job() {
                   <div className="page-meta">
                     <State value={j.status} />
                     <span className="meta-chip">
-                      <Icon name="file" size={12} />{" "}
-                      {freshScanner(j.profile)
-                        ? `Fresh ${freshScanner(j.profile)} audit`
-                        : humanize(j.profile)}
+                      <Icon name="file" size={12} /> {profileName(j.profile)}
                     </span>
                     <span className={"inf-pill inf-" + j.inference}>
                       {humanize(j.inference)} inference
@@ -625,6 +638,19 @@ export function TraceView({ trace, run }: { trace: JobTrace; run: string }) {
               </header>
               <div className="trace-body">
                 <StepBody stage={s.key} step={step} run={run} />
+                {step.telemetry && (
+                  <div className="fact-row" aria-label="OpenTelemetry span">
+                    <Fact label="Span" value={step.telemetry.name} />
+                    <Fact
+                      label="Trace ID"
+                      value={<Sha value={step.telemetry.trace_id} />}
+                    />
+                    <Fact
+                      label="Span ID"
+                      value={<Sha value={step.telemetry.span_id} />}
+                    />
+                  </div>
+                )}
               </div>
               <Json value={step} summary="Stage checkpoint JSON" />
             </section>

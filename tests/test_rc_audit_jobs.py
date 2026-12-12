@@ -86,7 +86,7 @@ class AuditJobs(unittest.TestCase):
     def test_fresh_preflight_binds_scanner_and_repository(self):
         pair = "a" * 32
         entry = dict(id=pair, run=self.run, repo_id=1, repo="team/repo",
-                     base="b" * 40, head="a" * 40, version="7.10.0")
+                     base="b" * 40, head="a" * 40, version="7.10.0", paths=["Example.java"])
         runtime = dict(version="1.188.0", runtime_sha256="2" * 64)
         operations = "/api/operations/"
         with store.database() as db:
@@ -109,6 +109,55 @@ class AuditJobs(unittest.TestCase):
         self.assertEqual(self.request("GET", operations + "tools.history?tool=pmd").json(), [])
         self.assertEqual(len(self.request("GET", operations + "tools.history?tool=semgrep").json()), 1)
         self.assertEqual(self.request("GET", operations + "tools.history?tool=semgrep", "other").json(), [])
+
+    def test_paired_java_preflight_requires_both_scanners(self):
+        pair = "a" * 32
+        entry = dict(id=pair, run=self.run, repo_id=1, repo="team/repo",
+                     base="b" * 40, head="a" * 40, version="7.10.0", paths=["Example.java"])
+        runtime = dict(version="1.188.0", runtime_sha256="2" * 64)
+        operations = "/api/operations/"
+        path = operations + "audit.preflight"
+        selection = {"pair": pair, "tool": "java_pair"}
+        with store.database() as db:
+            audit_worker.operations_api.schema(db)
+            audit_worker.worker_catalog(db, [entry])
+        self.assertEqual(self.request("POST", path, json=selection).status_code, 503)
+        with store.database() as db:
+            audit_worker.worker_catalog(db, [entry], runtime)
+        preflight = self.request("POST", path, json=selection).raise_for_status().json()
+        self.assertEqual([tool["tool"] for tool in preflight["tools"]], ["pmd", "semgrep"])
+        self.assertEqual(preflight["profile"], "fresh_java_pair")
+        payload = dict(preflight=preflight["id"], consent=True)
+        key = {"Idempotency-Key": "8" * 32}
+        start = operations + "audit.startFresh"
+        with store.database() as db:
+            audit_worker.worker_catalog(db, [entry], dict(runtime, runtime_sha256="3" * 64))
+        self.assertEqual(self.request("POST", start, json=payload, headers=key).status_code, 409)
+        fresh = self.request("POST", path, json=selection).raise_for_status().json()
+        result = self.request("POST", start, json=dict(payload, preflight=fresh["id"]), headers=key)
+        self.assertEqual(result.status_code, 202)
+        for tool in ("pmd", "semgrep"):
+            history = self.request("GET", operations + "tools.history?tool=" + tool).json()
+            self.assertEqual([row["id"] for row in history], [result.json()["id"]])
+
+    def test_python_enrollment_does_not_advertise_java_scanners(self):
+        pair = "a" * 32
+        entry = dict(id=pair, run=self.run, repo_id=1, repo="team/repo",
+                     base="b" * 40, head="a" * 40, version="7.10.0", paths=["example.py"])
+        runtime = dict(version="1.9.4", runtime_sha256="2" * 64)
+        operations = "/api/operations/"
+        with store.database() as db:
+            audit_worker.operations_api.schema(db)
+            audit_worker.worker_catalog(db, [entry], bandit=runtime, telemetry=True)
+        view, = self.request("GET", operations + "enrollments.list").json()
+        self.assertEqual(view["tools"], ["bandit"])
+        self.assertEqual(view["version"], "1.9.4")
+        status = self.request("GET", operations + "tools.status?tool=otel").json()
+        self.assertEqual(status["allowed_actions"], ["read_trace"])
+        path = operations + "audit.preflight"
+        self.assertEqual(self.request("POST", path, json={"pair": pair}).status_code, 503)
+        plan = self.request("POST", path, json={"pair": pair, "tool": "bandit"}).raise_for_status().json()
+        self.assertEqual(plan["tools"][0]["version"], "1.9.4")
 
     def test_uncertain_model_and_timeout(self):
         job = self.create()
