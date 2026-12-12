@@ -1,0 +1,285 @@
+"""Scope-bound controls for new worker runs and integration status."""
+from datetime import datetime, timezone
+import json
+import re
+import time
+from uuid import uuid4
+
+from fastapi import APIRouter, Header, HTTPException, Query, Request
+from pydantic import BaseModel, ConfigDict, Field
+
+import audit_jobs as queue
+from store import database, scope_clause
+from workspace import authorized_report, require_reviewer
+
+router = APIRouter(prefix="/api/operations")
+FRESH_PROFILE = "fresh_pmd"
+TOOLS = {
+    "semgrep": "No native Semgrep runtime is enrolled in this worker.",
+    "pmd": "Waiting for the local PMD worker and an approved Java revision pair.",
+    "bandit": "No approved Python revision pair and Bandit runtime are enrolled.",
+    "codeql": "Requires an approved database, licensed runtime and explicit enrollment.",
+    "gitleaks": "Requires a separately authorized secret-only workflow.",
+    "spotbugs": "Requires an approved precompiled artifact and pinned runtime.",
+    "trivy": "Requires an approved artifact, scan mode and versioned database.",
+    "syft": "Requires an approved SBOM source and worker runtime.",
+    "osv": "Requires an approved lockfile and offline advisory database.",
+    "dependency-track": "No workspace connection and project mapping are registered.",
+    "checkov": "Requires an approved IaC scope and worker runtime.",
+    "zizmor": "Requires an approved workflow scope and worker runtime.",
+    "github-ci": "Use the existing PR workspace for authorized pipeline evidence.",
+    "defectdojo": "No workspace connection and test mapping are registered.",
+    "opa": "Requires a sealed input, pinned policy and worker runtime.",
+    "cosign": "Requires an approved digest and verification policy.",
+    "scorecard": "The isolated Scorecard workflow has no registered workspace runner.",
+    "zap": "No passive, explicitly approved disposable target is enrolled.",
+    "otel": "The stage trace is available on each job. No telemetry exporter is exposed here.",
+    "mcp": "Open the eligible public course snapshot and select Public course MCP.",
+    "code-action": "No isolated analytics guest is installed on this server.",
+    "hosted-models": "No consent-bound provider and budget are registered.",
+    "optional-models": "No optional provider is enrolled for this workspace.",
+    "scopeforge": "No tool interface or license has been supplied."
+}
+
+
+def stamp(epoch):
+    return datetime.fromtimestamp(epoch, timezone.utc).isoformat()
+
+
+def schema(db):
+    queue.schema(db)
+    db.execute("""CREATE TABLE IF NOT EXISTS fresh_worker (
+        id INTEGER PRIMARY KEY CHECK(id=1), seen INTEGER NOT NULL, catalog TEXT NOT NULL)""")
+    db.execute("""CREATE TABLE IF NOT EXISTS fresh_preflights (
+        id TEXT PRIMARY KEY, actor TEXT NOT NULL, pair TEXT NOT NULL, binding TEXT NOT NULL,
+        expires INTEGER NOT NULL)""")
+    db.execute("""CREATE TABLE IF NOT EXISTS fresh_runs (
+        id TEXT PRIMARY KEY, actor TEXT NOT NULL, pair TEXT NOT NULL, binding TEXT NOT NULL,
+        idem TEXT NOT NULL, created INTEGER NOT NULL, UNIQUE(actor,idem))""")
+    db.execute("""CREATE TABLE IF NOT EXISTS enrollment_requests (
+        id TEXT PRIMARY KEY, actor TEXT NOT NULL, repository_id INTEGER NOT NULL,
+        note TEXT NOT NULL, created INTEGER NOT NULL, UNIQUE(actor,repository_id))""")
+
+
+def visible_catalog(db):
+    row = db.execute("SELECT seen,catalog FROM fresh_worker WHERE id=1").fetchone()
+    if not row:
+        return 0, []
+    result = []
+    for entry in json.loads(row[1]):
+        try:
+            report = authorized_report(db, entry["run"])
+        except HTTPException as exc:
+            if exc.status_code != 404:
+                raise
+            continue
+        if (report["repo"], report["commit"]) == (entry["repo"], entry["head"]):
+            result.append(entry)
+    return row[0], result
+
+
+def eligible_entry(db, pair):
+    seen, catalog = visible_catalog(db)
+    entry = next((item for item in catalog if item["id"] == pair), None)
+    if not entry:
+        raise HTTPException(404, "Approved revision pair not found in your scope")
+    if int(time.time()) - seen > 30:
+        raise HTTPException(503, "The scanner worker has not checked in")
+    return entry
+
+
+class Input(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class EnrollmentRequest(Input):
+    repository_id: int = Field(gt=0, le=9_007_199_254_740_991)
+    note: str = Field(default="", max_length=500)
+
+
+class Preflight(Input):
+    pair: str = Field(pattern=r"^[a-f0-9]{32}$")
+
+
+class Start(Input):
+    preflight: str = Field(pattern=r"^[a-f0-9]{32}$")
+    consent: bool
+
+
+@router.get("/enrollments.list")
+def enrollments(q: str = Query("", max_length=100), offset: int = Query(0, ge=0, le=1000)):
+    with database() as db:
+        schema(db)
+        seen, rows = visible_catalog(db)
+        ready = int(time.time()) - seen <= 30
+        visible = [dict(id=e["id"], repo_id=e["repo_id"], repo=e["repo"], run=e["run"],
+                        base=e["base"], head=e["head"], version=e["version"], ready=ready)
+                   for e in rows if q.casefold() in e["repo"].casefold()]
+    return visible[offset:offset + 30]
+
+
+@router.post("/enrollments.request")
+def request_enrollment(body: EnrollmentRequest, request: Request):
+    require_reviewer(request)
+    actor = request.state.username
+    with database() as db:
+        schema(db)
+        db.execute("BEGIN IMMEDIATE")
+        existing = db.execute("SELECT id FROM enrollment_requests WHERE actor=? AND repository_id=?",
+                              (actor, body.repository_id)).fetchone()
+        if existing:
+            return {"id": existing[0], "state": "pending_approval"}
+        if db.execute("SELECT count(*) FROM enrollment_requests WHERE actor=?", (actor,)).fetchone()[0] >= 30:
+            raise HTTPException(429, "Enrollment request limit reached")
+        identifier = uuid4().hex
+        db.execute("INSERT INTO enrollment_requests VALUES(?,?,?,?,?)",
+                   (identifier, actor, body.repository_id, body.note.strip(), int(time.time())))
+        return {"id": identifier, "state": "pending_approval"}
+
+
+@router.post("/audit.preflight")
+def preflight(body: Preflight, request: Request):
+    require_reviewer(request)
+    actor = request.state.username
+    now = int(time.time())
+    identifier = uuid4().hex
+    with database() as db:
+        schema(db)
+        db.execute("BEGIN IMMEDIATE")
+        entry = eligible_entry(db, body.pair)
+        db.execute("DELETE FROM fresh_preflights WHERE expires<=?", (now - 86400,))
+        if db.execute("SELECT count(*) FROM fresh_preflights WHERE actor=? AND expires>?",
+                      (actor, now)).fetchone()[0] >= 30:
+            raise HTTPException(429, "Too many active preflights")
+        db.execute("INSERT INTO fresh_preflights VALUES(?,?,?,?,?)",
+                   (identifier, actor, body.pair, entry["binding"], now + 600))
+    return dict(id=identifier, version=1, repo=entry["repo"], base=entry["base"], head=entry["head"],
+                profile=FRESH_PROFILE, worker="ready", expires_at=stamp(now + 600),
+                inference="offline", external_cost=0, time_budget_seconds=600,
+                tools=[dict(tool="pmd", version=entry["version"], eligible=True, reason=None)])
+
+
+def start_fresh(body, request, key):
+    require_reviewer(request)
+    if not body.consent:
+        raise HTTPException(422, "Confirm the selected scope before starting")
+    if not key or not re.fullmatch(r"[a-f0-9-]{32,36}", key):
+        raise HTTPException(422, "A valid Idempotency-Key is required")
+    actor = request.state.username
+    now = int(time.time())
+    with database() as db:
+        schema(db)
+        db.execute("BEGIN IMMEDIATE")
+        pf = db.execute("SELECT pair,binding,expires FROM fresh_preflights WHERE id=? AND actor=?",
+                        (body.preflight, actor)).fetchone()
+        if not pf:
+            raise HTTPException(404, "Preflight not found")
+        match = db.execute("""SELECT f.pair,f.binding,j.id,j.run FROM fresh_runs f
+            JOIN audit_jobs j ON j.id=f.id WHERE f.actor=? AND f.idem=?""", (actor, key)).fetchone()
+        if match:
+            if tuple(match[:2]) != tuple(pf[:2]):
+                raise HTTPException(409, "Idempotency key belongs to a different scope")
+            authorized_report(db, match[3])
+            return dict(queue.select_job(db, match[3], match[2]), duplicate=True)
+        if pf[2] <= now:
+            raise HTTPException(409, "Preflight expired. Check the scope again.")
+        entry = eligible_entry(db, pf[0])
+        if entry["binding"] != pf[1]:
+            raise HTTPException(409, "Enrollment changed. Check the scope again.")
+        if db.execute("SELECT count(*) FROM audit_jobs WHERE status IN ('queued','running')").fetchone()[0] >= 32:
+            raise HTTPException(429, "Audit queue is full")
+        if db.execute("SELECT count(*) FROM fresh_runs WHERE actor=? AND created>?",
+                      (actor, now - 3600)).fetchone()[0] >= 12:
+            raise HTTPException(429, "Fresh audit limit reached. Try again later.")
+        job = uuid4().hex
+        source = queue.digest(authorized_report(db, entry["run"]))
+        db.execute("INSERT INTO audit_jobs VALUES(?,?,?,'offline','queued',0,?,NULL,NULL,0,?)",
+                   (job, entry["run"], FRESH_PROFILE + ":" + job, now + 600, source))
+        db.execute("INSERT INTO fresh_runs VALUES(?,?,?,?,?,?)", (job, actor, pf[0], pf[1], key, now))
+        return dict(queue.select_job(db, entry["run"], job), duplicate=False)
+
+
+@router.post("/audit.startFresh", status_code=202)
+def start(body: Start, request: Request, key: str | None = Header(None, alias="Idempotency-Key")):
+    return start_fresh(body, request, key)
+
+
+def get_tool(tool, db):
+    if tool not in TOOLS:
+        raise HTTPException(404, "Unknown tool")
+    seen, rows = visible_catalog(db)
+    ready = tool == "pmd" and bool(rows) and time.time() - seen <= 30
+    return dict(availability="available" if ready else "not_configured",
+                version=rows[0]["version"] if ready else None, configured=ready, eligible=ready,
+                last_check=stamp(seen) if tool == "pmd" and seen else None,
+                reason=None if ready else TOOLS[tool], allowed_actions=["scan"] if ready else [])
+
+
+@router.get("/tools.status")
+def status(tool: str | None = Query(None, max_length=40)):
+    with database() as db:
+        schema(db)
+        return get_tool(tool, db) if tool else {key: get_tool(key, db) for key in TOOLS}
+
+
+class ToolStart(Start):
+    tool: str = Field(max_length=40)
+    op: str = Field(max_length=40)
+
+
+@router.post("/tools.operation", status_code=202)
+def operate(body: ToolStart, request: Request, key: str | None = Header(None, alias="Idempotency-Key")):
+    require_reviewer(request)
+    if (body.tool, body.op) != ("pmd", "scan"):
+        raise HTTPException(503, "The selected tool operation is unavailable")
+    return start_fresh(body, request, key)
+
+
+@router.get("/tools.history")
+def history(tool: str = Query(max_length=40), offset: int = Query(0, ge=0, le=1000)):
+    if tool not in TOOLS:
+        raise HTTPException(404, "Unknown tool")
+    if tool != "pmd":
+        return []
+    with database() as db:
+        schema(db)
+        scope, parameters = scope_clause()
+        rows = db.execute(f"""SELECT j.id,j.run,j.status,f.created,s.body,s.sha,last.body
+            FROM fresh_runs f JOIN audit_jobs j ON j.id=f.id
+            JOIN (SELECT id FROM reports WHERE {scope}) r ON r.id=j.run
+            LEFT JOIN audit_steps s ON s.job=j.id AND s.position=0
+            LEFT JOIN audit_steps last ON last.job=j.id AND last.position=j.cursor-1
+            ORDER BY f.created DESC,j.id DESC LIMIT 30 OFFSET ?""", (*parameters, offset))
+        result = []
+        for job, run, state, created, body, receipt, last in rows:
+            collect, final = json.loads(body) if body else {}, json.loads(last) if last else {}
+            end = (final.get("started_at", created) + final.get("duration_ms", 0) / 1000
+                   if state == "review_ready" else None)
+            result.append(dict(id=job, run=run, op="scan", state=state, scope=authorized_report(db, run)["repo"],
+                               started=stamp(collect.get("started_at", created)),
+                               finished=stamp(end) if end is not None else None, receipt=receipt))
+        return result
+
+
+@router.get("/connections.get")
+def connection(tool: str = Query(max_length=40)):
+    if tool not in {"defectdojo", "dependency-track", "hosted-models"}:
+        raise HTTPException(404, "Unknown connection")
+    return dict(label="No destination registered", credential_present=False, last_test=None,
+                test_state="not_configured", api="Unavailable", reason=TOOLS[tool])
+
+
+@router.get("/dojo.mapping")
+@router.get("/dojo.findings")
+@router.get("/dtrack.projects")
+def require_connection(request: Request):
+    destination = "defectdojo" if "/dojo." in request.url.path else "dependency-track"
+    raise HTTPException(503, TOOLS[destination])
+
+
+@router.post("/dojo.publish")
+@router.post("/dtrack.sync")
+@router.post("/model.dispatch")
+def external_operation(request: Request):
+    require_reviewer(request)
+    raise HTTPException(503, "This installation has no approved destination, grant and budget for the requested operation")

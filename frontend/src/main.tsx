@@ -22,7 +22,17 @@ import { PullRequests, PullRequestDetail } from "./pages/PullRequests";
 import { Agents } from "./pages/Agents";
 import { Intelligence } from "./pages/Intelligence";
 import { Dependencies } from "./pages/Dependencies";
-import { Integrations, Policy, Reports, Research } from "./pages/Governance";
+import { Policy, Reports, Research } from "./pages/Governance";
+import { IntegrationCenter, ToolDetail } from "./pages/IntegrationCenter";
+import { NewAudit } from "./pages/NewAudit";
+import { Account, Team } from "./pages/Account";
+import {
+  AcceptInvite,
+  ForgotPassword,
+  Login,
+  ResetPassword,
+} from "./pages/Auth";
+import "./ui/ops.css";
 import { Settings } from "./pages/Settings";
 import "@fontsource/ibm-plex-sans/400.css";
 import "@fontsource/ibm-plex-sans/500.css";
@@ -45,6 +55,10 @@ createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <BrowserRouter basename="/workspace/app">
       <Routes>
+        <Route path="login" element={<Login />} />
+        <Route path="accept-invite" element={<AcceptInvite />} />
+        <Route path="forgot-password" element={<ForgotPassword />} />
+        <Route path="reset-password" element={<ResetPassword />} />
         <Route element={<Shell />}>
           <Route index element={<Entry />} />
           <Route path="inbox" element={<Inbox />} />
@@ -65,7 +79,11 @@ createRoot(document.getElementById("root")!).render(
           <Route path="dependencies" element={<Dependencies />} />
           <Route path="research" element={<Research />} />
           <Route path="reports" element={<Reports />} />
-          <Route path="integrations" element={<Integrations />} />
+          <Route path="integrations" element={<IntegrationCenter />} />
+          <Route path="integrations/tools/:tool" element={<ToolDetail />} />
+          <Route path="audits/new" element={<NewAudit />} />
+          <Route path="account" element={<Account />} />
+          <Route path="settings/team" element={<Team />} />
           <Route path="policy" element={<Policy />} />
           <Route path="settings" element={<Settings />} />
           <Route path="*" element={<NotFound />} />

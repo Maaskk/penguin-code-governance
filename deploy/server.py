@@ -6,8 +6,10 @@ from pathlib import Path
 from typing import Literal
 from fastapi import FastAPI, HTTPException, Query, Request
 from starlette.middleware.trustedhost import TrustedHostMiddleware
-from urllib.parse import urlsplit
-from fastapi.responses import HTMLResponse, PlainTextResponse
+from urllib.parse import quote, urlsplit
+from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse
+from fastapi.exceptions import RequestValidationError
+from fastapi.exception_handlers import request_validation_exception_handler
 from pydantic import BaseModel, Field
 from agents import markdown, sarif
 from accounts import authenticate
@@ -20,7 +22,9 @@ from product_review_api import router as product_review_router
 from pr_api import router as pr_review_router
 
 from audit_jobs import router as audit_router
-from frontend_bundle import PREFIX as REACT_PREFIX, router as frontend_router
+from frontend_bundle import ASSET, PREFIX as REACT_PREFIX, router as frontend_router
+import session_api
+import operations_api
 
 app=FastAPI(title="Security review workspace")
 app.include_router(router)
@@ -30,9 +34,18 @@ app.include_router(catalog_router)
 app.include_router(product_review_router)
 app.include_router(pr_review_router)
 app.include_router(frontend_router)
+app.include_router(session_api.router)
+app.include_router(operations_api.router)
 
 
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1", "[::1]"])
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_error(request: Request, error: RequestValidationError):
+    if request.url.path.startswith("/api/operations/"):
+        return JSONResponse({"detail": "Invalid operation request"}, status_code=422)
+    return await request_validation_exception_handler(request, error)
 
 
 def allowed_write_origin(origins, host):
@@ -51,24 +64,53 @@ def allowed_write_origin(origins, host):
 
 @app.middleware("http")
 async def protect_review_writes(request: Request, call_next):
-    if request.method == "POST":
+    path = request.url.path
+    react_path = path.removeprefix(REACT_PREFIX + "/")
+    is_react = path == REACT_PREFIX or path.startswith(REACT_PREFIX + "/")
+    sessions = session_api.enabled()
+    session = None
+    cookie = request.cookies.get(session_api.COOKIE) if sessions else None
+    public_page = sessions and is_react and (react_path in session_api.AUTH_PAGES or ASSET.fullmatch(react_path))
+    operation = path.removeprefix("/api/operations/")
+    public_operation = sessions and request.method == "POST" and operation in session_api.PUBLIC_OPERATIONS
+    if request.method not in {"GET", "HEAD", "OPTIONS"}:
         origins = request.headers.getlist("origin")
-        if request.headers.get("sec-fetch-site") == "cross-site" or not allowed_write_origin(
-                origins, request.headers.get("host")):
+        if (request.headers.get("sec-fetch-site") == "cross-site"
+                or not allowed_write_origin(origins, request.headers.get("host"))
+                or ((cookie or public_operation) and origins != [str(request.base_url).rstrip("/")])):
             return PlainTextResponse("Cross-origin review requests are disabled", status_code=403)
-    status, username, role, repos = await run_in_threadpool(authenticate, request.headers.get("authorization", ""), request.method)
+    if cookie:
+        session = await run_in_threadpool(session_api.identity, cookie)
+    if public_page or public_operation:
+        status, username, role, repos = 200,None,None,None
+    elif session:
+        _, username, role, repos = session
+        status = (403 if role == "viewer" and request.method not in {"GET","HEAD","OPTIONS"}
+                  and operation not in {"auth.sessions", "logout"} else 200)
+    else:
+        status, username, role, repos = await run_in_threadpool(
+            authenticate, request.headers.get("authorization", ""), request.method)
     if status != 200:
         headers = {"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"}
-        if status == 401:
+        if status == 401 and sessions:
+            headers["X-Penguin-Session-Mode"] = "cookie"
+        if status == 401 and sessions and is_react:
+            target = react_path if react_path.startswith("/") else "/" + ("" if path == REACT_PREFIX else react_path)
+            if request.url.query:
+                target += "?" + request.url.query
+            return RedirectResponse(REACT_PREFIX + "/login?return_to=" + quote(target, safe=""), headers=headers)
+        if status == 401 and not (sessions and path.startswith(("/api/operations/", "/api/workspace/"))):
             headers["WWW-Authenticate"] = 'Basic realm="Penguin Review"'
         return PlainTextResponse("Access denied", status_code=status, headers=headers)
     request.state.username = username
     named = role in ("viewer","reviewer")
     request.state.named = named
-    is_react = request.url.path == REACT_PREFIX or request.url.path.startswith(REACT_PREFIX + "/")
-    if (request.url.path.startswith("/api/workspace/") or is_react) and not named:
+    request.state.public_frontend = bool(public_page)
+    request.state.session = session[0] if session else None
+    if not (public_page or public_operation or named) and (
+            path.startswith(("/api/workspace/", "/api/operations/")) or is_react):
         return PlainTextResponse("Named accounts are required for the investigation workspace", status_code=403)
-    request.state.can_review = named and role == "reviewer"
+    request.state.can_review = role == "reviewer"
     token = repo_scope.set(repos if named else None)
     try:
         response = await call_next(request)

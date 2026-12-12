@@ -14,12 +14,12 @@ router = APIRouter()
 PREFIX = "/workspace/app"
 MANIFEST = "asset-manifest.json"
 SHA = re.compile(r"[a-f0-9]{64}")
-ASSET = re.compile(r"assets/[A-Za-z0-9_-][A-Za-z0-9_.-]{0,199}\.(?:js|css|woff2?)")
+ASSET = re.compile(r"assets/[A-Za-z0-9_-][A-Za-z0-9_.-]{0,199}\.(?:js|css|woff2?|png)")
 SLUG = r"[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,199}"
-NESTED = re.compile(rf"repositories/{SLUG}/{SLUG}|runs/{SLUG}(?:/(?:cases|jobs)/{SLUG})?|pull-requests/{SLUG}")
-PAGES = set("inbox repositories scans activity pull-requests agents intelligence dependencies research reports integrations policy settings".split())
+NESTED = re.compile(rf"repositories/{SLUG}/{SLUG}|runs/{SLUG}(?:/(?:cases|jobs)/{SLUG})?|pull-requests/{SLUG}|integrations/tools/{SLUG}")
+PAGES = set("inbox repositories scans activity pull-requests agents intelligence dependencies research reports integrations policy settings login accept-invite forgot-password reset-password audits/new account settings/team".split())
 TYPES = {".html": "text/html", ".js": "text/javascript", ".css": "text/css",
-         ".woff2": "font/woff2", ".woff": "font/woff"}
+         ".woff2": "font/woff2", ".woff": "font/woff", ".png": "image/png"}
 CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; "
        "connect-src 'self'; img-src 'self' data:; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
 MAX_BYTES = 12 * 1024 * 1024
@@ -97,7 +97,7 @@ def redirect():
 @router.api_route(PREFIX + "/{path:path}", methods=["GET", "HEAD"], include_in_schema=False)
 def workspace_asset(path: str, request: Request):
     raw_path = request.scope.get("raw_path", b"")
-    if not enabled() or b"%" in raw_path or not request.state.named:
+    if not enabled() or b"%" in raw_path or not (request.state.named or getattr(request.state, "public_frontend", False)):
         raise HTTPException(404)
     if ASSET.fullmatch(path):
         name = path

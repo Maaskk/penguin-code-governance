@@ -6,8 +6,7 @@ export { ApiError };
 const TIMEOUT_MS = 20000;
 
 /**
- * Same-origin request. Credentials stay in the browser's Basic-auth cache
- * (the supported auth boundary); nothing is stored in localStorage.
+ * Same-origin request. The browser manages the session cookie or Basic credential.
  */
 export async function request<T>(
   path: string,
@@ -33,6 +32,28 @@ export async function request<T>(
     );
   }
   if (!res.ok) {
+    if (
+      res.status === 401 &&
+      res.headers.get("X-Penguin-Session-Mode") === "cookie" &&
+      (path.startsWith("/api/workspace/") ||
+        path === "/api/runs?limit=100&offset=0") &&
+      typeof window !== "undefined" &&
+      window.location.pathname.startsWith(import.meta.env.BASE_URL)
+    ) {
+      const relative =
+        "/" + window.location.pathname.slice(import.meta.env.BASE_URL.length);
+      if (!relative.startsWith("/login")) {
+        window.location.replace(
+          import.meta.env.BASE_URL +
+            "login?" +
+            new URLSearchParams({
+              reason: "expired",
+              return_to: relative + window.location.search,
+            }),
+        );
+      }
+    }
+
     const text = await res.text().catch(() => "");
     let detail: unknown = text;
     try {

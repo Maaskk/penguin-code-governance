@@ -317,7 +317,11 @@ function JobList({ run, res }: { run: string; res: Resource<AuditJob[]> }) {
                           {j.id.slice(0, 12)}
                         </Link>
                       </td>
-                      <td>{humanize(j.profile)}</td>
+                      <td>
+                        {j.profile.startsWith("fresh_pmd:")
+                          ? "Fresh PMD audit"
+                          : humanize(j.profile)}
+                      </td>
                       <td>
                         <span className={"inf-pill inf-" + j.inference}>
                           {humanize(j.inference)}
@@ -378,6 +382,13 @@ export function Job() {
       >
         {(j) => (
           <>
+            {j.profile.startsWith("fresh_pmd:") && j.report_id && (
+              <div className="run-controls">
+                <Link className="button primary" to={runPath(j.report_id)}>
+                  Open fresh scanner results
+                </Link>
+              </div>
+            )}
             <header className="run-hero job-hero">
               <div className="run-hero-main">
                 {ws.data ? (
@@ -403,7 +414,10 @@ export function Job() {
                   <div className="page-meta">
                     <State value={j.status} />
                     <span className="meta-chip">
-                      <Icon name="file" size={12} /> {humanize(j.profile)}
+                      <Icon name="file" size={12} />{" "}
+                      {j.profile.startsWith("fresh_pmd:")
+                        ? "Fresh PMD audit"
+                        : humanize(j.profile)}
                     </span>
                     <span className={"inf-pill inf-" + j.inference}>
                       {humanize(j.inference)} inference

@@ -50,7 +50,8 @@ export const NAV: {
       { to: "/reports", label: "Reports & ASVS", icon: "report" },
       { to: "/integrations", label: "Integrations", icon: "plug" },
       { to: "/policy", label: "Release & policy", icon: "policy" },
-      { to: "/settings", label: "Settings", icon: "settings" },
+      { to: "/settings", label: "Settings", icon: "settings", end: true },
+      { to: "/account", label: "Account", icon: "user" },
     ],
   },
 ];
@@ -332,6 +333,14 @@ export function Shell() {
             </span>
           )}
           <div className="topbar-end">
+            <NavLink
+              to="/audits/new"
+              className="button primary new-audit"
+              aria-label="New audit"
+            >
+              <Icon name="scan" size={14} />
+              <span>New audit</span>
+            </NavLink>
             <button
               type="button"
               className="goto"
