@@ -17,6 +17,7 @@ interface Pair {
   head: string;
   version: string;
   ready: boolean;
+  tools?: string[];
 }
 interface Preflight {
   id: string;
@@ -36,6 +37,8 @@ export function NewAudit() {
   const navigate = useNavigate();
   const pairs = useContract<Pair[]>("enrollments.list");
   const [pending, setPending] = useState(false);
+  const tool = params.get("tool") === "semgrep" ? "semgrep" : "pmd";
+  const toolName = tool === "semgrep" ? "Semgrep" : "PMD";
   const [error, setError] = useState("");
   const [consent, setConsent] = useState(false);
   const [preflight, setPreflight] = useState<Preflight>();
@@ -51,7 +54,8 @@ export function NewAudit() {
     selected &&
     preflight.base === selected.base &&
     preflight.head === selected.head &&
-    preflight.repo === selected.repo
+    preflight.repo === selected.repo &&
+    preflight.tools.some((entry) => entry.tool === tool)
       ? preflight
       : undefined;
 
@@ -63,7 +67,10 @@ export function NewAudit() {
     setError("");
     try {
       setPreflight(
-        await runContract<Preflight>("audit.preflight", { pair: selected.id }),
+        await runContract<Preflight>("audit.preflight", {
+          pair: selected.id,
+          tool,
+        }),
       );
       key.current = crypto.randomUUID();
     } catch (e) {
@@ -79,19 +86,17 @@ export function NewAudit() {
     setPending(true);
     setError("");
     try {
-      const tool = params.get("tool");
-      const job =
-        tool === "pmd"
-          ? await runContract<AuditJob>(
-              "tools.operation",
-              { preflight: confirmed.id, consent, tool, op: "scan" },
-              key.current,
-            )
-          : await runContract<AuditJob>(
-              "audit.startFresh",
-              { preflight: confirmed.id, consent },
-              key.current,
-            );
+      const job = params.has("tool")
+        ? await runContract<AuditJob>(
+            "tools.operation",
+            { preflight: confirmed.id, consent, tool, op: "scan" },
+            key.current,
+          )
+        : await runContract<AuditJob>(
+            "audit.startFresh",
+            { preflight: confirmed.id, consent },
+            key.current,
+          );
       navigate(jobPath(job.run, job.id));
     } catch (e) {
       setError(contractError(e));
@@ -105,7 +110,7 @@ export function NewAudit() {
       <PageHeader
         eyebrow="Projects"
         title="New audit"
-        description="Run PMD on an approved Java revision pair. The resulting observations and four agent stages are saved in the workspace."
+        description="Scan an approved revision pair. The resulting observations and four agent stages are saved in the workspace."
       />
       {identity.value && !identity.value.canReview && (
         <Notice tone="warn" title="Reviewer access required">
@@ -163,6 +168,34 @@ export function NewAudit() {
               )
             }
           </Contract>
+          {selected && (
+            <label>
+              Scanner{" "}
+              <select
+                value={tool}
+                disabled={pending}
+                onChange={(event) => {
+                  setPreflight(undefined);
+                  setConsent(false);
+                  setError("");
+                  const next = new URLSearchParams(params);
+                  next.set("tool", event.target.value);
+                  setParams(next);
+                }}
+              >
+                <option value="pmd">PMD</option>
+                {(selected.tools?.includes("semgrep") ||
+                  tool === "semgrep") && (
+                  <option value="semgrep">Semgrep</option>
+                )}
+              </select>
+            </label>
+          )}
+          {selected?.tools && !selected.tools.includes(tool) && (
+            <p className="small muted">
+              {toolName} is unavailable for this pair.
+            </p>
+          )}
           <div className="agent-strip" aria-label="Agent pipeline">
             {["A1 Collect", "A2 Correlate", "A3 Investigate", "A4 Report"].map(
               (label) => (
@@ -172,7 +205,12 @@ export function NewAudit() {
           </div>
           <button
             type="button"
-            disabled={!selected?.ready || pending || !identity.value?.canReview}
+            disabled={
+              !selected?.ready ||
+              !(selected.tools ?? ["pmd"]).includes(tool) ||
+              pending ||
+              !identity.value?.canReview
+            }
             onClick={check}
           >
             Check scope and worker
@@ -190,7 +228,12 @@ export function NewAudit() {
             <form onSubmit={start}>
               <p className="small">
                 {confirmed.tools
-                  .map((tool) => tool.tool.toUpperCase() + " " + tool.version)
+                  .map(
+                    (tool) =>
+                      (tool.tool === "semgrep" ? "Semgrep" : "PMD") +
+                      " " +
+                      tool.version,
+                  )
                   .join(", ")}{" "}
                 · Offline · No external cost
               </p>

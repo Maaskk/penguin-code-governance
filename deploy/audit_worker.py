@@ -10,7 +10,7 @@ import time
 
 import audit_jobs as queue
 import operations_api
-from app import fresh_pmd
+from app import fresh_pmd, fresh_semgrep
 import store
 from workspace import authorized_report
 from app import audit_execution as engine
@@ -44,7 +44,11 @@ def finish_failure(job, state, issue):
                    (state,issue,job["id"]))
 
 
-def process(job, root, checkout, registry, telemetry=None, fresh=()):
+def semgrep_binding(item, runtime):
+    return "semgrep:" + queue.digest([item, runtime])
+
+
+def process(job, root, checkout, registry, telemetry=None, fresh=(), semgrep=None):
     def check():
         with store.database() as db:
             current = queue.select_job(db,job["run"],job["id"])
@@ -53,13 +57,16 @@ def process(job, root, checkout, registry, telemetry=None, fresh=()):
         if time.time() >= current["deadline"]:
             raise TimeoutError()
     fresh_item = None
-    if job["profile"].startswith(operations_api.FRESH_PROFILE + ":"):
+    scanner = next((tool for tool, profile in operations_api.SCANNER_PROFILES.items()
+                    if job["profile"].startswith(profile + ":")), None)
+    if scanner is not None:
         with store.database() as db:
             operations_api.schema(db)
             selected = db.execute("SELECT pair,binding FROM fresh_runs WHERE id=?", (job["id"],)).fetchone()
-        fresh_item = next((row for row in fresh if selected == (row["id"], queue.digest(row))
+        fresh_item = next((row for row in fresh if selected == (row["id"],
+                          queue.digest(row) if scanner == "pmd" else semgrep_binding(row, semgrep))
                      and row["run"] == job["run"]), None)
-        if not fresh_item:
+        if not fresh_item or (scanner == "semgrep" and not semgrep):
             finish_failure(job, "failed", "fresh_enrollment_changed")
             return
     folder = root/job["id"]
@@ -81,7 +88,7 @@ def process(job, root, checkout, registry, telemetry=None, fresh=()):
                     batch = folder / directory
                     if Path(directory).name != directory or not directory.startswith("scan-") or batch.is_symlink():
                         raise ValueError("Invalid fresh artifact directory")
-                    fresh_pmd.verify(batch, outputs["collect"])
+                    fresh_pmd.verify(batch, outputs["collect"], scanner)
                 if outputs and job["profile"].startswith("enrolled_"):
                     collected=outputs["collect"]
                     item=enrollment(registry,report)
@@ -110,7 +117,10 @@ def process(job, root, checkout, registry, telemetry=None, fresh=()):
                     with store.database() as db:
                         restricted |= store.secret_paths(dict(report, commit=fresh_item["base"]), db)
                     batch = Path(tempfile.mkdtemp(prefix="scan-", dir=folder))
-                    new, body = fresh_pmd.scan(fresh_item, batch, check, restricted)
+                    if scanner == "semgrep":
+                        new, body = fresh_semgrep.scan(fresh_item, semgrep, batch, check, restricted)
+                    else:
+                        new, body = fresh_pmd.scan(fresh_item, batch, check, restricted)
                     body["artifact_directory"] = batch.name
                 elif job["profile"].startswith("enrolled_"):
                     item = enrollment(registry,report)
@@ -188,7 +198,7 @@ def process(job, root, checkout, registry, telemetry=None, fresh=()):
                 job = queue.select_job(db,job["run"],job["id"])
 
 
-def worker_catalog(db, fresh):
+def worker_catalog(db, fresh, semgrep=None):
     visible = []
     for item in fresh:
         try:
@@ -201,13 +211,16 @@ def worker_catalog(db, fresh):
             continue
         if "gitleaks" in report["tools"]:
             continue
-        visible.append(dict({k: item[k] for k in ("id","run","repo_id","repo","base","head","version")},
-                            binding=queue.digest(item)))
+        row = dict({k: item[k] for k in ("id","run","repo_id","repo","base","head","version")},
+                   binding=queue.digest(item))
+        if semgrep:
+            row["semgrep"] = dict(version=semgrep["version"], binding=semgrep_binding(item, semgrep))
+        visible.append(row)
     db.execute("INSERT OR REPLACE INTO fresh_worker VALUES(1,?,?)",
                (int(time.time()), json.dumps(visible)))
 
 
-def drain(root, checkout=None, *, registry=None, once=False, telemetry=None, fresh=()):
+def drain(root, checkout=None, *, registry=None, once=False, telemetry=None, fresh=(), semgrep=None):
     root.mkdir(mode=0o700,parents=True,exist_ok=True)
     if root.is_symlink() or root.stat().st_mode & 0o077:
         raise ValueError("Private worker state directory required")
@@ -219,11 +232,11 @@ def drain(root, checkout=None, *, registry=None, once=False, telemetry=None, fre
         if os.getenv("APPSEC_FRESH_PMD") or fresh:
             with store.database() as db:
                 operations_api.schema(db)
-                worker_catalog(db, fresh)
+                worker_catalog(db, fresh, semgrep)
         count = 0
         while (job := claim()) is not None:
             try:
-                process(job,root,checkout,registry,telemetry,fresh)
+                process(job,root,checkout,registry,telemetry,fresh,semgrep)
             except Stopped:
                 pass
             except Exception as error:
@@ -254,8 +267,13 @@ if __name__ == "__main__":
         telemetry=Telemetry(args.otel_file)
     fresh = fresh_pmd.catalog(os.getenv("APPSEC_FRESH_PMD"), lambda: None)
     try:
+        semgrep = fresh_semgrep.runtime(os.getenv("APPSEC_FRESH_SEMGREP"))
+    except (OSError, ValueError, TypeError):
+        print("Semgrep disabled because the worker could not verify its runtime", flush=True)
+        semgrep = None
+    try:
         while True:
-            drain(args.state,args.public_checkout,registry=args.registry,telemetry=telemetry,fresh=fresh)
+            drain(args.state,args.public_checkout,registry=args.registry,telemetry=telemetry,fresh=fresh,semgrep=semgrep)
             if not args.watch:
                 break
             time.sleep(2)

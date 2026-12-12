@@ -3,6 +3,7 @@ from datetime import datetime, timezone
 import json
 import re
 import time
+from typing import Literal
 from uuid import uuid4
 
 from fastapi import APIRouter, Header, HTTPException, Query, Request
@@ -14,6 +15,7 @@ from workspace import authorized_report, require_reviewer
 
 router = APIRouter(prefix="/api/operations")
 FRESH_PROFILE = "fresh_pmd"
+SCANNER_PROFILES = {"pmd": FRESH_PROFILE, "semgrep": "fresh_semgrep"}
 TOOLS = {
     "semgrep": "No native Semgrep runtime is enrolled in this worker.",
     "pmd": "Waiting for the local PMD worker and an approved Java revision pair.",
@@ -88,6 +90,12 @@ def eligible_entry(db, pair):
     return entry
 
 
+def scanner_binding(entry, tool):
+    if tool == "pmd":
+        return entry["binding"]
+    return entry.get("semgrep", {}).get("binding")
+
+
 class Input(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -99,6 +107,7 @@ class EnrollmentRequest(Input):
 
 class Preflight(Input):
     pair: str = Field(pattern=r"^[a-f0-9]{32}$")
+    tool: Literal["pmd", "semgrep"] = "pmd"
 
 
 class Start(Input):
@@ -113,7 +122,8 @@ def enrollments(q: str = Query("", max_length=100), offset: int = Query(0, ge=0,
         seen, rows = visible_catalog(db)
         ready = int(time.time()) - seen <= 30
         visible = [dict(id=e["id"], repo_id=e["repo_id"], repo=e["repo"], run=e["run"],
-                        base=e["base"], head=e["head"], version=e["version"], ready=ready)
+                        base=e["base"], head=e["head"], version=e["version"], ready=ready,
+                        tools=[tool for tool in SCANNER_PROFILES if scanner_binding(e, tool)])
                    for e in rows if q.casefold() in e["repo"].casefold()]
     return visible[offset:offset + 30]
 
@@ -147,19 +157,23 @@ def preflight(body: Preflight, request: Request):
         schema(db)
         db.execute("BEGIN IMMEDIATE")
         entry = eligible_entry(db, body.pair)
+        binding = scanner_binding(entry, body.tool)
+        if binding is None:
+            raise HTTPException(503, "The selected scanner is not enabled for this revision pair")
         db.execute("DELETE FROM fresh_preflights WHERE expires<=?", (now - 86400,))
         if db.execute("SELECT count(*) FROM fresh_preflights WHERE actor=? AND expires>?",
                       (actor, now)).fetchone()[0] >= 30:
             raise HTTPException(429, "Too many active preflights")
         db.execute("INSERT INTO fresh_preflights VALUES(?,?,?,?,?)",
-                   (identifier, actor, body.pair, entry["binding"], now + 600))
+                   (identifier, actor, body.pair, binding, now + 600))
     return dict(id=identifier, version=1, repo=entry["repo"], base=entry["base"], head=entry["head"],
-                profile=FRESH_PROFILE, worker="ready", expires_at=stamp(now + 600),
+                profile=SCANNER_PROFILES[body.tool], worker="ready", expires_at=stamp(now + 600),
                 inference="offline", external_cost=0, time_budget_seconds=600,
-                tools=[dict(tool="pmd", version=entry["version"], eligible=True, reason=None)])
+                tools=[dict(tool=body.tool, version=entry["version"] if body.tool == "pmd"
+                            else entry["semgrep"]["version"], eligible=True, reason=None)])
 
 
-def start_fresh(body, request, key):
+def start_fresh(body, request, key, requested_tool=None):
     require_reviewer(request)
     if not body.consent:
         raise HTTPException(422, "Confirm the selected scope before starting")
@@ -174,6 +188,9 @@ def start_fresh(body, request, key):
                         (body.preflight, actor)).fetchone()
         if not pf:
             raise HTTPException(404, "Preflight not found")
+        tool = "semgrep" if pf[1].startswith("semgrep:") else "pmd"
+        if requested_tool is not None and requested_tool != tool:
+            raise HTTPException(409, "Preflight belongs to a different scanner")
         match = db.execute("""SELECT f.pair,f.binding,j.id,j.run FROM fresh_runs f
             JOIN audit_jobs j ON j.id=f.id WHERE f.actor=? AND f.idem=?""", (actor, key)).fetchone()
         if match:
@@ -184,7 +201,7 @@ def start_fresh(body, request, key):
         if pf[2] <= now:
             raise HTTPException(409, "Preflight expired. Check the scope again.")
         entry = eligible_entry(db, pf[0])
-        if entry["binding"] != pf[1]:
+        if scanner_binding(entry, tool) != pf[1]:
             raise HTTPException(409, "Enrollment changed. Check the scope again.")
         if db.execute("SELECT count(*) FROM audit_jobs WHERE status IN ('queued','running')").fetchone()[0] >= 32:
             raise HTTPException(429, "Audit queue is full")
@@ -194,7 +211,7 @@ def start_fresh(body, request, key):
         job = uuid4().hex
         source = queue.digest(authorized_report(db, entry["run"]))
         db.execute("INSERT INTO audit_jobs VALUES(?,?,?,'offline','queued',0,?,NULL,NULL,0,?)",
-                   (job, entry["run"], FRESH_PROFILE + ":" + job, now + 600, source))
+                   (job, entry["run"], SCANNER_PROFILES[tool] + ":" + job, now + 600, source))
         db.execute("INSERT INTO fresh_runs VALUES(?,?,?,?,?,?)", (job, actor, pf[0], pf[1], key, now))
         return dict(queue.select_job(db, entry["run"], job), duplicate=False)
 
@@ -216,10 +233,12 @@ def get_tool(tool, db):
             return dict(availability="not_configured", version=None, configured=False,
                         eligible=False, last_check=None, reason=exc.detail, allowed_actions=[])
     seen, rows = visible_catalog(db)
-    ready = tool == "pmd" and bool(rows) and time.time() - seen <= 30
+    enrolled = next((entry for entry in rows if scanner_binding(entry, tool)), None) if tool in SCANNER_PROFILES else None
+    ready = bool(enrolled) and time.time() - seen <= 30
+    version = (enrolled["version"] if tool == "pmd" else enrolled["semgrep"]["version"]) if ready else None
     return dict(availability="available" if ready else "not_configured",
-                version=rows[0]["version"] if ready else None, configured=ready, eligible=ready,
-                last_check=stamp(seen) if tool == "pmd" and seen else None,
+                version=version, configured=ready, eligible=ready,
+                last_check=stamp(seen) if tool in SCANNER_PROFILES and seen else None,
                 reason=None if ready else TOOLS[tool], allowed_actions=["scan"] if ready else [])
 
 
@@ -238,16 +257,16 @@ class ToolStart(Start):
 @router.post("/tools.operation", status_code=202)
 def operate(body: ToolStart, request: Request, key: str | None = Header(None, alias="Idempotency-Key")):
     require_reviewer(request)
-    if (body.tool, body.op) != ("pmd", "scan"):
+    if body.tool not in SCANNER_PROFILES or body.op != "scan":
         raise HTTPException(503, "The selected tool operation is unavailable")
-    return start_fresh(body, request, key)
+    return start_fresh(body, request, key, requested_tool=body.tool)
 
 
 @router.get("/tools.history")
 def history(tool: str = Query(max_length=40), offset: int = Query(0, ge=0, le=1000)):
     if tool not in TOOLS:
         raise HTTPException(404, "Unknown tool")
-    if tool != "pmd":
+    if tool not in SCANNER_PROFILES:
         return []
     with database() as db:
         schema(db)
@@ -257,7 +276,8 @@ def history(tool: str = Query(max_length=40), offset: int = Query(0, ge=0, le=10
             JOIN (SELECT id FROM reports WHERE {scope}) r ON r.id=j.run
             LEFT JOIN audit_steps s ON s.job=j.id AND s.position=0
             LEFT JOIN audit_steps last ON last.job=j.id AND last.position=j.cursor-1
-            ORDER BY f.created DESC,j.id DESC LIMIT 30 OFFSET ?""", (*parameters, offset))
+            WHERE instr(j.profile, ?) = 1
+            ORDER BY f.created DESC,j.id DESC LIMIT 30 OFFSET ?""", (*parameters, SCANNER_PROFILES[tool] + ":", offset))
         result = []
         for job, run, state, created, body, receipt, last in rows:
             collect, final = json.loads(body) if body else {}, json.loads(last) if last else {}
