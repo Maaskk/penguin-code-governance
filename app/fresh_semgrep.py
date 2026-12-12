@@ -44,7 +44,7 @@ def runtime(path):
                 or hashfile(candidate) != expected):
             raise ValueError("Semgrep runtime digest mismatch")
     return dict(binary=str(root / "bin/semgrep"), runtime_sha256=hashlib.sha256(raw).hexdigest(),
-                rules_sha256=hashfile(RULES), version=VERSION)
+                rules_sha256=hashfile(RULES), adapter_sha256=hashfile(Path(__file__)), version=VERSION)
 
 
 def scan(item, config, folder, check, restricted):
@@ -64,7 +64,8 @@ def scan(item, config, folder, check, restricted):
             destination = folder / (side + "-semgrep.sarif")
             exit_code = bounded_process(
                 [config["binary"], "scan", "--metrics=off", "--disable-version-check", "--no-git-ignore",
-                 "--strict", "--jobs", "1", "--max-memory", "192", "--timeout", "10", "--max-target-bytes", "2097152",
+                 "--strict", "--no-rewrite-rule-ids", "--jobs", "1", "--max-memory", "192",
+                 "--timeout", "10", "--max-target-bytes", "2097152",
                  "--config", str(RULES), "--sarif", "."],
                 raw, timeout=90, check=check, cwd=root, home=Path(temporary),
             )
@@ -92,7 +93,8 @@ def scan(item, config, folder, check, restricted):
                 raise ValueError("Semgrep receipt could not be validated")
             receipts[side] = dict(origin="worker_execution", version=VERSION, exit_code=exit_code,
                                   native_sha256=hashfile(raw), runtime_sha256=config["runtime_sha256"],
-                                  configuration_sha256=config["rules_sha256"], artifact=receipt)
+                                  configuration_sha256=config["rules_sha256"],
+                                  adapter_sha256=config["adapter_sha256"], artifact=receipt)
     coverage = {}
     tools, findings = compare(folder, ["semgrep"], coverage)
     if tools != {"semgrep": "complete"}:
