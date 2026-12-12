@@ -83,6 +83,33 @@ class AuditJobs(unittest.TestCase):
         self.assertEqual(cancelled["status"],"cancelled")
         self.assertEqual(audit_worker.drain(self.root/"worker"),0)
 
+    def test_fresh_preflight_binds_scanner_and_repository(self):
+        pair = "a" * 32
+        entry = dict(id=pair, run=self.run, repo_id=1, repo="team/repo",
+                     base="b" * 40, head="a" * 40, version="7.10.0")
+        runtime = dict(version="1.188.0", runtime_sha256="2" * 64)
+        operations = "/api/operations/"
+        with store.database() as db:
+            audit_worker.operations_api.schema(db)
+            audit_worker.worker_catalog(db, [entry], runtime)
+
+        request = dict(pair=pair, tool="semgrep")
+        path = operations + "audit.preflight"
+        self.assertEqual(self.request("POST", path, "other", json=request).status_code, 404)
+        self.assertEqual(self.request("POST", path, "two", json=request).status_code, 403)
+        preflight = self.request("POST", path, json=request).raise_for_status().json()
+        self.assertEqual(preflight["tools"][0]["tool"], "semgrep")
+        route = operations + "tools.operation"
+        payload = dict(preflight=preflight["id"], consent=True, op="scan", tool="pmd")
+        headers = {"Idempotency-Key": "7" * 32}
+        self.assertEqual(self.request("POST", route, json=payload, headers=headers).status_code, 409)
+        result = self.request("POST", route, json=dict(payload, tool="semgrep"), headers=headers)
+        self.assertEqual(result.status_code, 202)
+        self.assertTrue(result.json()["profile"].startswith("fresh_semgrep:"))
+        self.assertEqual(self.request("GET", operations + "tools.history?tool=pmd").json(), [])
+        self.assertEqual(len(self.request("GET", operations + "tools.history?tool=semgrep").json()), 1)
+        self.assertEqual(self.request("GET", operations + "tools.history?tool=semgrep", "other").json(), [])
+
     def test_uncertain_model_and_timeout(self):
         job = self.create()
         url = self.url+"/"+job["id"]

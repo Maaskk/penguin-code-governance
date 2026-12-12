@@ -149,7 +149,7 @@ def policy_binding(bandit,cache,synthetic=False):
             "trivy_database":db_files(cache),"synthetic_secret_rule":synthetic}
 
 
-def bounded_process(command,dest,*,limit=MAX_RAW,timeout=300,check=None):
+def bounded_process(command,dest,*,limit=MAX_RAW,timeout=300,check=None,cwd=None,home=None):
     """Drain stdout with a real byte/time ceiling, no target stderr persisted.
 
     Unix worker (macOS/Linux). No shell, no inherited API credentials.
@@ -157,8 +157,11 @@ def bounded_process(command,dest,*,limit=MAX_RAW,timeout=300,check=None):
     require(type(limit) is int and 0<limit<=MAX_RAW and timeout>0,"Invalid process budget")
     count=0
     deadline=time.monotonic()+timeout
+    env=environment()
+    if home is not None:
+        env["HOME"]=str(home)
     with dest.open("xb") as output, subprocess.Popen(command,stdout=subprocess.PIPE,
-            stderr=subprocess.DEVNULL,env=environment()) as process:
+            stderr=subprocess.DEVNULL,env=env,cwd=cwd) as process:
         try:
             with selectors.DefaultSelector() as selector:
                 selector.register(process.stdout,selectors.EVENT_READ)

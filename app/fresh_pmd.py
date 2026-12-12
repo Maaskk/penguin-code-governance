@@ -116,9 +116,14 @@ def scan(item, folder, check, restricted):
                         head=item["head"], scope="operator_selected_tracked_source_files")
 
 
-def verify(folder, collected):
-    for side, receipt in collected["scanners"]["pmd"].items():
-        if (side not in {"base", "head"} or
-                hashfile(folder / (side + "-pmd-native.sarif")) != receipt["native_sha256"] or
-                hashfile(folder / (side + "-pmd.sarif")) != receipt["artifact"]["sha256"]):
-            raise ValueError("Fresh PMD artifact integrity failure")
+def verify(folder, collected, tool="pmd"):
+    receipts = collected["scanners"][tool]
+    if set(receipts) != {"base", "head"}:
+        raise ValueError("Both fresh scanner receipts are required")
+    for side, receipt in receipts.items():
+        native = folder / f"{side}-{tool}-native.sarif"
+        normalized = folder / f"{side}-{tool}.sarif"
+        if (native.is_symlink() or normalized.is_symlink()
+                or hashfile(native) != receipt["native_sha256"]
+                or hashfile(normalized) != receipt["artifact"]["sha256"]):
+            raise ValueError("Fresh scanner artifact integrity failure")

@@ -57,7 +57,7 @@ export const TOOLS: Tool[] = [
     name: "Semgrep",
     category: "Scanners",
     summary: "Multi-language SAST with pinned rulesets.",
-    known: "Worker path exists; fresh UI profile missing",
+    known: "Scoped live scanner with saved receipts",
     scope: "Approved revision, language-eligible files",
     link: "https://semgrep.dev/",
     ops: [preflight, scan("Semgrep")],
@@ -77,7 +77,7 @@ export const TOOLS: Tool[] = [
     name: "PMD",
     category: "Scanners",
     summary: "Java static analysis with security rules.",
-    known: "Worker path exists; fresh UI profile missing",
+    known: "Scoped live scanner with saved receipts",
     scope: "Java sources of approved revision",
     link: "https://pmd.github.io/",
     ops: [preflight, scan("PMD")],
@@ -168,7 +168,7 @@ export const TOOLS: Tool[] = [
     name: "Dependency-Track",
     category: "Supply chain",
     summary: "BOM management: project/version mapping, upload, readback.",
-    known: "Isolated BOM acceptance; live controls missing",
+    known: "Approved BOM sync and component readback",
     scope: "Mapped project/version, approved SBOM digest",
     link: "https://dependencytrack.org/",
     ops: [
@@ -220,7 +220,7 @@ export const TOOLS: Tool[] = [
     category: "Vulnerability management",
     summary:
       "Products, engagements, tests, import/reimport and finding lifecycle.",
-    known: "Scoped imports accepted; live application controls missing",
+    known: "Scoped PMD imports and findings readback",
     scope: "Mapped product / engagement / test",
     link: "https://docs.defectdojo.com/automation/api/api-v2-docs/",
     ops: [

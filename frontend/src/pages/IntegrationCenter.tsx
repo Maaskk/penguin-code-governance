@@ -16,6 +16,11 @@ import { Icon } from "../ui/icons";
 import { Contract, StatusPill } from "../ui/ops";
 import { jobPath } from "../lib/query";
 import { Integrations as JobIntegrations } from "./Governance";
+import {
+  Publication,
+  ServiceHistory,
+  type ServiceConnection,
+} from "./ServiceOperations";
 
 interface ToolStatus {
   availability: string;
@@ -174,9 +179,19 @@ function ToolRow({ tool, status }: { tool: Tool; status?: ToolStatus }) {
 export function ToolDetail() {
   const { tool: id } = useParams();
   const tool = toolById(id);
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
+  const kind = id === "defectdojo" || id === "dependency-track" ? id : null;
+  const connection = useContract<ServiceConnection>(
+    "connections.get",
+    { tool: kind ?? "" },
+    kind !== null,
+  );
   useTitle(tool?.name);
   if (!tool) return <NotFound />;
+  const selected =
+    connection.data?.mappings.find(
+      (item) => item.id === params.get("mapping"),
+    ) ?? connection.data?.mappings[0];
   const tabs = [
     { id: "overview", label: "Overview" },
     ...(tool.id === "defectdojo"
@@ -220,21 +235,76 @@ export function ToolDetail() {
         tabs={tabs}
         current={tab}
         label="Tool sections"
-        hrefFor={(t) =>
-          toolPath(tool.id) + (t === "overview" ? "" : "?tab=" + t)
-        }
+        hrefFor={(t) => {
+          const next = new URLSearchParams(params);
+          if (t === "overview") next.delete("tab");
+          else next.set("tab", t);
+          return toolPath(tool.id) + (next.size ? "?" + next.toString() : "");
+        }}
       />
-      {tab === "overview" && <Overview tool={tool} />}
-      {tab === "mapping" && <DojoMapping />}
-      {tab === "findings" && <DojoFindings />}
-      {tab === "projects" && <Projects />}
-      {tab === "history" && <History tool={tool} />}
+      {kind && tab !== "history" && tab !== "config" && (
+        <Contract res={connection}>
+          {(value) =>
+            selected ? (
+              <label>
+                Mapped repository{" "}
+                <select
+                  value={selected.id}
+                  onChange={(event) => {
+                    const next = new URLSearchParams(params);
+                    next.set("mapping", event.target.value);
+                    setParams(next);
+                  }}
+                >
+                  {value.mappings.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.repo} · {item.id}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : (
+              <Empty title="No approved mapping in your repository scope" />
+            )
+          }
+        </Contract>
+      )}
+      {tab === "overview" && (
+        <Overview tool={tool}>
+          {kind &&
+            selected &&
+            (connection.data?.publishable_mappings?.includes(selected.id) ? (
+              <Publication
+                key={kind + ":" + selected.id}
+                kind={kind}
+                mapping={selected.id}
+              />
+            ) : (
+              <p className="small muted">
+                A publication grant is required for this mapping.
+              </p>
+            ))}
+        </Overview>
+      )}
+      {tab === "mapping" && selected && <DojoMapping mappingId={selected.id} />}
+      {tab === "findings" && selected && (
+        <DojoFindings mappingId={selected.id} />
+      )}
+      {tab === "projects" && selected && <Projects mappingId={selected.id} />}
+      {tab === "history" &&
+        (kind ? <ServiceHistory kind={kind} /> : <History tool={tool} />)}
       {tab === "config" && <Config tool={tool} />}
     </div>
   );
 }
 
-function Overview({ tool }: { tool: Tool }) {
+function Overview({
+  tool,
+  children,
+}: {
+  tool: Tool;
+  children?: React.ReactNode;
+}) {
   const st = useContract<ToolStatus>("tools.status", { tool: tool.id });
   return (
     <div className="td-grid">
@@ -269,7 +339,9 @@ function Overview({ tool }: { tool: Tool }) {
           </Contract>
         </Section>
         <Section title="Operations">
-          {tool.ops.length ? (
+          {tool.id === "defectdojo" || tool.id === "dependency-track" ? (
+            children
+          ) : tool.ops.length ? (
             <ul className="op-list">
               {tool.ops.map((o) => (
                 <OpItem key={o.id} tool={tool} op={o} status={st.data} />
@@ -331,7 +403,7 @@ function OpItem({
         <Link className="button" to={readPath}>
           Open workspace
         </Link>
-      ) : enabled && tool.id === "pmd" ? (
+      ) : enabled && (tool.id === "pmd" || tool.id === "semgrep") ? (
         <Link className="button primary" to={auditPath}>
           {op.label}
         </Link>
@@ -344,11 +416,20 @@ function OpItem({
   );
 }
 
-function Projects() {
-  const projects =
-    useContract<
-      { id: string; name: string; version: string; components: number }[]
-    >("dtrack.projects");
+function Projects({ mappingId }: { mappingId: string }) {
+  const projects = useContract<
+    {
+      id: string;
+      name: string;
+      version: string;
+      components: number;
+      component_rows: {
+        name: string | null;
+        version: string | null;
+        purl: string | null;
+      }[];
+    }[]
+  >("dtrack.projects", { mapping: mappingId });
   return (
     <Section title="Projects & BOMs">
       <Contract res={projects}>
@@ -358,6 +439,19 @@ function Projects() {
               {rows.map((row) => (
                 <li key={row.id}>
                   {row.name} · {row.version} · {row.components} components
+                  {!!row.component_rows.length && (
+                    <details>
+                      <summary>Inspect components</summary>
+                      <ul>
+                        {row.component_rows.map((component, index) => (
+                          <li key={component.purl ?? index}>
+                            {component.name} {component.version}{" "}
+                            {component.purl && <code>{component.purl}</code>}
+                          </li>
+                        ))}
+                      </ul>
+                    </details>
+                  )}
                 </li>
               ))}
             </ul>
@@ -535,8 +629,8 @@ interface Mapping {
     }[];
   }[];
 }
-function DojoMapping() {
-  const mapping = useContract<Mapping>("dojo.mapping");
+function DojoMapping({ mappingId }: { mappingId: string }) {
+  const mapping = useContract<Mapping>("dojo.mapping", { mapping: mappingId });
   return (
     <Section title="Product type → product → engagement → test">
       <Contract res={mapping}>
@@ -598,8 +692,10 @@ interface DojoFinding {
   mitigated: boolean;
   case: string | null;
 }
-function DojoFindings() {
-  const findings = useContract<DojoFinding[]>("dojo.findings");
+function DojoFindings({ mappingId }: { mappingId: string }) {
+  const findings = useContract<DojoFinding[]>("dojo.findings", {
+    mapping: mappingId,
+  });
   return (
     <Section title="Findings readback">
       <Contract res={findings}>
