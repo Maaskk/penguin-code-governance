@@ -207,6 +207,14 @@ def start(body: Start, request: Request, key: str | None = Header(None, alias="I
 def get_tool(tool, db):
     if tool not in TOOLS:
         raise HTTPException(404, "Unknown tool")
+    if tool in {"defectdojo", "dependency-track"}:
+        # The shared worker imports this module without using any vendor transport.
+        from service_connections import vendor_status
+        try:
+            return vendor_status(tool)
+        except HTTPException as exc:
+            return dict(availability="not_configured", version=None, configured=False,
+                        eligible=False, last_check=None, reason=exc.detail, allowed_actions=[])
     seen, rows = visible_catalog(db)
     ready = tool == "pmd" and bool(rows) and time.time() - seen <= 30
     return dict(availability="available" if ready else "not_configured",
@@ -261,24 +269,6 @@ def history(tool: str = Query(max_length=40), offset: int = Query(0, ge=0, le=10
         return result
 
 
-@router.get("/connections.get")
-def connection(tool: str = Query(max_length=40)):
-    if tool not in {"defectdojo", "dependency-track", "hosted-models"}:
-        raise HTTPException(404, "Unknown connection")
-    return dict(label="No destination registered", credential_present=False, last_test=None,
-                test_state="not_configured", api="Unavailable", reason=TOOLS[tool])
-
-
-@router.get("/dojo.mapping")
-@router.get("/dojo.findings")
-@router.get("/dtrack.projects")
-def require_connection(request: Request):
-    destination = "defectdojo" if "/dojo." in request.url.path else "dependency-track"
-    raise HTTPException(503, TOOLS[destination])
-
-
-@router.post("/dojo.publish")
-@router.post("/dtrack.sync")
 @router.post("/model.dispatch")
 def external_operation(request: Request):
     require_reviewer(request)

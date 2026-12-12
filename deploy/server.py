@@ -25,6 +25,7 @@ from audit_jobs import router as audit_router
 from frontend_bundle import ASSET, PREFIX as REACT_PREFIX, router as frontend_router
 import session_api
 import operations_api
+from service_connections import router as vendor_router
 
 app=FastAPI(title="Security review workspace")
 app.include_router(router)
@@ -36,6 +37,7 @@ app.include_router(pr_review_router)
 app.include_router(frontend_router)
 app.include_router(session_api.router)
 app.include_router(operations_api.router)
+app.include_router(vendor_router)
 
 
 @app.exception_handler(RequestValidationError)
