@@ -58,6 +58,20 @@ class CourseWorker(test_rc_audit_jobs.AuditJobs):
         self.assertEqual(self.request("POST",self.url,json={"profile":"public_course_mcp","inference":"hosted"}).status_code,422)
         self.assertEqual(self.request("POST",self.url,headers={"Origin":"https://example.invalid"},json={"profile":"public_course_mcp"}).status_code,403)
 
+    def test_public_mcp_can_run_again_without_replacing_history(self):
+        self.use_public()
+        body = {"profile": "public_course_mcp"}
+        previous = self.request("POST", self.url, json=body).raise_for_status().json()
+        with store.database() as db:
+            db.execute("UPDATE audit_jobs SET status='review_ready' WHERE id=?", (previous["id"],))
+        fresh = dict(body, fresh=True)
+        self.assertEqual(self.request("POST", self.url, "two", json=fresh).status_code, 403)
+        result = self.request("POST", self.url, json=fresh).raise_for_status().json()
+        self.assertNotEqual(result["id"], previous["id"])
+        self.assertEqual(result["profile"], "public_course_mcp:" + result["id"])
+        self.assertEqual(self.request("POST", self.url, json=fresh).json()["id"], result["id"])
+        self.assertEqual(self.request("POST", self.url, json=body).json()["id"], previous["id"])
+
     def test_restricted_and_revision(self):
         report=public_report()
         for restricted in ({"source.java"},):

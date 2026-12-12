@@ -44,8 +44,25 @@ def finish_failure(job, state, issue):
                    (state,issue,job["id"]))
 
 
-def semgrep_binding(item, runtime):
-    return "semgrep:" + queue.digest([item, runtime])
+def scanner_row(item, semgrep):
+    row = {key: item[key] for key in ("id", "run", "repo_id", "repo", "base", "head", "version")}
+    row["binding"] = queue.digest(item)
+    if semgrep:
+        row["semgrep"] = {"version": semgrep["version"],
+                          "binding": "semgrep:" + queue.digest([item, semgrep])}
+    return row
+
+
+def scan_java_pair(item, semgrep, batch, check, restricted):
+    pmd, collect = fresh_pmd.scan(item, batch, check, restricted)
+    semantic, second = fresh_semgrep.scan(item, semgrep, batch, check, restricted)
+    if collect["source_manifest"] != second["source_manifest"]:
+        raise ValueError("Paired scanners must read the same approved source")
+    collect["scanners"].update(second["scanners"])
+    pmd.update(title="Fresh PMD and Semgrep comparison", tools={**pmd["tools"], **semantic["tools"]},
+               coverage={**pmd["coverage"], **semantic["coverage"]},
+               findings=pmd["findings"] + semantic["findings"])
+    return pmd, collect
 
 
 def process(job, root, checkout, registry, telemetry=None, fresh=(), semgrep=None):
@@ -64,9 +81,9 @@ def process(job, root, checkout, registry, telemetry=None, fresh=(), semgrep=Non
             operations_api.schema(db)
             selected = db.execute("SELECT pair,binding FROM fresh_runs WHERE id=?", (job["id"],)).fetchone()
         fresh_item = next((row for row in fresh if selected == (row["id"],
-                          queue.digest(row) if scanner == "pmd" else semgrep_binding(row, semgrep))
+                          operations_api.scanner_binding(scanner_row(row, semgrep), scanner))
                      and row["run"] == job["run"]), None)
-        if not fresh_item or (scanner == "semgrep" and not semgrep):
+        if not fresh_item:
             finish_failure(job, "failed", "fresh_enrollment_changed")
             return
     folder = root/job["id"]
@@ -88,7 +105,9 @@ def process(job, root, checkout, registry, telemetry=None, fresh=(), semgrep=Non
                     batch = folder / directory
                     if Path(directory).name != directory or not directory.startswith("scan-") or batch.is_symlink():
                         raise ValueError("Invalid fresh artifact directory")
-                    fresh_pmd.verify(batch, outputs["collect"], scanner)
+                    tools = operations_api.JAVA_PAIR_TOOLS if scanner == "java_pair" else (scanner,)
+                    for tool in tools:
+                        fresh_pmd.verify(batch, outputs["collect"], tool)
                 if outputs and job["profile"].startswith("enrolled_"):
                     collected=outputs["collect"]
                     item=enrollment(registry,report)
@@ -117,7 +136,9 @@ def process(job, root, checkout, registry, telemetry=None, fresh=(), semgrep=Non
                     with store.database() as db:
                         restricted |= store.secret_paths(dict(report, commit=fresh_item["base"]), db)
                     batch = Path(tempfile.mkdtemp(prefix="scan-", dir=folder))
-                    if scanner == "semgrep":
+                    if scanner == "java_pair":
+                        new, body = scan_java_pair(fresh_item, semgrep, batch, check, restricted)
+                    elif scanner == "semgrep":
                         new, body = fresh_semgrep.scan(fresh_item, semgrep, batch, check, restricted)
                     else:
                         new, body = fresh_pmd.scan(fresh_item, batch, check, restricted)
@@ -211,11 +232,7 @@ def worker_catalog(db, fresh, semgrep=None):
             continue
         if "gitleaks" in report["tools"]:
             continue
-        row = dict({k: item[k] for k in ("id","run","repo_id","repo","base","head","version")},
-                   binding=queue.digest(item))
-        if semgrep:
-            row["semgrep"] = dict(version=semgrep["version"], binding=semgrep_binding(item, semgrep))
-        visible.append(row)
+        visible.append(scanner_row(item, semgrep))
     db.execute("INSERT OR REPLACE INTO fresh_worker VALUES(1,?,?)",
                (int(time.time()), json.dumps(visible)))
 

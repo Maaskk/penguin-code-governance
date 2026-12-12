@@ -33,6 +33,7 @@ class Admission(BaseModel):
     model_config = ConfigDict(extra="forbid")
     profile: Literal["admitted_evidence", "public_java_rescan", "public_java_context", "enrolled_pair", "enrolled_full", "public_course_mcp", "public_course_analytics"] = "admitted_evidence"
     inference: Literal["hosted", "offline"] = "offline"
+    fresh: bool = False
 
 
 def digest(value):
@@ -73,6 +74,8 @@ def steps(db, job):
 @router.post("")
 def create(run: str, body: Admission, request: Request):
     require_reviewer(request)
+    if body.fresh and body.profile != "public_course_mcp":
+        raise HTTPException(422, "A new attempt is available for the public MCP workflow")
     with database() as db:
         schema(db)
         db.execute("BEGIN IMMEDIATE")
@@ -94,15 +97,21 @@ def create(run: str, body: Admission, request: Request):
             configured = os.getenv("APPSEC_COURSE_PROFILES")
             if configured is not None and body.profile not in configured.split(","):
                 raise HTTPException(503, "Course runtime unavailable")
-        existing = db.execute("SELECT id FROM audit_jobs WHERE run=? AND profile=? AND inference=?",
-                              (run,body.profile,body.inference)).fetchone()
+        if body.fresh:
+            existing = db.execute("""SELECT id FROM audit_jobs WHERE run=? AND instr(profile,?)=1
+                AND status IN ('queued','running') ORDER BY rowid DESC LIMIT 1""",
+                                  (run, body.profile + ":")).fetchone()
+        else:
+            existing = db.execute("SELECT id FROM audit_jobs WHERE run=? AND profile=? AND inference=?",
+                                  (run,body.profile,body.inference)).fetchone()
         if existing:
             return select_job(db,run,existing[0])
         if db.execute("SELECT count(*) FROM audit_jobs WHERE status IN ('queued','running')").fetchone()[0] >= 32:
             raise HTTPException(429, "Audit queue is full")
         job = uuid4().hex
+        profile = body.profile + ":" + job if body.fresh else body.profile
         db.execute("INSERT INTO audit_jobs VALUES(?,?,?,?,'queued',0,?,NULL,NULL,0,?)",
-                   (job,run,body.profile,body.inference,int(time.time())+1800,digest(report)))
+                   (job,run,profile,body.inference,int(time.time())+1800,digest(report)))
         return select_job(db,run,job)
 
 
