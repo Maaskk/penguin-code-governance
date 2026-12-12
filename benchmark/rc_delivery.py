@@ -59,7 +59,8 @@ def payload(root, revision):
             elif item.name.startswith(("app/", "deploy/")):
                 allowed = path.suffix in APP_SUFFIXES or path.name == "Dockerfile"
             elif frontend and item.name.startswith(("frontend/", "docs/frontend/")):
-                allowed = "node_modules" not in path.parts and path.suffix in FRONTEND_SUFFIXES
+                allowed = ("node_modules" not in path.parts and path.suffix in FRONTEND_SUFFIXES
+                           or item.name == "frontend/src/assets/auth-landscape.png")
             else:
                 allowed = item.name.startswith("docs/release/") and path.suffix in {".md", ".example"}
             if (not allowed or not item.isfile() or path.is_absolute() or

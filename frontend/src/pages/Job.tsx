@@ -317,7 +317,11 @@ function JobList({ run, res }: { run: string; res: Resource<AuditJob[]> }) {
                           {j.id.slice(0, 12)}
                         </Link>
                       </td>
-                      <td>{humanize(j.profile)}</td>
+                      <td>
+                        {j.profile.startsWith("fresh_pmd:")
+                          ? "Fresh PMD audit"
+                          : humanize(j.profile)}
+                      </td>
                       <td>
                         <span className={"inf-pill inf-" + j.inference}>
                           {humanize(j.inference)}
@@ -378,6 +382,13 @@ export function Job() {
       >
         {(j) => (
           <>
+            {j.profile.startsWith("fresh_pmd:") && j.report_id && (
+              <div className="run-controls">
+                <Link className="button primary" to={runPath(j.report_id)}>
+                  Open fresh scanner results
+                </Link>
+              </div>
+            )}
             <header className="run-hero job-hero">
               <div className="run-hero-main">
                 {ws.data ? (
@@ -403,13 +414,19 @@ export function Job() {
                   <div className="page-meta">
                     <State value={j.status} />
                     <span className="meta-chip">
-                      <Icon name="file" size={12} /> {humanize(j.profile)}
+                      <Icon name="file" size={12} />{" "}
+                      {j.profile.startsWith("fresh_pmd:")
+                        ? "Fresh PMD audit"
+                        : humanize(j.profile)}
                     </span>
                     <span className={"inf-pill inf-" + j.inference}>
                       {humanize(j.inference)} inference
                     </span>
                     <span className="meta-chip">
-                      Report digest <Sha value={j.source_sha} n={10} />
+                      {j.profile.startsWith("fresh_pmd:")
+                        ? "Input digest"
+                        : "Report digest"}{" "}
+                      <Sha value={j.source_sha} n={10} />
                     </span>
                     <span className="meta-chip">Version {j.version}</span>
                   </div>
@@ -676,20 +693,37 @@ function StepBody({
       <>
         <div className="chip-row">
           {Object.entries((s.scanners || {}) as Record<string, any>).map(
-            ([tool, v]) => (
-              <span
-                key={tool}
-                className={
-                  "tool-chip " +
-                  (v.status === "complete" ? "tc-ok" : "tc-partial")
-                }
-                title={humanize(v.origin)}
-              >
-                <i aria-hidden="true" />
-                {tool}
-                <span className="chip-state">{humanize(v.status)}</span>
-              </span>
-            ),
+            ([tool, v]) => {
+              const pair = v.base && v.head ? [v.base, v.head] : undefined;
+              const status =
+                v.status ??
+                (pair
+                  ? pair.every(
+                      (side) =>
+                        side.exit_code === 0 &&
+                        side.artifact?.sha256 &&
+                        side.artifact?.issues?.length === 0,
+                    )
+                    ? "complete"
+                    : "incomplete"
+                  : undefined);
+              return (
+                <span
+                  key={tool}
+                  className={
+                    "tool-chip " +
+                    (status === "complete" ? "tc-ok" : "tc-partial")
+                  }
+                  title={humanize(
+                    v.origin ?? (pair ? v.head.origin : undefined),
+                  )}
+                >
+                  <i aria-hidden="true" />
+                  {tool}
+                  <span className="chip-state">{humanize(status)}</span>
+                </span>
+              );
+            },
           )}
         </div>
         {s.report_sha && (

@@ -9,6 +9,8 @@ import tempfile
 import time
 
 import audit_jobs as queue
+import operations_api
+from app import fresh_pmd
 import store
 from workspace import authorized_report
 from app import audit_execution as engine
@@ -42,7 +44,7 @@ def finish_failure(job, state, issue):
                    (state,issue,job["id"]))
 
 
-def process(job, root, checkout, registry, telemetry=None):
+def process(job, root, checkout, registry, telemetry=None, fresh=()):
     def check():
         with store.database() as db:
             current = queue.select_job(db,job["run"],job["id"])
@@ -50,6 +52,16 @@ def process(job, root, checkout, registry, telemetry=None):
             raise Stopped()
         if time.time() >= current["deadline"]:
             raise TimeoutError()
+    fresh_item = None
+    if job["profile"].startswith(operations_api.FRESH_PROFILE + ":"):
+        with store.database() as db:
+            operations_api.schema(db)
+            selected = db.execute("SELECT pair,binding FROM fresh_runs WHERE id=?", (job["id"],)).fetchone()
+        fresh_item = next((row for row in fresh if selected == (row["id"], queue.digest(row))
+                     and row["run"] == job["run"]), None)
+        if not fresh_item:
+            finish_failure(job, "failed", "fresh_enrollment_changed")
+            return
     folder = root/job["id"]
     folder.mkdir(mode=0o700,exist_ok=True)
     while job["cursor"] < len(queue.STAGES):
@@ -64,6 +76,12 @@ def process(job, root, checkout, registry, telemetry=None):
                 if queue.digest(report) != expected:
                     raise ValueError("Report changed")
                 restricted = store.secret_paths(report,db)
+                if fresh_item and outputs:
+                    directory = outputs["collect"]["artifact_directory"]
+                    batch = folder / directory
+                    if Path(directory).name != directory or not directory.startswith("scan-") or batch.is_symlink():
+                        raise ValueError("Invalid fresh artifact directory")
+                    fresh_pmd.verify(batch, outputs["collect"])
                 if outputs and job["profile"].startswith("enrolled_"):
                     collected=outputs["collect"]
                     item=enrollment(registry,report)
@@ -88,7 +106,13 @@ def process(job, root, checkout, registry, telemetry=None):
             new = None
             secret_new = None
             if stage == "collect":
-                if job["profile"].startswith("enrolled_"):
+                if fresh_item:
+                    with store.database() as db:
+                        restricted |= store.secret_paths(dict(report, commit=fresh_item["base"]), db)
+                    batch = Path(tempfile.mkdtemp(prefix="scan-", dir=folder))
+                    new, body = fresh_pmd.scan(fresh_item, batch, check, restricted)
+                    body["artifact_directory"] = batch.name
+                elif job["profile"].startswith("enrolled_"):
                     item = enrollment(registry,report)
                     with store.database() as db:
                         restricted |= store.secret_paths(dict(report,commit=item["base"]),db)
@@ -116,7 +140,7 @@ def process(job, root, checkout, registry, telemetry=None):
                 if engine.grouping(report) != {k:v for k,v in outputs["correlate"].items()
                                                if k not in ("duration_ms","started_at")}:
                     raise ValueError("Correlation handoff differs")
-                local = None
+                local = fresh_item["checkout"] if fresh_item else None
                 if job["profile"].startswith("enrolled_"):
                     item = enrollment(registry,report)
                     if queue.digest(item) != outputs["collect"].get("enrollment_sha256"):
@@ -151,7 +175,8 @@ def process(job, root, checkout, registry, telemetry=None):
                         secret_key=store.publish(secret_new,db=db)
                         body.update(restricted_report_id=secret_key,restricted_report_sha=queue.digest(authorized_report(db,secret_key)))
                     if new is not None:
-                        key = store.publish(new,db=db,public_snapshot=job["profile"].startswith("public_java"))
+                        key = store.publish(new,db=db,public_snapshot=job["profile"].startswith("public_java"),
+                                            attempt=job["id"] if fresh_item else None)
                     body.update(report_id=key,report_sha=queue.digest(authorized_report(db,key)))
                 raw = json.dumps(body,allow_nan=False)
                 if len(raw.encode()) > 8*1024*1024:
@@ -163,7 +188,26 @@ def process(job, root, checkout, registry, telemetry=None):
                 job = queue.select_job(db,job["run"],job["id"])
 
 
-def drain(root, checkout=None, *, registry=None, once=False, telemetry=None):
+def worker_catalog(db, fresh):
+    visible = []
+    for item in fresh:
+        try:
+            report = authorized_report(db, item["run"])
+        except queue.HTTPException as exc:
+            if exc.status_code != 404:
+                raise
+            continue
+        if (item["repo"], item["head"]) != (report["repo"], report["commit"]):
+            continue
+        if "gitleaks" in report["tools"]:
+            continue
+        visible.append(dict({k: item[k] for k in ("id","run","repo_id","repo","base","head","version")},
+                            binding=queue.digest(item)))
+    db.execute("INSERT OR REPLACE INTO fresh_worker VALUES(1,?,?)",
+               (int(time.time()), json.dumps(visible)))
+
+
+def drain(root, checkout=None, *, registry=None, once=False, telemetry=None, fresh=()):
     root.mkdir(mode=0o700,parents=True,exist_ok=True)
     if root.is_symlink() or root.stat().st_mode & 0o077:
         raise ValueError("Private worker state directory required")
@@ -172,10 +216,14 @@ def drain(root, checkout=None, *, registry=None, once=False, telemetry=None):
             fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
         except BlockingIOError:
             return 0
+        if os.getenv("APPSEC_FRESH_PMD") or fresh:
+            with store.database() as db:
+                operations_api.schema(db)
+                worker_catalog(db, fresh)
         count = 0
         while (job := claim()) is not None:
             try:
-                process(job,root,checkout,registry,telemetry)
+                process(job,root,checkout,registry,telemetry,fresh)
             except Stopped:
                 pass
             except Exception as error:
@@ -204,9 +252,10 @@ if __name__ == "__main__":
     if args.otel_file:
         from app.audit_telemetry import Telemetry
         telemetry=Telemetry(args.otel_file)
+    fresh = fresh_pmd.catalog(os.getenv("APPSEC_FRESH_PMD"), lambda: None)
     try:
         while True:
-            drain(args.state,args.public_checkout,registry=args.registry,telemetry=telemetry)
+            drain(args.state,args.public_checkout,registry=args.registry,telemetry=telemetry,fresh=fresh)
             if not args.watch:
                 break
             time.sleep(2)

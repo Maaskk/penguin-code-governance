@@ -38,7 +38,7 @@ def database():
         conn.close()
 
 
-def publish(data, sequence=0, pipeline=None, *, db=None, public_snapshot=False):
+def publish(data, sequence=0, pipeline=None, *, db=None, public_snapshot=False, attempt=None):
     # A trusted local importer may supply its own transaction to admit a pair atomically.
     fields = ("title","repo","commit")
     if any(not isinstance(data.get(k),str) or len(data[k]) > 256 for k in fields):
@@ -130,6 +130,10 @@ def publish(data, sequence=0, pipeline=None, *, db=None, public_snapshot=False):
         if "coverage" not in data:
             raise ValueError("Dependency inventory requires scan coverage")
         report["dependency_inventory"] = validate_inventory(data["dependency_inventory"])
+    if attempt is not None:
+        if not isinstance(attempt, str) or not re.fullmatch(r"[a-f0-9]{32}", attempt):
+            raise ValueError("Invalid audit attempt")
+        report["audit_attempt_id"] = attempt
     key=hashlib.sha256(json.dumps(report, sort_keys=True).encode()).hexdigest()[:24]
     with (database() if db is None else contextlib.nullcontext(db)) as db:
         if pipeline is not None:
