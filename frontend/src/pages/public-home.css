@@ -491,3 +491,12 @@
     }
   }
 }
+@media (max-width: 380px) {
+  .public-header {
+    gap: 8px;
+  }
+  .public-brand span {
+    width: 28px;
+    height: 28px;
+  }
+}

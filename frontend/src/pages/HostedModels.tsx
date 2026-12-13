@@ -176,7 +176,7 @@ export function HostedModels({ optional }: { optional: boolean }) {
                     </div>
                   </section>
                 ))}
-              <p className="small muted">
+              <p className="small muted outcome-provider-scope">
                 Suggestions apply to the{" "}
                 <Link to={runPath(data.run)}>approved public report</Link>. The
                 provider receives a menu of public evidence categories.

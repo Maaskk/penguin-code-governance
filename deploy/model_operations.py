@@ -131,6 +131,20 @@ def catalog_status(group):
                 allowed_actions=["open_providers"])
 
 
+def connection_summary():
+    with database() as db:
+        schema(db)
+        run = pinned_report(db)
+        rows = [row for row in entries(db, settings()) if row["credential_present"]] if run else []
+    verified = [row["verification"]["started_at"] for row in rows
+                if row["verification"] and row["verification"]["status"] == "verified"]
+    return dict(label="Public evidence providers" if rows else "No destination registered",
+                credential_present=bool(rows), last_test=max(verified, default=None),
+                test_state="verified" if verified else "configured" if rows else "not_configured",
+                api="Public evidence suggestions" if rows else "Unavailable",
+                mappings=[], publishable_mappings=[])
+
+
 @router.get("/model.providers")
 def providers(request: Request):
     with database() as db:
