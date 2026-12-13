@@ -1,0 +1,76 @@
+name: Public release companion tools
+on:
+  push:
+    branches: [integration/academic-v1-public-companions]
+    paths:
+      - .github/workflows/public-companions.yml
+      - benchmark/public_companion_tools.py
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  analyze:
+    if: github.repository == 'Maaskk/penguin-code-governance' && github.ref == 'refs/heads/integration/academic-v1-public-companions'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        tool: [syft, osv, checkov, zizmor, conftest, trivy, spotbugs, cosign, gitleaks]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Run the approved defensive tool
+        env:
+          TOOL: ${{ matrix.tool }}
+          APPSEC_HOSTED_OPT_IN: 'no'
+        run: |
+          set -euo pipefail
+          umask 077
+          output="$RUNNER_TEMP/public-companion"
+          if [[ "$TOOL" == gitleaks ]]; then
+            image=$(python3 -c 'from app.secret_pair import IMAGE; print(IMAGE)')
+            docker pull "$image"
+            repo="$RUNNER_TEMP/gitleaks-public.git"
+            git init --bare "$repo"
+            git -C "$repo" fetch --depth=1 --no-tags "$GITHUB_WORKSPACE" "$GITHUB_SHA"
+            sudo chown -R root:root "$repo"
+            sudo "$(command -v python3)" - "$repo" "$GITHUB_SHA" "$output" <<'PYTHON'
+          import json
+          import os
+          from pathlib import Path
+          import sys
+          from app.gitleaks_scan import run_scan
+          from app.secret_pair import IMAGE
+
+          repo, commit, destination = sys.argv[1:]
+          output = Path(destination)
+          paths = ["frontend/package.json", "deploy/Dockerfile", "requirements-intelligence.txt"]
+          os.umask(0o077)
+          receipt = run_scan(Path(repo), commit, paths, IMAGE, output)
+          if receipt["status"] != "selected_scope_scanned":
+              raise SystemExit(receipt["status"])
+          # Only the aggregate and the redacted report's hash leave the runner.
+          (output / "gitleaks.sarif").unlink()
+          (output / "summary.json").rename(output / "receipt.json")
+          PYTHON
+            sudo chown -R "$(id -u):$(id -g)" "$output"
+            exit 0
+          fi
+          if [[ "$TOOL" == spotbugs || "$TOOL" == cosign ]]; then
+            if [[ "$TOOL" == spotbugs ]]; then
+              export PATH="${JAVA_HOME_17_X64:?Java 17 toolchain required}/bin:$PATH"
+            fi
+            python3 -m app.release_companions "$TOOL" --revision "$GITHUB_SHA" --output "$output"
+            exit 0
+          fi
+          image=$(python3 -c 'import sys; from app.ecosystem import RELEASES; from app.operational_scan import TRIVY; tool=sys.argv[1]; print(TRIVY if tool=="trivy" else ":".join(RELEASES[tool][:2]))' "$TOOL")
+          docker pull "$image"
+          python3 -m benchmark.public_companion_tools "$TOOL" "$GITHUB_SHA" "$output"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: companion-${{ matrix.tool }}
+          path: ${{ runner.temp }}/public-companion/receipt.json
+          if-no-files-found: error
+          retention-days: 14

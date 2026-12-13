@@ -1,0 +1,77 @@
+name: Public release CodeQL and Scorecard
+on:
+  push:
+    branches: [integration/academic-v1-public-companions]
+    paths:
+      - .github/workflows/public-project-validation.yml
+permissions:
+  contents: read
+  actions: read
+  pull-requests: read
+jobs:
+  validate:
+    if: github.repository == 'Maaskk/penguin-code-governance'
+    strategy:
+      fail-fast: false
+      matrix:
+        tool: [codeql, scorecard]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Execute public release validation
+        env:
+          RELEASE_CHECK: ${{ matrix.tool }}
+          SCORECARD_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          umask 077
+          work="$RUNNER_TEMP/release-check"
+          mkdir "$work" "$work/evidence"
+          if [[ "$RELEASE_CHECK" == scorecard ]]; then
+            curl -fsSL --retry 3 'https://github.com/ossf/scorecard/releases/download/v5.7.0/scorecard_5.7.0_linux_amd64.tar.gz' -o "$work/tool.tgz"
+            echo "3b08ec0a8681806c3e744ec9210742a502c7d66f06f25523b70f7128738235d3  $work/tool.tgz" | sha256sum -c
+            tar -xf "$work/tool.tgz" -C "$work" scorecard
+            env GITHUB_AUTH_TOKEN="$SCORECARD_TOKEN" "$work/scorecard" \
+              --repo github.com/Maaskk/penguin-code-governance \
+              --checks Binary-Artifacts,CI-Tests,Code-Review,License,Maintained,Pinned-Dependencies,Security-Policy,Token-Permissions \
+              --format json > "$work/evidence/scorecard.json"
+            exit 0
+          fi
+          unset SCORECARD_TOKEN
+          curl -fsSL --retry 3 'https://github.com/github/codeql-action/releases/download/codeql-bundle-v2.27.6/codeql-bundle-linux64.tar.zst' -o "$work/codeql.zst"
+          echo "ebdb5704296af9751b378a03b24fe1f7ede5727455905bb64a9a82939beb1b4b  $work/codeql.zst" | sha256sum -c
+          tar --zstd -xf "$work/codeql.zst" -C "$work"
+          mkdir "$work/source"
+          git archive "$GITHUB_SHA" app/java | tar -x -C "$work/source"
+          isolate=(sudo --preserve-env=HOME unshare --net -- setpriv --reuid "$(id -u)" --regid "$(id -g)" --clear-groups --no-new-privs)
+          "${isolate[@]}" "$work/codeql/codeql" database create "$work/database" \
+            --language java --build-mode none --source-root "$work/source" --threads 2 --ram 4096
+          "${isolate[@]}" "$work/codeql/codeql" database analyze "$work/database" codeql/java-queries \
+            --format=sarifv2.1.0 --output="$work/evidence/codeql.sarif" --threads 2 --ram 4096
+          python3 - "$work/evidence" "$GITHUB_SHA" <<'PYTHON'
+          import json
+          from pathlib import Path
+          import sys
+          from app.review import read_scan
+          from app.codeql_review_import import diagnostics
+
+          root = Path(sys.argv[1])
+          raw = root / "codeql.sarif"
+          rows, coverage = read_scan(raw)
+          receipt = {"commit": sys.argv[2], "scope": "app/java", "version": "2.27.6",
+                     "coverage": coverage, "observations": len(rows),
+                     "diagnostics": len(diagnostics(json.loads(raw.read_bytes())))}
+          (root / "receipt.json").write_text(json.dumps(receipt, indent=2) + "\n")
+          print(json.dumps(receipt))
+          # Keep details of the review findings with the approved project owners.
+          raw.unlink()
+          PYTHON
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: release-${{ matrix.tool }}
+          path: ${{ runner.temp }}/release-check/evidence
+          if-no-files-found: error
+          retention-days: 14
