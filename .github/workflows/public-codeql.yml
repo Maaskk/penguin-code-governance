@@ -55,9 +55,7 @@ jobs:
             exit 1
           fi
           mkdir "$work/evidence"
-          for file in codeql.sarif version.log receipt.json manifest.json; do
-            install -m 0600 "$report/$file" "$work/evidence/$file"
-          done
+          install -m 0600 "$report/receipt.json" "$work/evidence/receipt.json"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: approved-public-codeql
