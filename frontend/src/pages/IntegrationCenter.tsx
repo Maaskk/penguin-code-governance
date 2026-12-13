@@ -32,6 +32,10 @@ interface ToolStatus {
   allowed_actions: string[];
   run?: string;
   execution?: string;
+  hosted?: {
+    run: string;
+    summary: string;
+  };
 }
 interface OpRow {
   id: string;
@@ -352,9 +356,12 @@ function Overview({
                 className="button"
                 href={`https://github.com/Maaskk/penguin-code-governance/actions/runs/${encodeURIComponent(st.data.execution)}`}
               >
-                View GitHub execution
+                View OWASP execution
               </a>
+              {st.data.hosted && <HostedExecution receipt={st.data.hosted} />}
             </div>
+          ) : st.data?.hosted ? (
+            <HostedExecution receipt={st.data.hosted} />
           ) : tool.ops.length ? (
             <ul className="op-list">
               {tool.ops.map((o) => (
@@ -378,6 +385,24 @@ function Overview({
           </p>
         )}
       </aside>
+    </div>
+  );
+}
+
+function HostedExecution({
+  receipt,
+}: {
+  receipt: NonNullable<ToolStatus["hosted"]>;
+}) {
+  return (
+    <div className="flow">
+      <p>{receipt.summary}</p>
+      <a
+        className="button"
+        href={`https://github.com/Maaskk/penguin-code-governance/actions/runs/${encodeURIComponent(receipt.run)}`}
+      >
+        View GitHub execution
+      </a>
     </div>
   );
 }

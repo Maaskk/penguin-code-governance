@@ -1,7 +1,9 @@
+from functools import lru_cache
 """Scope-bound controls for new worker runs and integration status."""
 from datetime import datetime, timezone
 import json
 import os
+from pathlib import Path
 import re
 import time
 from typing import Literal
@@ -241,6 +243,14 @@ def start(body: Start, request: Request, key: str | None = Header(None, alias="I
     return start_fresh(body, request, key)
 
 
+@lru_cache(maxsize=1)
+def hosted_receipts():
+    try:
+        return json.loads(Path(__file__).with_name("public-tool-receipts.json").read_text())
+    except FileNotFoundError:
+        return {}
+
+
 def get_tool(tool, db):
     if tool not in TOOLS:
         raise HTTPException(404, "Unknown tool")
@@ -252,6 +262,11 @@ def get_tool(tool, db):
         except HTTPException as exc:
             return dict(availability="not_configured", version=None, configured=False,
                         eligible=False, last_check=None, reason=exc.detail, allowed_actions=[])
+    hosted = hosted_receipts().get(tool)
+    if hosted and tool != "codeql":
+        return dict(availability="available", version=None, configured=True,
+                    eligible=False, last_check=hosted["completed_at"], reason="Verified public GitHub Actions result.",
+                    allowed_actions=["open_execution"], hosted=hosted)
     if tool == "codeql":
         scope, arguments = scope_clause()
         record = db.execute(f"""SELECT id,body FROM reports WHERE {scope}
@@ -264,7 +279,7 @@ def get_tool(tool, db):
             return dict(availability="available", version=execution["version"], configured=True,
                         eligible=True, last_check=None,
                         reason=f"Public GitHub Actions result. Coverage: {report['tools']['codeql']}.",
-                        allowed_actions=["open_report"], run=record[0], execution=execution["run"])
+                        allowed_actions=["open_report"], run=record[0], execution=execution["run"], hosted=hosted)
     seen, rows = visible_catalog(db)
     if tool == "otel" and time.time() - seen <= 30 and any(row.get("telemetry") is True for row in rows):
         return dict(availability="available", configured=True, eligible=True, version=None,
