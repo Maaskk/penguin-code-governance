@@ -373,7 +373,7 @@
   height: 36px;
   border-radius: 50%;
   background: var(--accent);
-  color: #fff;
+  color: var(--accent-ink);
   font: 700 12px/1 var(--mono);
   box-shadow: 0 8px 18px -8px rgba(91, 71, 224, 0.8);
 }
