@@ -1,0 +1,36 @@
+name: Passive ZAP and course analytics
+on:
+  push:
+    branches: [integration/academic-v1-public-companions]
+    paths:
+      - .github/workflows/public-passive-tools.yml
+      - benchmark/public_passive_tools.py
+permissions:
+  contents: read
+jobs:
+  verify:
+    if: github.repository == 'Maaskk/penguin-code-governance'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        tool: [zap, code-action]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Run the approved offline operation
+        env:
+          TOOL: ${{ matrix.tool }}
+        run: |
+          set -euo pipefail
+          image=$(python3 -c 'import sys; from benchmark.public_passive_tools import PYTHON,ZAP; print(ZAP if sys.argv[1]=="zap" else PYTHON)' "$TOOL")
+          docker pull "$image"
+          python3 -m benchmark.public_passive_tools "$TOOL" "$RUNNER_TEMP/passive-result"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: passive-${{ matrix.tool }}
+          path: ${{ runner.temp }}/passive-result/evidence/receipt.json
+          if-no-files-found: error
+          retention-days: 14
