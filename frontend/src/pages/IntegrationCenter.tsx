@@ -348,16 +348,18 @@ function Overview({
           {tool.id === "defectdojo" || tool.id === "dependency-track" ? (
             children
           ) : tool.id === "codeql" && st.data?.run && st.data.execution ? (
-            <div className="flow">
-              <Link className="button primary" to={runPath(st.data.run)}>
-                Open CodeQL results
-              </Link>
-              <a
-                className="button"
-                href={`https://github.com/Maaskk/penguin-code-governance/actions/runs/${encodeURIComponent(st.data.execution)}`}
-              >
-                View OWASP execution
-              </a>
+            <div className="stack">
+              <div className="row-actions">
+                <Link className="button primary" to={runPath(st.data.run)}>
+                  Open CodeQL results
+                </Link>
+                <a
+                  className="button"
+                  href={`https://github.com/Maaskk/penguin-code-governance/actions/runs/${encodeURIComponent(st.data.execution)}`}
+                >
+                  View OWASP execution
+                </a>
+              </div>
               {st.data.hosted && <HostedExecution receipt={st.data.hosted} />}
             </div>
           ) : st.data?.hosted ? (
@@ -395,8 +397,8 @@ function HostedExecution({
   receipt: NonNullable<ToolStatus["hosted"]>;
 }) {
   return (
-    <div className="flow">
-      <p>{receipt.summary}</p>
+    <div className="op-item">
+      <div className="op-main">{receipt.summary}</div>
       <a
         className="button"
         href={`https://github.com/Maaskk/penguin-code-governance/actions/runs/${encodeURIComponent(receipt.run)}`}
