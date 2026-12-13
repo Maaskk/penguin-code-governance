@@ -189,9 +189,12 @@ def inbox(key: str, request: Request):
             row = db.execute("SELECT external_id,conclusion FROM pipelines WHERE run=? ORDER BY external_id DESC LIMIT 1", (key,)).fetchone()
             if row:
                 pipeline = dict(id=row[0], conclusion=row[1])
-        return dict(repo=report["repo"], commit=report["commit"], tools=report["tools"],
-                    pipeline=pipeline, coverage=report.get("coverage"), can_review=request.state.can_review,
-                    user=request.state.username, investigations=list(items.values()))
+        result = dict(repo=report["repo"], commit=report["commit"], tools=report["tools"],
+                      pipeline=pipeline, coverage=report.get("coverage"), can_review=request.state.can_review,
+                      user=request.state.username, investigations=list(items.values()))
+        if "personal_audit" in report:
+            result["personal_audit"] = report["personal_audit"]
+        return result
 
 
 @router.post("/api/workspace/{key}/reports", status_code=201)

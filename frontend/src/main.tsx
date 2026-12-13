@@ -32,6 +32,7 @@ import {
   ForgotPassword,
   Login,
   ResetPassword,
+  SignUp,
 } from "./pages/Auth";
 import "./ui/ops.css";
 import { Settings } from "./pages/Settings";
@@ -58,6 +59,7 @@ function WorkspaceApp() {
     <BrowserRouter basename="/workspace/app">
       <Routes>
         <Route path="login" element={<Login />} />
+        <Route path="sign-up" element={<SignUp />} />
         <Route path="accept-invite" element={<AcceptInvite />} />
         <Route path="forgot-password" element={<ForgotPassword />} />
         <Route path="reset-password" element={<ResetPassword />} />

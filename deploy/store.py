@@ -19,7 +19,7 @@ repo_scope = ContextVar("repo_scope", default=None)
 def scope_clause():
     allowed = repo_scope.get()
     if allowed is None:
-        return "1", ()
+        return "json_type(body, '$.personal_audit') IS NULL", ()
     return "json_extract(body,'$.repo') IN (SELECT value FROM json_each(?))", (json.dumps(allowed),)
 
 
@@ -38,7 +38,7 @@ def database():
         conn.close()
 
 
-def publish(data, sequence=0, pipeline=None, *, db=None, public_snapshot=False, attempt=None):
+def publish(data, sequence=0, pipeline=None, *, db=None, public_snapshot=False, attempt=None, personal_audit=None):
     # A trusted local importer may supply its own transaction to admit a pair atomically.
     fields = ("title","repo","commit")
     if any(not isinstance(data.get(k),str) or len(data[k]) > 256 for k in fields):
@@ -132,7 +132,11 @@ def publish(data, sequence=0, pipeline=None, *, db=None, public_snapshot=False, 
                     or coverage["codeql"]["head"]["sha256"] is None):
                 raise ValueError("Invalid hosted CodeQL execution")
             body["codeql_execution"] = execution
+    if personal_audit is not None:
+        body["personal_audit"] = personal_audit
     report=audit(body)
+    if personal_audit is not None:
+        report.pop("trace", None)
     if "coverage" in data:
         report["coverage"] = coverage
     if "dependency_inventory" in data:

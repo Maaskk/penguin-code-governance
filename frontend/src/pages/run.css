@@ -2052,3 +2052,26 @@
   .fact-row {
   grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
 }
+
+.personal-audit-form {
+  max-width: 44rem;
+}
+.personal-audit-form label:not(.personal-audit-consent) {
+  display: grid;
+  gap: 0.4rem;
+}
+.personal-audit-form > button {
+  justify-self: start;
+}
+.personal-audit-consent {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+}
+.personal-audit-receipt dd {
+  margin-inline-start: 0;
+  overflow-wrap: anywhere;
+}
+.personal-audit-advisories {
+  padding-inline-start: 1.25rem;
+}

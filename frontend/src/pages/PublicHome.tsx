@@ -3,7 +3,7 @@ import { Icon, type IconName } from "../ui/icons";
 import { useTitle } from "../Shell";
 
 const SIGN_IN = "/workspace/app/overview";
-const SIGN_UP = "/workspace/app/accept-invite";
+const SIGN_UP = "/workspace/app/sign-up";
 
 const stages: {
   name: string;
@@ -129,7 +129,7 @@ export function PublicHome() {
               </a>
             </div>
             <p className="public-access-note">
-              <Icon name="lock" size={14} /> Workspace access by invitation
+              <Icon name="lock" size={14} /> Private workspace
             </p>
           </div>
           <WorkflowPreview />

@@ -1,11 +1,17 @@
-import { useMemo } from "react";
-import { Link, useParams, useSearchParams } from "react-router-dom";
+import { useMemo, useState, type FormEvent } from "react";
+import {
+  Link,
+  useNavigate,
+  useParams,
+  useSearchParams,
+} from "react-router-dom";
 import { useAllRuns, useResource } from "../lib/api";
+import { contractError, runContract, useContract } from "../lib/operationApi";
 import { plural, shortSha } from "../lib/format";
 import { enc, groupByRepo, repoPath, runPath } from "../lib/query";
 import type { Paged, PullRequestReview, RunSummary } from "../lib/types";
 import { useTitle } from "../Shell";
-import { Empty, Load, Notice, Sha } from "../ui/kit";
+import { Empty, Load, Notice, Section, Sha } from "../ui/kit";
 import { Icon } from "../ui/icons";
 import { PrTable } from "./PullRequests";
 import { RepoAvatar, RunTable } from "./Scans";
@@ -46,8 +52,92 @@ function CaseSpark({ runs }: { runs: RunSummary[] }) {
   );
 }
 
+function CheckDependencies() {
+  const navigate = useNavigate();
+  const [file, setFile] = useState<File>();
+  const [repo, setRepo] = useState("");
+  const [consent, setConsent] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (busy || !file || !consent) return;
+    setError("");
+    if (file.size > 512 * 1024) {
+      setError("Use an npm lockfile smaller than 512 KiB.");
+      return;
+    }
+    setBusy(true);
+    try {
+      const result = await runContract<{ run: string }>("personal.audit", {
+        repository: repo,
+        lockfile: await file.text(),
+        consent,
+      });
+      navigate(runPath(result.run));
+    } catch (problem) {
+      setError(contractError(problem));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Section title="Check npm dependencies">
+      <p>
+        Upload your repository’s package-lock.json. Penguin saves the matched
+        advisories in this workspace.
+      </p>
+      <form className="stack personal-audit-form" onSubmit={submit}>
+        <label>
+          <span>Repository name</span>
+          <input
+            required
+            value={repo}
+            onChange={(event) => setRepo(event.target.value)}
+            maxLength={63}
+            pattern={String.raw`[A-Za-z0-9][A-Za-z0-9._\-]{0,62}`}
+            placeholder="my-app"
+          />
+        </label>
+        <label>
+          <span>npm lockfile</span>
+          <input
+            type="file"
+            accept=".json,application/json"
+            required
+            onChange={(event) => setFile(event.target.files?.[0])}
+          />
+        </label>
+        <label className="personal-audit-consent">
+          <input
+            type="checkbox"
+            checked={consent}
+            onChange={(event) => setConsent(event.target.checked)}
+            required
+          />
+          Send dependency package names and versions to OSV.dev for an advisory
+          lookup.
+        </label>
+        <button
+          type="submit"
+          className="primary"
+          disabled={busy || !repo || !file || !consent}
+        >
+          {busy ? "Checking dependencies…" : "Run dependency check"}
+        </button>
+        {error && (
+          <p role="alert" className="field-error">
+            {error}
+          </p>
+        )}
+      </form>
+    </Section>
+  );
+}
+
 export function Repositories() {
   useTitle("Repositories");
+  const personal = useContract<{ enabled: boolean }>("personal.audit");
   const runs = useAllRuns();
   const [params, setParams] = useSearchParams();
   const q = params.get("q") || "";
@@ -65,8 +155,9 @@ export function Repositories() {
           </span>
           <h1>Repositories</h1>
           <p className="lede">
-            Repositories with at least one published scan you are authorized to
-            read. Enrollment is controlled by the operator.
+            {personal.data?.enabled
+              ? "Upload npm lockfiles from your repositories and reopen saved reports here."
+              : "Repositories with at least one published scan you are authorized to read."}
           </p>
         </div>
         <dl className="list-stats" aria-label="Repository totals">
@@ -88,6 +179,7 @@ export function Repositories() {
           </div>
         </dl>
       </header>
+      {personal.data?.enabled && <CheckDependencies />}
       <div className="toolbar list-toolbar">
         <label className="search">
           <Icon name="search" size={14} />
@@ -180,7 +272,9 @@ export function Repositories() {
               >
                 {q
                   ? "Try a shorter name."
-                  : "Your account has no repository scope with published scans."}
+                  : personal.data?.enabled
+                    ? "Run your first dependency check above."
+                    : "Your account has no repository scope with published scans."}
               </Empty>
             )}
           </>

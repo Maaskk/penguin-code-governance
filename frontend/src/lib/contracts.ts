@@ -143,6 +143,18 @@ export const OPERATIONS = {
     response: "authenticated metadata request receipt",
     permission: "reviewer",
   },
+  "auth.sign-up": {
+    title: "Create a personal workspace",
+    input: "username and password",
+    response: "private workspace and browser session",
+    permission: "anonymous (rate limited)",
+  },
+  "personal.audit": {
+    title: "Check npm dependencies",
+    input: "repository label, npm lockfile, OSV consent",
+    response: "saved report and advisory receipt",
+    permission: "personal workspace",
+  },
   "auth.login": {
     title: "Session login / logout",
     input: "username or email + password over TLS",
@@ -192,7 +204,11 @@ export function safeReturnTo(raw: string | null | undefined): string {
     /[%\u0000-\u0020]/.test(raw.split("?")[0])
   )
     return "/";
-  if (/^\/(login|accept-invite|forgot-password|reset-password)\b/.test(raw))
+  if (
+    /^\/(login|sign-up|accept-invite|forgot-password|reset-password)\b/.test(
+      raw,
+    )
+  )
     return "/";
   return raw;
 }

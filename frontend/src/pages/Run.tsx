@@ -350,6 +350,61 @@ function Ring({
   );
 }
 
+function DependencyReceipt({ ws }: { ws: Workspace }) {
+  const receipt = ws.personal_audit;
+  if (!receipt) return null;
+  return (
+    <section className="ov-card" aria-labelledby="dependency-check-result">
+      <header className="ov-head">
+        <h2 id="dependency-check-result">Dependency check results</h2>
+        <span className="muted">
+          {new Date(receipt.checked_at).toLocaleString()}
+        </span>
+      </header>
+      <div className="scanner-grid">
+        <div className="scanner-tile">
+          <strong>{receipt.packages_checked}</strong> package versions checked
+        </div>
+        <div className="scanner-tile">
+          <strong>{receipt.matches}</strong> package advisory matches
+        </div>
+        <div className="scanner-tile">
+          <strong>{receipt.entries_skipped}</strong> unsupported entries skipped
+        </div>
+      </div>
+      <p className="small muted">
+        OSV checks known npm advisories for the uploaded lockfile. Skipped
+        entries and source code are outside this check.
+      </p>
+      <details>
+        <summary>Execution receipt</summary>
+        <dl className="personal-audit-receipt">
+          <dt>Lockfile SHA-256</dt>
+          <dd className="mono">{receipt.lockfile_sha256}</dd>
+          <dt>OSV response SHA-256</dt>
+          <dd className="mono">{receipt.osv_response_sha256}</dd>
+        </dl>
+      </details>
+      {ws.investigations.length > 0 && (
+        <ul className="personal-audit-advisories">
+          {ws.investigations.slice(0, 8).map((item) => (
+            <li key={item.id}>
+              {item.title}{" "}
+              <ExternalLink
+                href={
+                  "https://osv.dev/vulnerability/" + enc(item.evidence[0].rule)
+                }
+              >
+                OSV advisory
+              </ExternalLink>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
 function Overview({ run, ws }: { run: string; ws: Workspace }) {
   const c = counts(ws);
   const total = ws.investigations.length;
@@ -359,7 +414,8 @@ function Overview({ run, ws }: { run: string; ws: Workspace }) {
   const findings = runPath(run, "findings");
   return (
     <div className="run-overview">
-      {incomplete.length > 0 && (
+      <DependencyReceipt ws={ws} />
+      {!ws.personal_audit && incomplete.length > 0 && (
         <Notice
           tone="warn"
           title={`Partial coverage: ${incomplete.map(([t]) => t).join(", ")}`}
@@ -368,7 +424,8 @@ function Overview({ run, ws }: { run: string; ws: Workspace }) {
           <Link to={runPath(run, "coverage")}>Inspect receipts</Link>.
         </Notice>
       )}
-      {total === 0 &&
+      {!ws.personal_audit &&
+        total === 0 &&
         incomplete.length === 0 &&
         Object.keys(ws.tools).length > 0 && (
           <div className="zero-result-summary" role="status">
@@ -922,6 +979,7 @@ function EvidenceExplorer({ run, ws }: { run: string; ws: Workspace }) {
 }
 
 export function CoverageView({ ws }: { ws: Workspace }) {
+  if (ws.personal_audit) return <DependencyReceipt ws={ws} />;
   const tools = Object.entries(ws.tools);
   const maxRead = Math.max(
     1,
