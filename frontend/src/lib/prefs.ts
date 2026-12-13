@@ -12,7 +12,7 @@ const DEFAULTS: Prefs = {
   density: "comfortable",
   wrapSource: false,
   reduceMotion: false,
-  theme: "light",
+  theme: "dark",
 };
 
 function read(): Prefs {
@@ -23,7 +23,7 @@ function read(): Prefs {
       density: value.density === "compact" ? "compact" : "comfortable",
       wrapSource: value.wrapSource === true,
       reduceMotion: value.reduceMotion === true,
-      theme: value.theme === "dark" ? "dark" : "light",
+      theme: value.theme === "light" ? "light" : "dark",
     };
   } catch {
     return DEFAULTS;

@@ -138,7 +138,7 @@ await step("overview shows live queue totals", async () => {
   await reviewer.getByText("Assigned to you", { exact: true }).waitFor();
   await reviewer
     .locator(".hero h1")
-    .getByText(/need a human decision/)
+    .getByText(/findings are ready for human review/)
     .waitFor();
   const value = await reviewer.locator(".kpi .kpi-value").first().innerText();
   assert.match(value, /^\d+$/);
@@ -543,9 +543,9 @@ for (const [w, h] of [
     await open(p, `/runs/${runs.head}`);
     await noHorizontalScroll(p);
     if (w < 900) {
-      await p.getByRole("button", { name: "Open navigation" }).click();
+      await p.getByRole("button", { name: "Open menu" }).click();
       await p
-        .getByRole("navigation", { name: "Primary" })
+        .getByRole("navigation", { name: "Full workspace navigation" })
         .getByText("Agent Studio")
         .waitFor();
       await shot(p, `27-navigation-${w}`);
@@ -567,6 +567,7 @@ await step(
         offOrigin.push(new URL(request.url()).origin);
     });
     await open(p, "/");
+    await p.getByRole("button", { name: "Switch to light theme" }).click();
     await p.getByRole("button", { name: "Switch to dark theme" }).click();
     await p.getByRole("button", { name: "Switch to light theme" }).waitFor();
     await p.reload();

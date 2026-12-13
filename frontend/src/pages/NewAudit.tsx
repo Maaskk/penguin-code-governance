@@ -37,6 +37,11 @@ const AUDIT_SCANNERS = {
   java_pair: { label: "PMD + Semgrep", profile: "fresh_java_pair" },
   bandit: { label: "Bandit", profile: "fresh_bandit" },
 } as const;
+type Scanner = keyof typeof AUDIT_SCANNERS;
+
+function isScanner(value: string | null): value is Scanner {
+  return value !== null && Object.hasOwn(AUDIT_SCANNERS, value);
+}
 
 export function NewAudit() {
   useTitle("New audit");
@@ -45,14 +50,6 @@ export function NewAudit() {
   const navigate = useNavigate();
   const pairs = useContract<Pair[]>("enrollments.list");
   const [pending, setPending] = useState(false);
-  const selection = params.get("tool");
-  const tool =
-    selection === "semgrep" ||
-    selection === "java_pair" ||
-    selection === "bandit"
-      ? selection
-      : "pmd";
-  const scanner = AUDIT_SCANNERS[tool];
   const [error, setError] = useState("");
   const [consent, setConsent] = useState(false);
   const [preflight, setPreflight] = useState<Preflight>();
@@ -63,18 +60,25 @@ export function NewAudit() {
         pair.id === params.get("pair") ||
         (!params.get("pair") && pair.run === params.get("run")),
     ) ?? (pairs.data?.length === 1 ? pairs.data[0] : undefined);
+  const available = (selected?.tools ?? ["pmd"]).filter(isScanner);
+  const combined = available.includes("java_pair") ? "java_pair" : available[0];
+  const requested = params.get("tool");
+  const selection = isScanner(requested) ? requested : "all";
+  const tool = selection === "all" ? combined : selection;
+  const eligible = tool !== undefined && available.includes(tool);
+  const scanner = tool && AUDIT_SCANNERS[tool];
   const confirmed =
     preflight &&
     selected &&
     preflight.base === selected.base &&
     preflight.head === selected.head &&
     preflight.repo === selected.repo &&
-    preflight.profile === scanner.profile
+    preflight.profile === scanner?.profile
       ? preflight
       : undefined;
 
   async function check() {
-    if (!selected || pending) return;
+    if (!selected?.ready || !tool || !eligible || pending) return;
     setPending(true);
     setConsent(false);
     setPreflight(undefined);
@@ -101,7 +105,7 @@ export function NewAudit() {
     setError("");
     try {
       const job =
-        params.has("tool") && tool !== "java_pair"
+        selection !== "all" && tool && tool !== "java_pair"
           ? await runContract<AuditJob>(
               "tools.operation",
               { preflight: confirmed.id, consent, tool, op: "scan" },
@@ -133,8 +137,49 @@ export function NewAudit() {
           audit.
         </Notice>
       )}
+      <ol className="audit-flow" aria-label="New audit steps">
+        {[
+          ["Select scope", "Approved revision pair"],
+          ["Check eligibility", "Worker and tool status"],
+          ["Confirm consent", "Authorize this exact revision"],
+          ["Run audit", "Queue the selected scanner"],
+          ["Inspect evidence", "Review the saved report"],
+        ].map(([title, detail], index) => {
+          const checked =
+            index === 0
+              ? Boolean(selected)
+              : index === 1
+                ? Boolean(confirmed)
+                : false;
+          const current =
+            index === 0
+              ? !selected
+              : index === 1
+                ? Boolean(selected && !confirmed)
+                : index === 2
+                  ? Boolean(confirmed && !consent)
+                  : index === 3
+                    ? Boolean(confirmed && consent)
+                    : false;
+          return (
+            <li
+              key={title}
+              className={checked ? "is-done" : current ? "is-current" : ""}
+              aria-current={current ? "step" : undefined}
+            >
+              <span className="audit-flow-number">
+                {checked ? "✓" : index + 1}
+              </span>
+              <span>
+                <strong>{title}</strong>
+                <small>{detail}</small>
+              </span>
+            </li>
+          );
+        })}
+      </ol>
       <div className="wizard-grid">
-        <Section title="Approved revision pair">
+        <Section title="1 · Select an approved revision pair">
           <Contract res={pairs}>
             {(rows) =>
               !rows.length ? (
@@ -164,6 +209,11 @@ export function NewAudit() {
                           setParams((previous) => {
                             const next = new URLSearchParams(previous);
                             next.set("pair", p.id);
+                            if (
+                              selection !== "all" &&
+                              !(p.tools ?? ["pmd"]).includes(selection)
+                            )
+                              next.delete("tool");
                             return next;
                           });
                         }}
@@ -185,9 +235,9 @@ export function NewAudit() {
           </Contract>
           {selected && (
             <label>
-              Scanner{" "}
+              Scanners{" "}
               <select
-                value={tool}
+                value={selection}
                 disabled={pending}
                 onChange={(event) => {
                   setPreflight(undefined);
@@ -198,10 +248,17 @@ export function NewAudit() {
                   setParams(next);
                 }}
               >
+                <option value="all">
+                  All compatible scanners
+                  {combined ? ` (${AUDIT_SCANNERS[combined].label})` : ""}
+                </option>
                 {Object.entries(AUDIT_SCANNERS)
                   .filter(
                     ([id]) =>
-                      id === tool || (selected.tools ?? ["pmd"]).includes(id),
+                      id === selection ||
+                      (isScanner(id) &&
+                        available.includes(id) &&
+                        id !== "java_pair"),
                   )
                   .map(([id, entry]) => (
                     <option key={id} value={id}>
@@ -211,30 +268,51 @@ export function NewAudit() {
               </select>
             </label>
           )}
-          {selected?.tools && !selected.tools.includes(tool) && (
+          {selected && !eligible && (
             <p className="small muted">
-              {scanner.label} is unavailable for this pair.
+              {scanner
+                ? `${scanner.label} is unavailable for this pair.`
+                : "No compatible scanner is enrolled for this pair."}
             </p>
           )}
-          <div className="agent-strip" aria-label="Agent pipeline">
-            {["A1 Collect", "A2 Correlate", "A3 Investigate", "A4 Report"].map(
-              (label) => (
-                <span key={label}>{label}</span>
-              ),
-            )}
+          <div className="agent-strip" aria-label="Four audit stages">
+            {[
+              "A1 · Collect",
+              "A2 · Correlate",
+              "A3 · Investigate",
+              "A4 · Report",
+            ].map((label) => (
+              <span key={label}>{label}</span>
+            ))}
           </div>
-          <button
-            type="button"
-            disabled={
-              !selected?.ready ||
-              !(selected.tools ?? ["pmd"]).includes(tool) ||
-              pending ||
-              !identity.value?.canReview
-            }
-            onClick={check}
-          >
-            Check scope and worker
-          </button>
+          <div className="audit-check-action">
+            <div>
+              <strong>2 · Check eligibility</strong>
+              <p className="small muted">
+                The server checks the selected pair and confirms the worker is
+                ready. This check does not start a scan.
+              </p>
+            </div>
+            <button
+              type="button"
+              className="primary"
+              disabled={
+                !selected?.ready ||
+                !eligible ||
+                pending ||
+                !identity.value?.canReview
+              }
+              onClick={check}
+            >
+              {pending ? "Checking eligibility…" : "Check approved scope"}
+            </button>
+          </div>
+          {selected && !selected.ready && (
+            <p className="audit-unready" role="status">
+              The server reports that the worker is not ready for this approved
+              pair. No audit has been started.
+            </p>
+          )}
           <p className="small">
             <Link to="/audits/new?enrollment=request">
               Request repository enrollment
@@ -242,10 +320,19 @@ export function NewAudit() {
             · <Link to="/scans">View saved scans</Link>
           </p>
         </Section>
-        <aside className="wizard-side" aria-label="Preflight">
-          <h2>Preflight</h2>
+        <aside
+          className="wizard-side"
+          aria-label="Eligibility and confirmation"
+        >
+          <h2>3 · Confirm and run</h2>
           {confirmed ? (
             <form onSubmit={start}>
+              <div className="preflight-scope">
+                <strong>{confirmed.repo}</strong>
+                <span className="small mono">Base {confirmed.base}</span>
+                <span className="small mono">Head {confirmed.head}</span>
+                <span className="small mono">Check {confirmed.id}</span>
+              </div>
               <p className="small">
                 {confirmed.tools
                   .map(
@@ -270,15 +357,16 @@ export function NewAudit() {
               </label>
               <button
                 type="submit"
-                className="primary"
+                className="primary audit-run-button"
                 disabled={!consent || pending}
               >
-                {pending ? "Queuing…" : "Start fresh audit"}
+                {pending ? "Queuing audit…" : "Confirm and start audit"}
               </button>
             </form>
           ) : (
             <p className="small muted">
-              Check a revision pair to see eligibility and execution limits.
+              Check an approved revision pair first. The server will return the
+              eligible scanners, execution limit, and confirmation expiry.
             </p>
           )}
           {error && (

@@ -57,8 +57,26 @@ export function Agents() {
       <PageHeader
         eyebrow="Analysis"
         title="Agent Studio"
-        description="Choose a published scan, run its available audit profile, and follow the four stages."
+        description="Choose a published scan, confirm the profile this deployment admits, then follow its recorded stages and evidence. Availability labels describe capability—not execution."
       />
+      <ol className="agent-flow-guide" aria-label="Agent review workflow">
+        <li>
+          <span>1</span>
+          <strong>Select a saved scan</strong>
+        </li>
+        <li>
+          <span>2</span>
+          <strong>Check eligible profile</strong>
+        </li>
+        <li>
+          <span>3</span>
+          <strong>Run offline stages</strong>
+        </li>
+        <li>
+          <span>4</span>
+          <strong>Inspect receipts</strong>
+        </li>
+      </ol>
       <Card
         title="Select a scan"
         id="select-agent-scan"

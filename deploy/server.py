@@ -22,7 +22,7 @@ from product_review_api import router as product_review_router
 from pr_api import router as pr_review_router
 
 from audit_jobs import router as audit_router
-from frontend_bundle import ASSET, PREFIX as REACT_PREFIX, router as frontend_router
+from frontend_bundle import ASSET, PREFIX as REACT_PREFIX, bundle_response, enabled as frontend_enabled, router as frontend_router
 import session_api
 import operations_api
 from service_connections import router as vendor_router
@@ -69,7 +69,10 @@ async def protect_review_writes(request: Request, call_next):
     sessions = session_api.enabled()
     session = None
     cookie = request.cookies.get(session_api.COOKIE) if sessions else None
-    public_page = sessions and is_react and (react_path in session_api.AUTH_PAGES or ASSET.fullmatch(react_path))
+    public_landing = (path == "/" and request.method in {"GET", "HEAD"}
+                      and "run" not in request.query_params and frontend_enabled())
+    public_page = sessions and (public_landing or (is_react and (
+        react_path in session_api.AUTH_PAGES or ASSET.fullmatch(react_path))))
     operation = path.removeprefix("/api/operations/")
     public_operation = sessions and request.method == "POST" and operation in session_api.PUBLIC_OPERATIONS
     if request.method not in {"GET", "HEAD", "OPTIONS"}:
@@ -167,8 +170,10 @@ def export(run: str|None=None):
     return markdown(report_for(run))
 
 
-@app.get("/",response_class=HTMLResponse)
-def dashboard(run: str|None=None):
+@app.api_route("/", methods=["GET", "HEAD"], response_class=HTMLResponse)
+def dashboard(request: Request, run: str|None=None):
+    if request.state.public_frontend:
+        return bundle_response("index.html")
     try:
         report = report_for(run)
     except HTTPException as error:

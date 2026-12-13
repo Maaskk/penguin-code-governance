@@ -11,6 +11,7 @@ import { classicDestination } from "./links";
 import { applyPrefs } from "./lib/prefs";
 import { NotFound, Shell } from "./Shell";
 import { Home } from "./pages/Home";
+import { PublicHome } from "./pages/PublicHome";
 import { Inbox } from "./pages/Inbox";
 import { Investigation } from "./pages/Investigation";
 import { Repositories, RepositoryDetail } from "./pages/Repositories";
@@ -41,26 +42,28 @@ import "@fontsource/ibm-plex-mono/400.css";
 import "@fontsource/ibm-plex-mono/500.css";
 import "./style.css";
 import "./ui/showcase.css";
+import "./ui/review-refresh.css";
+import "./pages/public-home.css";
 
 /** Classic-workspace bookmarks (/?run=…&case=…#observation-2) keep working. */
 function Entry() {
   const location = useLocation();
   const destination = classicDestination(location.search, location.hash);
   if (destination) return <Navigate replace to={destination} />;
-  return <Home />;
+  return <Navigate replace to="/overview" />;
 }
 
-applyPrefs();
-createRoot(document.getElementById("root")!).render(
-  <StrictMode>
+function WorkspaceApp() {
+  return (
     <BrowserRouter basename="/workspace/app">
       <Routes>
         <Route path="login" element={<Login />} />
         <Route path="accept-invite" element={<AcceptInvite />} />
         <Route path="forgot-password" element={<ForgotPassword />} />
         <Route path="reset-password" element={<ResetPassword />} />
+        <Route index element={<Entry />} />
         <Route element={<Shell />}>
-          <Route index element={<Entry />} />
+          <Route path="overview" element={<Home />} />
           <Route path="inbox" element={<Inbox />} />
           <Route path="repositories" element={<Repositories />} />
           <Route
@@ -90,5 +93,12 @@ createRoot(document.getElementById("root")!).render(
         </Route>
       </Routes>
     </BrowserRouter>
+  );
+}
+
+applyPrefs();
+createRoot(document.getElementById("root")!).render(
+  <StrictMode>
+    {window.location.pathname === "/" ? <PublicHome /> : <WorkspaceApp />}
   </StrictMode>,
 );

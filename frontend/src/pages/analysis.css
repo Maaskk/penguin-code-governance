@@ -162,7 +162,7 @@
   width: 36px;
   height: 36px;
   border-radius: 11px;
-  background: linear-gradient(135deg, #7c6bff, #3b8cff);
+  background: var(--accent);
   color: #fff;
   font-weight: 700;
   font-size: 13px;
@@ -214,7 +214,7 @@
   width: 48px;
   height: 48px;
   border-radius: 15px;
-  background: linear-gradient(135deg, #7c6bff, #3b8cff);
+  background: var(--accent);
   color: #fff;
   box-shadow: 0 10px 24px -10px rgba(91, 71, 224, 0.8);
 }
@@ -358,7 +358,7 @@
   z-index: 1;
   width: 18px;
   height: 2px;
-  background: linear-gradient(90deg, #7c6bff, #3b8cff);
+  background: var(--accent);
 }
 .flow-head {
   display: flex;
@@ -372,7 +372,7 @@
   width: 36px;
   height: 36px;
   border-radius: 50%;
-  background: linear-gradient(135deg, #7c6bff, #3b8cff);
+  background: var(--accent);
   color: #fff;
   font: 700 12px/1 var(--mono);
   box-shadow: 0 8px 18px -8px rgba(91, 71, 224, 0.8);
@@ -1045,7 +1045,7 @@
   transition: transform 0.16s var(--ease);
 }
 .switch input:checked + span {
-  background: linear-gradient(135deg, #7c6bff, #3b8cff);
+  background: var(--accent);
 }
 .switch input:checked + span::after {
   transform: translateX(18px);

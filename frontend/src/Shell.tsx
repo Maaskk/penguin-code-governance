@@ -25,22 +25,29 @@ export const NAV: {
   items: { to: string; label: string; icon: IconName; end?: boolean }[];
 }[] = [
   {
-    group: "Work",
+    group: "Start here",
     items: [
-      { to: "/", label: "Overview", icon: "home", end: true },
-      { to: "/inbox", label: "Inbox", icon: "inbox" },
+      { to: "/overview", label: "Overview", icon: "home", end: true },
+      { to: "/audits/new", label: "New audit", icon: "scan" },
+      { to: "/scans", label: "Scans & evidence", icon: "repo" },
+    ],
+  },
+  {
+    group: "Review",
+    items: [
+      { to: "/inbox", label: "Review inbox", icon: "inbox" },
       { to: "/repositories", label: "Repositories", icon: "repo" },
-      { to: "/scans", label: "Scans", icon: "scan" },
       { to: "/pull-requests", label: "Pull requests", icon: "pr" },
       { to: "/activity", label: "Activity", icon: "activity" },
     ],
   },
   {
-    group: "Analysis",
+    group: "Tools",
     items: [
       { to: "/agents", label: "Agent Studio", icon: "agent" },
-      { to: "/intelligence", label: "Intelligence", icon: "intel" },
+      { to: "/integrations", label: "Integrations", icon: "plug" },
       { to: "/dependencies", label: "Dependencies", icon: "deps" },
+      { to: "/intelligence", label: "Intelligence", icon: "intel" },
       { to: "/research", label: "Research", icon: "research" },
     ],
   },
@@ -48,7 +55,6 @@ export const NAV: {
     group: "Governance",
     items: [
       { to: "/reports", label: "Reports & ASVS", icon: "report" },
-      { to: "/integrations", label: "Integrations", icon: "plug" },
       { to: "/policy", label: "Release & policy", icon: "policy" },
       { to: "/settings", label: "Settings", icon: "settings", end: true },
       { to: "/account", label: "Account", icon: "user" },
@@ -234,6 +240,52 @@ function OpenCount() {
   );
 }
 
+type NavItem = (typeof NAV)[number]["items"][number];
+
+function WorkspaceNavItem({
+  item,
+  onNavigate,
+}: {
+  item: NavItem;
+  onNavigate?: () => void;
+}) {
+  return (
+    <NavLink
+      className={({ isActive }) =>
+        "workspace-nav-link" + (isActive ? " active" : "")
+      }
+      to={item.to}
+      end={item.end}
+      onClick={onNavigate}
+    >
+      <Icon name={item.icon} size={15} />
+      <span>{item.label}</span>
+      {item.to === "/inbox" && <OpenCount />}
+    </NavLink>
+  );
+}
+
+function TopNavGroup({ label, items }: { label: string; items: NavItem[] }) {
+  const location = useLocation();
+  const active = items.some(
+    (item) =>
+      location.pathname === item.to ||
+      location.pathname.startsWith(item.to + "/"),
+  );
+  return (
+    <details className={"top-nav-group" + (active ? " active" : "")}>
+      <summary>
+        {label} <Icon name="chevron" size={12} />
+      </summary>
+      <div className="top-nav-popover">
+        {items.map((item) => (
+          <WorkspaceNavItem key={item.to} item={item} />
+        ))}
+      </div>
+    </details>
+  );
+}
+
 function ThemeToggle() {
   const { theme } = usePrefs();
   const next = theme === "dark" ? "light" : "dark";
@@ -254,9 +306,44 @@ export function Shell() {
   const location = useLocation();
   const [palette, setPalette] = useState(false);
   const [menu, setMenu] = useState(false);
+  const menuTrigger = useRef<HTMLButtonElement>(null);
   const runMatch = useMatch("/runs/:run/*");
   const run = runMatch?.params.run;
-  useEffect(() => setMenu(false), [location.pathname]);
+  const items = NAV.flatMap((group) => group.items);
+  const overview = items.find((item) => item.to === "/overview");
+  const inbox = items.find((item) => item.to === "/inbox");
+  const review = NAV.find((group) => group.group === "Review");
+  const reviewItems = [
+    ...(review?.items.filter((item) => item.to !== "/inbox") ?? []),
+    ...items.filter((item) => item.to === "/scans"),
+  ];
+  const tools = NAV.find((group) => group.group === "Tools");
+  const governance = NAV.find((group) => group.group === "Governance");
+
+  useEffect(() => {
+    if (!menu) return;
+    document.querySelector<HTMLElement>(".mobile-navigation a")?.focus();
+    function closeOnEscape(e: KeyboardEvent) {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        setMenu(false);
+        menuTrigger.current?.focus();
+      }
+    }
+    window.addEventListener("keydown", closeOnEscape);
+    return () => window.removeEventListener("keydown", closeOnEscape);
+  }, [menu]);
+  useEffect(() => {
+    document
+      .querySelectorAll<HTMLDetailsElement>(".top-nav-group[open]")
+      .forEach((group) => group.removeAttribute("open"));
+    if (menu) {
+      setMenu(false);
+      requestAnimationFrame(() =>
+        document.querySelector<HTMLElement>("#content")?.focus(),
+      );
+    }
+  }, [location.pathname]);
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       const target = e.target as HTMLElement;
@@ -278,13 +365,14 @@ export function Shell() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
+
   return (
-    <div className={"shell" + (menu ? " menu-open" : "")}>
+    <div className="shell">
       <a className="skip" href="#content">
         Skip to content
       </a>
-      <aside className="sidebar" aria-label="Workspace">
-        <div className="brand">
+      <header className="topbar">
+        <Link className="brand" to="/overview">
           <span className="brand-mark" aria-hidden="true">
             §
           </span>
@@ -292,79 +380,82 @@ export function Shell() {
             Security workspace
             <small>Evidence-first review</small>
           </span>
-        </div>
-        <nav aria-label="Primary">
-          {NAV.map((g) => (
-            <div className="nav-group" key={g.group}>
-              <span className="nav-label">{g.group}</span>
-              {g.items.map((i) => (
-                <NavLink key={i.to} to={i.to} end={i.end}>
-                  <Icon name={i.icon} />
-                  <span>{i.label}</span>
-                  {i.to === "/inbox" && <OpenCount />}
-                </NavLink>
-              ))}
-            </div>
-          ))}
+        </Link>
+        <nav className="primary-nav" aria-label="Workspace navigation">
+          {overview && <WorkspaceNavItem item={overview} />}
+          {inbox && <WorkspaceNavItem item={inbox} />}
+          {review && <TopNavGroup label="Review" items={reviewItems} />}
+          {tools && <TopNavGroup label={tools.group} items={tools.items} />}
+          {governance && (
+            <TopNavGroup label={governance.group} items={governance.items} />
+          )}
         </nav>
-        <div className="sidebar-foot">
-          <a href="/workspace" className="classic">
-            Classic workspace
-          </a>
-          <span className="small muted">Fallback interface, same data</span>
-        </div>
-      </aside>
-      <div className="main">
-        <header className="topbar">
+        <div className="topbar-end">
+          <NavLink
+            to="/audits/new"
+            className="button primary new-audit"
+            aria-label="New audit"
+          >
+            <Icon name="scan" size={14} />
+            <span>New audit</span>
+          </NavLink>
           <button
             type="button"
-            className="menu-button"
-            aria-expanded={menu}
-            aria-label={menu ? "Close navigation" : "Open navigation"}
-            onClick={() => setMenu((m) => !m)}
+            className="goto"
+            onClick={() => setPalette(true)}
           >
-            <Icon name="layers" />
+            <Icon name="search" size={14} />
+            <span>Go to…</span>
+            <kbd>⌘K</kbd>
           </button>
-          {run ? (
-            <RunContext run={run} />
-          ) : (
-            <span className="context-empty small muted">
-              All authorized repositories
-            </span>
-          )}
-          <div className="topbar-end">
-            <NavLink
-              to="/audits/new"
-              className="button primary new-audit"
-              aria-label="New audit"
-            >
-              <Icon name="scan" size={14} />
-              <span>New audit</span>
-            </NavLink>
-            <button
-              type="button"
-              className="goto"
-              onClick={() => setPalette(true)}
-            >
-              <Icon name="search" size={14} />
-              <span>Go to…</span>
-              <kbd>⌘K</kbd>
-            </button>
-            <ThemeToggle />
-            <Account />
-          </div>
-        </header>
+          <ThemeToggle />
+          <Account />
+          <button
+            ref={menuTrigger}
+            type="button"
+            className="menu-button"
+            aria-controls="mobile-navigation"
+            aria-expanded={menu}
+            aria-label={menu ? "Close menu" : "Open menu"}
+            onClick={() => setMenu((open) => !open)}
+          >
+            <span>{menu ? "Close" : "Menu"}</span>
+          </button>
+        </div>
+      </header>
+      <nav
+        id="mobile-navigation"
+        className="mobile-navigation"
+        aria-label="Full workspace navigation"
+        hidden={!menu}
+      >
+        {NAV.map((group) => (
+          <section className="mobile-nav-group" key={group.group}>
+            <h2>{group.group}</h2>
+            {group.items.map((item) => (
+              <WorkspaceNavItem
+                key={item.to}
+                item={item}
+                onNavigate={() => setMenu(false)}
+              />
+            ))}
+          </section>
+        ))}
+        <div className="mobile-nav-foot">
+          <a href="/workspace">Classic workspace</a>
+          <span>Fallback interface, same data</span>
+        </div>
+      </nav>
+      {run && (
+        <div className="contextbar">
+          <RunContext run={run} />
+        </div>
+      )}
+      <div className="main">
         <main id="content" tabIndex={-1}>
           <Outlet />
         </main>
       </div>
-      <button
-        type="button"
-        className="scrim"
-        aria-hidden="true"
-        tabIndex={-1}
-        onClick={() => setMenu(false)}
-      />
       <Palette open={palette} onClose={() => setPalette(false)} />
     </div>
   );

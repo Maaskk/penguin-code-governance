@@ -80,6 +80,22 @@ class FrontendBundleTest(unittest.TestCase):
         script.symlink_to(self.assets / "index.html")
         self.assertEqual(self.get("/workspace/app/assets/app-X.js").status_code, 503)
 
+    def test_public_landing_and_invite_preserve_workspace_auth(self):
+        self.assertEqual(self.client.get("/").status_code, 401)
+        with patch.dict(os.environ, APPSEC_SESSION_AUTH="1"):
+            home = self.client.get("/")
+            self.assertEqual(home.status_code, 200)
+            self.assertEqual(home.text, (self.assets / "index.html").read_text())
+            self.assertIn("frame-ancestors 'none'", home.headers["content-security-policy"])
+            self.assertEqual(self.client.head("/").status_code, 200)
+            self.assertEqual(self.client.get("/?run=private").status_code, 401)
+            self.assertEqual(self.client.get("/api/runs").status_code, 401)
+            self.assertEqual(self.client.get("/workspace/app/accept-invite").status_code, 200)
+            overview = self.client.get("/workspace/app/overview", follow_redirects=False)
+            self.assertEqual(overview.status_code, 307)
+            self.assertEqual(overview.headers["location"], "/workspace/app/login?return_to=%2Foverview")
+            self.assertEqual(self.get("/workspace/app/overview").status_code, 200)
+
     def test_research_bound_to_public_archived_counts(self):
         receipt = self.get("/api/workspace/research/cohorts").json()
         evidence = ROOT / receipt["evidence_path"]

@@ -88,6 +88,13 @@ function Catalog({
           </Link>
         }
       />
+      <div className="availability-brief" role="note">
+        <strong>Current deployment scope</strong>
+        <p>
+          Open a tool to see which actions your account can perform, what has
+          already run, and what is required to use it.
+        </p>
+      </div>
       <div className="ic-toolbar" role="search">
         <label className="search-field">
           <span className="sr-only">Search tools</span>
@@ -144,7 +151,13 @@ function Catalog({
               {tools
                 .filter((t) => t.category === c)
                 .map((t) => (
-                  <ToolRow key={t.id} tool={t} status={status.data?.[t.id]} />
+                  <ToolRow
+                    key={t.id}
+                    tool={t}
+                    status={status.data?.[t.id]}
+                    loading={!status.data && !status.error}
+                    failed={!!status.error}
+                  />
                 ))}
             </div>
           </section>
@@ -154,7 +167,17 @@ function Catalog({
   );
 }
 
-function ToolRow({ tool, status }: { tool: Tool; status?: ToolStatus }) {
+function ToolRow({
+  tool,
+  status,
+  loading,
+  failed,
+}: {
+  tool: Tool;
+  status?: ToolStatus;
+  loading: boolean;
+  failed: boolean;
+}) {
   return (
     <Link to={toolPath(tool.id)} className="ic-row" role="row">
       <span role="cell" className="ic-name">
@@ -170,16 +193,32 @@ function ToolRow({ tool, status }: { tool: Tool; status?: ToolStatus }) {
         <StatusPill value={status?.availability} />
       </span>
       <span role="cell" className="small muted">
-        {status?.reason ??
-          (status?.version
-            ? "Version " + status.version
-            : "Readiness has not loaded")}
+        {readinessDetail(tool, status, loading, failed)}
       </span>
       <span role="cell" className="ic-go" aria-hidden="true">
         <Icon name="chevron" size={14} />
       </span>
     </Link>
   );
+}
+
+function readinessDetail(
+  tool: Tool,
+  status: ToolStatus | undefined,
+  loading: boolean,
+  failed: boolean,
+) {
+  if (failed) return "Could not load readiness. Reload to retry.";
+  if (loading) return "Checking readiness…";
+  if (!status) return "The server did not report a status for this tool.";
+  if (status.reason) return status.reason;
+  if (status.version) return "Version " + status.version;
+  if (status.availability !== "available") return "See tool details";
+  if (tool.id === "defectdojo" || tool.id === "dependency-track")
+    return "Connection verified by readback";
+  if (tool.id === "mcp") return "Ready on the approved course scope";
+  if (tool.id === "otel") return "Stage traces available on saved jobs";
+  return "Ready for the approved scope";
 }
 
 export function ToolDetail() {

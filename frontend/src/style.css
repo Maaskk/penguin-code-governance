@@ -3,35 +3,33 @@
    selection and actions, amber/red for attention, green only for verified data.
    No gradients, glows or decorative imagery. */
 
-/* Light theme (default): deep-indigo navigation, bright canvas, white cards,
-   violet accent. Dark theme via :root[data-theme="dark"]. Severity and state
-   always carry text and a glyph; color only reinforces. */
+/* Workspace palette with copper actions and a charcoal dark theme. */
 :root {
   color-scheme: light;
-  --c-open: #7c6bff;
-  --c-investigating: #3b8cff;
-  --c-awaiting: #f5a524;
-  --c-reviewed: #18b8a7;
+  --c-open: #b85f3c;
+  --c-investigating: #4d735f;
+  --c-awaiting: #c87945;
+  --c-reviewed: #76a83b;
   --c-error: #ef4d5a;
-  --c-warning: #f59e0b;
+  --c-warning: #c87945;
   --c-note: #4f8cff;
-  --canvas: #f5f6fa;
-  --nav: #17133a;
+  --canvas: #f4f7f4;
+  --nav: #080a09;
   --panel: #ffffff;
-  --raised: #f2f3f7;
+  --raised: #eff3ef;
   --field: #ffffff;
-  --border: #d5d9e2;
-  --border-strong: #b9bfcc;
-  --line: #e7e9ef;
-  --text: #161b2e;
-  --text-2: #464e63;
-  --text-3: #5f6880;
-  --accent: #5b47e0;
-  --accent-hover: #4a37cc;
+  --border: #d3ddd4;
+  --border-strong: #aebbb1;
+  --line: #e2e8e3;
+  --text: #14221b;
+  --text-2: #415248;
+  --text-3: #67756b;
+  --accent: #b85f3c;
+  --accent-hover: #9c4b33;
   --accent-ink: #ffffff;
   --accent-soft: color-mix(in srgb, var(--accent) 9%, transparent);
-  --warn: #a15c07;
-  --warn-soft: #fef4e2;
+  --warn: #95501d;
+  --warn-soft: #f6eee8;
   --error: #c4291c;
   --error-soft: #fdeceb;
   --ok: #08744a;
@@ -65,33 +63,36 @@
 }
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --canvas: #0f1117;
-  --nav: #13112c;
-  --panel: #171a23;
-  --raised: #20242f;
-  --field: #11131a;
-  --border: #323847;
-  --border-strong: #454c5d;
-  --line: #252a36;
-  --text: #eceef3;
-  --text-2: #b7bdca;
-  --text-3: #979fb0;
-  --accent: #9d8cff;
-  --accent-hover: #b3a6ff;
-  --accent-ink: #120f2b;
-  --accent-soft: color-mix(in srgb, var(--accent) 14%, transparent);
-  --warn: #eec072;
-  --warn-soft: rgba(238, 192, 114, 0.12);
+  --c-open: #cf8053;
+  --c-investigating: #79b69a;
+  --c-reviewed: #83d18e;
+  --canvas: #080b09;
+  --nav: #060807;
+  --panel: #111512;
+  --raised: #1a211d;
+  --field: #0f1411;
+  --border: #303832;
+  --border-strong: #48534b;
+  --line: #252d28;
+  --text: #eff3ef;
+  --text-2: #c2cbc5;
+  --text-3: #a1aaa4;
+  --accent: #cf8053;
+  --accent-hover: #e39a72;
+  --accent-ink: #111512;
+  --accent-soft: color-mix(in srgb, var(--accent) 16%, transparent);
+  --warn: #e39a72;
+  --warn-soft: rgba(227, 154, 114, 0.14);
   --error: #ff9d93;
   --error-soft: rgba(255, 157, 147, 0.12);
   --ok: #7fdcb5;
   --ok-soft: rgba(127, 220, 181, 0.12);
-  --hover-bg: #262b37;
-  --table-head: #1b1f29;
-  --topbar-bg: rgba(15, 17, 23, 0.88);
-  --scroll: #3a414f;
-  --code-bg: #0b0c16;
-  --code-head: #151729;
+  --hover-bg: #202722;
+  --table-head: #171d19;
+  --topbar-bg: rgba(8, 11, 9, 0.92);
+  --scroll: #414943;
+  --code-bg: #090d0b;
+  --code-head: #141a16;
   --shadow:
     0 1px 0 rgba(255, 255, 255, 0.03) inset, 0 1px 2px rgba(0, 0, 0, 0.3);
   --shadow-lift:
@@ -683,6 +684,9 @@ main {
   border-color: color-mix(in srgb, var(--accent) 35%, transparent);
   background: var(--accent-soft);
   color: var(--accent);
+}
+:root[data-theme="dark"] .tone-accent {
+  color: var(--accent-hover);
 }
 .tone-warn {
   border-color: color-mix(in srgb, var(--warn) 35%, transparent);
@@ -2404,14 +2408,14 @@ h1 {
 
 /* Navigation is a dark island in both themes. */
 .sidebar {
-  --text: #f1f0fb;
-  --text-2: #c3bfe3;
-  --text-3: #9a95c4;
+  --text: #f1f4f1;
+  --text-2: #c0c9c2;
+  --text-3: #9eaaa1;
   --raised: rgba(255, 255, 255, 0.07);
   --line: rgba(255, 255, 255, 0.08);
   --border: rgba(255, 255, 255, 0.14);
-  --accent: #a99bff;
-  --accent-soft: rgba(169, 155, 255, 0.16);
+  --accent: #cf8053;
+  --accent-soft: rgba(207, 128, 83, 0.14);
   color: var(--text);
   border-right: 0;
 }
@@ -2424,7 +2428,7 @@ h1 {
   height: 30px;
   border: 0;
   border-radius: 8px;
-  background: linear-gradient(135deg, #7c6bff, #4f3bd8);
+  background: var(--accent);
   color: #fff;
   box-shadow: 0 4px 12px rgba(91, 71, 224, 0.4);
 }
@@ -2894,8 +2898,8 @@ textarea:focus {
   width: 26px;
   height: 26px;
   border-radius: 50%;
-  background: linear-gradient(135deg, #7c6bff, #3b8cff);
-  color: #fff;
+  background: var(--accent);
+  color: var(--accent-ink);
   font-size: 10.5px;
   font-weight: 700;
   letter-spacing: 0.02em;

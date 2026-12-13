@@ -59,7 +59,7 @@ export const STAGES = [
   {
     key: "collect",
     role: "A1",
-    name: "Launch",
+    name: "Collect",
     agent: "Lanceur-Analyseurs",
     what: "Reads admitted scanner artifacts and their receipts.",
   },
@@ -465,6 +465,18 @@ export function Job() {
                   : "The worker recorded this issue for the last attempt."}
               </Notice>
             )}
+            {pending && (
+              <Notice
+                tone="accent"
+                title={
+                  j.status === "queued" ? "Audit queued" : "Audit in progress"
+                }
+              >
+                The server has recorded {j.cursor} of 4 stage checkpoints. This
+                page refreshes while the job is queued or running; unrecorded
+                stages are not evidence.
+              </Notice>
+            )}
             <JobBody key={`trace-${j.cursor}`} base={base} run={run} job={j} />
             <IntegrationsFor key={`integrations-${j.cursor}`} base={base} />
           </>
@@ -774,6 +786,22 @@ function StepBody({
           <Fact label="Observations" value={s.observations ?? "—"} />
           <Fact label="Cases" value={(s.groups || []).length} />
         </div>
+        {s.observations === 0 && (
+          <div className="zero-result-summary compact-zero" role="status">
+            <span className="zero-result-mark" aria-hidden="true">
+              0
+            </span>
+            <div>
+              <strong>
+                No observations were returned for this recorded input.
+              </strong>
+              <p>
+                A measured zero is not a pass and does not establish
+                repository-wide coverage.
+              </p>
+            </div>
+          </div>
+        )}
         <ul className="group-list">
           {(s.groups || []).map((g: any) => (
             <li key={g.id}>

@@ -47,8 +47,8 @@ TOOLS = {
     "otel": "The stage trace is available on each job. No telemetry exporter is exposed here.",
     "mcp": "Open the eligible public course snapshot and select Public course MCP.",
     "code-action": "No isolated analytics guest is installed on this server.",
-    "hosted-models": "No consent-bound provider and budget are registered.",
-    "optional-models": "No optional provider is enrolled for this workspace.",
+    "hosted-models": "Workspace dispatch requires an approved provider connection, consent and budget. It is currently disabled.",
+    "optional-models": "Workspace dispatch is disabled for these providers.",
     "scopeforge": "No tool interface or license has been supplied."
 }
 

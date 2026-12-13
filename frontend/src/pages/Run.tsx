@@ -368,6 +368,36 @@ function Overview({ run, ws }: { run: string; ws: Workspace }) {
           <Link to={runPath(run, "coverage")}>Inspect receipts</Link>.
         </Notice>
       )}
+      {total === 0 &&
+        incomplete.length === 0 &&
+        Object.keys(ws.tools).length > 0 && (
+          <div className="zero-result-summary" role="status">
+            <span className="zero-result-mark" aria-hidden="true">
+              0
+            </span>
+            <div>
+              <strong>No review cases were created from this report.</strong>
+              <p>
+                A zero case count applies only to this report. Inspect each
+                scanner receipt for artifact coverage; it is not a pass or proof
+                that the whole repository was covered.
+              </p>
+            </div>
+            <Link to={runPath(run, "coverage")}>View coverage receipts</Link>
+          </div>
+        )}
+      {total > 0 && (
+        <div className="finding-summary" role="status">
+          <strong>
+            {total} review {total === 1 ? "case" : "cases"} recorded
+          </strong>
+          <span>
+            Scanner observations need human review; severity is a signal, not a
+            decision.
+          </span>
+          <Link to={findings}>Inspect cases</Link>
+        </div>
+      )}
       <div className="kpis">
         <RunKpi
           to={findings}
@@ -469,7 +499,7 @@ function Overview({ run, ws }: { run: string; ws: Workspace }) {
                   </span>
                   <span className="st-stats">
                     <span>
-                      <b>{obs}</b> observations
+                      <b>{obs}</b> linked observations
                     </span>
                     <span>
                       <b>{head ? head.results_read : "—"}</b> results read
@@ -962,8 +992,15 @@ export function CoverageView({ ws }: { ws: Workspace }) {
                                 {humanize(x)}
                               </Badge>
                             ))
+                          ) : status === "complete" &&
+                            rec.results_read === 0 ? (
+                            <Badge tone="ok">Completed · 0 results read</Badge>
+                          ) : status === "complete" ? (
+                            <Badge tone="ok">Completed · no diagnostics</Badge>
                           ) : (
-                            <span className="small muted">No diagnostics</span>
+                            <Badge tone="warn">
+                              No diagnostics is not a coverage check
+                            </Badge>
                           )}
                         </span>
                       </div>

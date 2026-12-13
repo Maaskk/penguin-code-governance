@@ -54,8 +54,8 @@
   flex: none;
   place-items: center;
   border-radius: 50%;
-  background: linear-gradient(135deg, #5b47e0, #2f6bd9);
-  color: #fff;
+  background: var(--accent);
+  color: var(--accent-ink);
   font-weight: 700;
   letter-spacing: 0.02em;
   line-height: 1;
@@ -352,7 +352,7 @@
   width: 30px;
   height: 30px;
   border-radius: 9px;
-  background: linear-gradient(135deg, #5b47e0, #2f6bd9);
+  background: var(--accent);
   color: #fff;
   font-size: 13px;
   font-weight: 700;
@@ -513,7 +513,7 @@
 }
 .ib-stepper li.past::before,
 .ib-stepper li.now::before {
-  background: linear-gradient(90deg, #7c6bff, #3b8cff);
+  background: var(--accent);
 }
 .ib-step-dot {
   position: relative;
@@ -526,10 +526,10 @@
 }
 .ib-stepper .past .ib-step-dot {
   border-color: transparent;
-  background: #7c6bff;
+  background: var(--accent);
 }
 .ib-stepper .now .ib-step-dot {
-  border-color: #5b47e0;
+  border-color: var(--accent);
   background: var(--panel);
   box-shadow: 0 0 0 4px color-mix(in srgb, var(--c-open) 22%, transparent);
 }
