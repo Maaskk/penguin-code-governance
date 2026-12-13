@@ -16,6 +16,7 @@ import { Icon } from "../ui/icons";
 import { Contract, StatusPill } from "../ui/ops";
 import { jobPath, runPath } from "../lib/query";
 import { Integrations as JobIntegrations } from "./Governance";
+import { HostedModels } from "./HostedModels";
 import {
   Publication,
   ServiceHistory,
@@ -236,6 +237,8 @@ export function ToolDetail() {
   );
   useTitle(tool?.name);
   if (!tool) return <NotFound />;
+  if (tool.id === "hosted-models" || tool.id === "optional-models")
+    return <HostedModels optional={tool.id === "optional-models"} />;
   const selected =
     connection.data?.mappings.find(
       (item) => item.id === params.get("mapping"),
@@ -643,9 +646,7 @@ function History({ tool }: { tool: Tool }) {
 }
 
 function Config({ tool }: { tool: Tool }) {
-  const external = ["defectdojo", "dependency-track", "hosted-models"].includes(
-    tool.id,
-  );
+  const external = ["defectdojo", "dependency-track"].includes(tool.id);
   const connection = useContract<{
     label: string;
     credential_present: boolean;

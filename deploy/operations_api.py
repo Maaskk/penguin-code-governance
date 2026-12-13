@@ -254,6 +254,9 @@ def hosted_receipts():
 def get_tool(tool, db):
     if tool not in TOOLS:
         raise HTTPException(404, "Unknown tool")
+    if tool in {"hosted-models", "optional-models"}:
+        from model_operations import catalog_status
+        return catalog_status(tool)
     if tool in {"defectdojo", "dependency-track"}:
         # The shared worker imports this module without using any vendor transport.
         from service_connections import vendor_status
@@ -356,9 +359,3 @@ def history(tool: str = Query(max_length=40), offset: int = Query(0, ge=0, le=10
                                started=stamp(collect.get("started_at", created)),
                                finished=stamp(end) if end is not None else None, receipt=receipt))
         return result
-
-
-@router.post("/model.dispatch")
-def external_operation(request: Request):
-    require_reviewer(request)
-    raise HTTPException(503, "This installation has no approved destination, grant and budget for the requested operation")

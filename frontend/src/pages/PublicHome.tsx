@@ -1,36 +1,101 @@
+import { useRef, useState, type KeyboardEvent } from "react";
+import { Icon, type IconName } from "../ui/icons";
 import { useTitle } from "../Shell";
 
 const SIGN_IN = "/workspace/app/overview";
 const SIGN_UP = "/workspace/app/accept-invite";
 
-const STAGES = [
-  ["A1", "Collect", "Read scanner receipts"],
-  ["A2", "Correlate", "Group exact matches"],
-  ["A3", "Investigate", "Review supporting evidence"],
-  ["A4", "Report", "Hand off for human review"],
-] as const;
+const stages: {
+  name: string;
+  icon: IconName;
+  headline: string;
+  description: string;
+  rows: [string, string][];
+}[] = [
+  {
+    name: "Collect",
+    icon: "scan",
+    headline: "Scan an approved revision pair.",
+    description:
+      "Preview which scanners can run, confirm scope, and save their receipts.",
+    rows: [
+      ["Scope", "Approved repository revisions"],
+      ["Scanners", "PMD + Semgrep"],
+      ["Evidence", "Tool versions and execution receipts"],
+    ],
+  },
+  {
+    name: "Correlate",
+    icon: "layers",
+    headline: "Group related observations.",
+    description:
+      "Compare scanner claims about the same code while preserving each tool’s original result.",
+    rows: [
+      ["Inputs", "Scanner observations"],
+      ["Comparison", "Source location and rule"],
+      ["Output", "Cases for reviewer triage"],
+    ],
+  },
+  {
+    name: "Investigate",
+    icon: "search",
+    headline: "Open the code behind a finding.",
+    description:
+      "Read the line at the scanned revision, compare severities, and inspect the evidence for the case.",
+    rows: [
+      ["Source", "Exact revision and reported line"],
+      ["Evidence", "Original scanner claim"],
+      ["Review", "Severity and supporting context"],
+    ],
+  },
+  {
+    name: "Report",
+    icon: "report",
+    headline: "Record the review decision.",
+    description:
+      "Keep the decision, coverage and audit trace together so another reviewer can follow your reasoning.",
+    rows: [
+      ["Decision", "Recorded by a reviewer"],
+      ["Coverage", "Per-scanner status"],
+      ["Audit trail", "Four inspectable checkpoints"],
+    ],
+  },
+];
+
+const coverage = [
+  {
+    icon: "scan",
+    title: "Code scanning",
+    body: "Run PMD and Semgrep together on approved Java revisions. Use Bandit on approved Python revisions.",
+  },
+  {
+    icon: "deps",
+    title: "Supply chain",
+    body: "Inspect saved CodeQL and SBOM results, plus project records from Dependency-Track.",
+  },
+  {
+    icon: "policy",
+    title: "Evidence and decisions",
+    body: "Inspect audit receipts and verified source. Publish approved findings to DefectDojo.",
+  },
+] satisfies { icon: IconName; title: string; body: string }[];
 
 export function PublicHome() {
-  useTitle("Security review, backed by evidence");
-
+  useTitle("Penguin AppSec");
   return (
     <div className="public-home">
-      <div className="public-announcement">
-        <span>Approved scope. Measured evidence. Human decisions.</span>
-        <a href="#how-it-works">
-          Explore the workflow <span aria-hidden="true">→</span>
-        </a>
-      </div>
+      <a className="skip" href="#public-content">
+        Skip to content
+      </a>
       <header className="public-header">
-        <a className="public-brand" href="/" aria-label="Penguin AppSec home">
-          <span className="public-brand-mark" aria-hidden="true">
-            §
-          </span>
-          <span>Penguin AppSec</span>
-        </a>
+        <Brand />
         <nav className="public-nav" aria-label="Main navigation">
-          <a href="#how-it-works">Workflow</a>
-          <a href="#review-principles">Why this workspace</a>
+          <a href="#how-it-works" className="public-text-link">
+            Workflow
+          </a>
+          <a href="#coverage" className="public-text-link">
+            Coverage
+          </a>
           <a className="public-nav-signin" href={SIGN_IN}>
             Sign in
           </a>
@@ -39,215 +104,159 @@ export function PublicHome() {
           </a>
         </nav>
       </header>
-
-      <main>
+      <main id="public-content">
         <section className="public-hero" aria-labelledby="public-title">
           <div className="public-hero-copy">
-            <span className="public-eyebrow">
-              Developer security · reviewer-led
-            </span>
+            <p className="public-kicker">Application security review</p>
             <h1 id="public-title">
-              Secure the work.
+              Scan code.
               <br />
-              <span>Stand behind every decision.</span>
+              <em>Follow the evidence.</em>
             </h1>
             <p className="public-lede">
-              Run bounded scans on approved revisions, follow every stage, and
-              keep the evidence close to the people reviewing it.
+              Run security checks on approved revisions, open the exact code
+              behind a finding, and record your decision.
             </p>
             <div className="public-actions">
-              <a className="public-button primary" href={SIGN_UP}>
-                Create an account <span aria-hidden="true">→</span>
+              <a className="public-button public-primary" href={SIGN_IN}>
+                Open workspace <Icon name="chevron" size={17} />
               </a>
-              <a className="public-button secondary" href="#how-it-works">
+              <a
+                className="public-button public-secondary"
+                href="#how-it-works"
+              >
                 Explore the workflow
               </a>
             </div>
             <p className="public-access-note">
-              Have an invitation? Use it to activate your account.
+              <Icon name="lock" size={14} /> Workspace access by invitation
             </p>
           </div>
-          <ProductWindow />
+          <WorkflowPreview />
         </section>
 
-        <WorkflowSection />
-        <PrinciplesSection />
+        <section
+          id="coverage"
+          className="public-coverage"
+          aria-labelledby="public-coverage-title"
+        >
+          <div className="public-section-heading">
+            <h2 id="public-coverage-title">Inspect what ran.</h2>
+            <p>
+              See scanner coverage, execution receipts, and review decisions on
+              the same revision.
+            </p>
+          </div>
+          <ul className="public-coverage-grid">
+            {coverage.map(({ icon, title, body }) => (
+              <li key={title}>
+                <span className="public-feature-icon">
+                  <Icon name={icon} size={22} />
+                </span>
+                <h3>{title}</h3>
+                <p>{body}</p>
+              </li>
+            ))}
+          </ul>
+        </section>
       </main>
-
       <footer className="public-footer">
-        <a className="public-brand" href="/">
-          <span className="public-brand-mark" aria-hidden="true">
-            §
-          </span>
-          <span>Penguin AppSec</span>
-        </a>
-        <p>Operator-issued access · Approved scope · Human review</p>
-        <div>
+        <Brand />
+        <nav aria-label="Account links">
           <a href={SIGN_IN}>Sign in</a>
           <a href={SIGN_UP}>Sign up</a>
-        </div>
+        </nav>
       </footer>
     </div>
   );
 }
 
-function ProductWindow() {
+function Brand() {
   return (
-    <figure
-      className="public-product-figure"
-      aria-label="Illustrative workspace preview"
-    >
-      <div className="public-product-window">
-        <div className="public-window-chrome">
-          <span className="public-window-controls" aria-hidden="true">
-            <i />
-            <i />
-            <i />
-          </span>
-          <span className="public-window-address">
-            Security workspace / review trace
-          </span>
-          <span className="public-demo-tag">PRODUCT PREVIEW</span>
-        </div>
-        <div className="public-window-layout">
-          <aside
-            className="public-window-sidebar"
-            aria-label="Illustrative workspace navigation"
-          >
-            <div className="public-window-brand">
-              <span aria-hidden="true">§</span> Review desk
-            </div>
-            <span className="public-sidebar-label">WORKSPACE</span>
-            <span className="public-sidebar-link active">Overview</span>
-            <span className="public-sidebar-link">Scans &amp; evidence</span>
-            <span className="public-sidebar-link">Agent Studio</span>
-            <span className="public-sidebar-link">Integrations</span>
-            <span className="public-sidebar-label public-sidebar-bottom">
-              REVIEW
-            </span>
-            <span className="public-sidebar-link">Inbox</span>
-          </aside>
-          <div className="public-window-main">
-            <div className="public-window-breadcrumb">
-              PROJECTS <span aria-hidden="true">/</span> APPROVED SCOPE
-            </div>
-            <div className="public-window-title">
-              <div>
-                <span className="public-window-kicker">WORKSPACE OVERVIEW</span>
-                <h2>Review trace</h2>
-              </div>
-              <span className="public-review-badge">Human review required</span>
-            </div>
-            <div className="public-window-summary">
-              <div>
-                <small>Scope</small>
-                <strong>Approved revisions</strong>
-              </div>
-              <div>
-                <small>Process</small>
-                <strong>Four recorded stages</strong>
-              </div>
-              <div>
-                <small>Decision</small>
-                <strong>Reviewer-led</strong>
-              </div>
-            </div>
-            <div className="public-window-stage-head">
-              <strong>Evidence path</strong>
-              <span>Illustrative flow · no scan running</span>
-            </div>
-            <ol className="public-window-stages">
-              {STAGES.map(([code, title, detail]) => (
-                <li key={code}>
-                  <span className="public-window-stage-code">{code}</span>
-                  <span className="public-window-stage-text">
-                    <strong>{title}</strong>
-                    <small>{detail}</small>
-                  </span>
-                  <span
-                    className="public-window-stage-mark"
-                    aria-hidden="true"
-                  />
-                </li>
-              ))}
-            </ol>
-            <div className="public-window-note">
-              Example interface only · no live data
-            </div>
-          </div>
-        </div>
-      </div>
-      <figcaption>Example interface · no scan is running</figcaption>
-    </figure>
+    <a className="public-brand" href="/" aria-label="Penguin AppSec home">
+      <span aria-hidden="true">§</span>Penguin AppSec
+    </a>
   );
 }
 
-function WorkflowSection() {
+function WorkflowPreview() {
+  const [active, setActive] = useState(0);
+  const tabs = useRef<(HTMLButtonElement | null)[]>([]);
+  function navigate(event: KeyboardEvent<HTMLButtonElement>, index: number) {
+    const last = stages.length - 1;
+    const next =
+      event.key === "ArrowRight"
+        ? (index + 1) % stages.length
+        : event.key === "ArrowLeft"
+          ? (index + last) % stages.length
+          : event.key === "Home"
+            ? 0
+            : event.key === "End"
+              ? last
+              : undefined;
+    if (next === undefined) return;
+    event.preventDefault();
+    setActive(next);
+    tabs.current[next]?.focus();
+  }
   return (
     <section
+      className="public-demo"
       id="how-it-works"
-      className="public-section"
-      aria-labelledby="how-title"
+      aria-labelledby="public-demo-title"
     >
-      <div className="public-section-heading">
-        <span className="public-eyebrow">
-          A clear path from scope to decision
-        </span>
-        <h2 id="how-title">Four stages. One traceable review.</h2>
-        <p>
-          Each step stays connected to the approved revision pair, so reviewers
-          can see what ran, what it returned, and what still needs attention.
-        </p>
+      <div className="public-demo-bar">
+        <Icon name="activity" size={18} />
+        <h2 id="public-demo-title">Audit workflow</h2>
+        <span>Interactive preview</span>
       </div>
-      <ol className="public-stage-grid">
-        {STAGES.map(([code, title, detail]) => (
-          <li key={code}>
-            <span className="public-grid-code">{code}</span>
-            <h3>{title}</h3>
-            <p>{detail}.</p>
-          </li>
+      <div
+        className="public-demo-tabs"
+        role="tablist"
+        aria-label="Audit stages"
+      >
+        {stages.map((stage, index) => (
+          <button
+            key={stage.name}
+            type="button"
+            role="tab"
+            id={`public-stage-tab-${index}`}
+            aria-controls={`public-stage-panel-${index}`}
+            aria-selected={active === index}
+            tabIndex={active === index ? 0 : -1}
+            ref={(el) => {
+              tabs.current[index] = el;
+            }}
+            onKeyDown={(event) => navigate(event, index)}
+            onClick={() => setActive(index)}
+          >
+            <Icon name={stage.icon} size={15} />
+            {stage.name}
+          </button>
         ))}
-      </ol>
-    </section>
-  );
-}
-
-function PrinciplesSection() {
-  return (
-    <section
-      id="review-principles"
-      className="public-principles"
-      aria-labelledby="principles-title"
-    >
-      <div className="public-principles-intro">
-        <span className="public-eyebrow">
-          Built for accountable security work
-        </span>
-        <h2 id="principles-title">
-          Fast checks. Clear evidence. Human decisions.
-        </h2>
       </div>
-      <ul>
-        <li>
-          <strong>Explicit scope</strong>
-          <span>
-            Only approved repositories and revisions can be submitted.
-          </span>
-        </li>
-        <li>
-          <strong>Measured evidence</strong>
-          <span>Receipts and stage checkpoints make coverage visible.</span>
-        </li>
-        <li>
-          <strong>Human review</strong>
-          <span>
-            Reviewers record their decisions alongside the scanner evidence.
-          </span>
-        </li>
-      </ul>
-      <a className="public-button light" href={SIGN_IN}>
-        Sign in to continue <span aria-hidden="true">→</span>
-      </a>
+      {stages.map((stage, index) => (
+        <div
+          key={stage.name}
+          className="public-demo-panel"
+          role="tabpanel"
+          id={`public-stage-panel-${index}`}
+          aria-labelledby={`public-stage-tab-${index}`}
+          hidden={active !== index}
+          tabIndex={0}
+        >
+          <h3>{stage.headline}</h3>
+          <p>{stage.description}</p>
+          <dl>
+            {stage.rows.map(([term, description]) => (
+              <div key={term}>
+                <dt>{term}</dt>
+                <dd>{description}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      ))}
     </section>
   );
 }

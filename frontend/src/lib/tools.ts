@@ -336,7 +336,7 @@ export const TOOLS: Tool[] = [
     name: "Groq / Gemini",
     category: "Runtime & AI",
     summary: "Hosted inference with consent, allowlist and budget.",
-    known: "Historical hosted acceptance; launcher offline",
+    known: "Credential checks and bounded public evidence suggestions",
     scope: "Allowlisted evidence, no secrets",
     link: "https://console.groq.com/",
     ops: [
@@ -353,12 +353,12 @@ export const TOOLS: Tool[] = [
   },
   {
     id: "optional-models",
-    name: "OpenRouter / Alibaba / Ollama",
+    name: "OpenRouter / Alibaba",
     category: "Runtime & AI",
     summary: "Optional providers when verified and configured.",
     known: "Do not assume available",
     scope: "Operator-verified only",
-    link: "https://ollama.com/",
+    link: "https://openrouter.ai/docs",
     ops: [preflight],
   },
   {

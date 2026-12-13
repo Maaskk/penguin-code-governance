@@ -33,7 +33,8 @@ def require(ok,message):
         raise ValueError(message)
 
 
-def config(provider,model=None):
+def config(provider,model=None,*,settings=None):
+    settings = os.environ if settings is None else settings
     require(provider in PROVIDERS,"Unknown provider")
     model=model or DEFAULTS[provider]
     if provider=="OpenRouter":
@@ -44,21 +45,22 @@ def config(provider,model=None):
         require(model==DEFAULTS[provider],"Model outside validated adapter scope")
     host={"Groq":"api.groq.com","OpenRouter":"openrouter.ai","Gemini":"generativelanguage.googleapis.com"}.get(provider)
     if provider=="Alibaba":
-        workspace=os.getenv("APPSEC_ALIBABA_WORKSPACE_ID","")
+        workspace=settings.get("APPSEC_ALIBABA_WORKSPACE_ID","")
         require(re.fullmatch(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?",workspace),"Alibaba workspace required")
         host=workspace+".ap-southeast-1.maas.aliyuncs.com"
     return {"provider":provider,"model":model,"host":host,"policy":"one_public_catalog_choice_v2"}
 
 
-def readiness(cfg):
+def readiness(cfg,*,settings=None):
+    settings = os.environ if settings is None else settings
     provider=cfg["provider"]
-    if config(provider,cfg["model"])!=cfg:
+    if config(provider,cfg["model"],settings=settings)!=cfg:
         return "configuration_changed"
-    if os.getenv("APPSEC_HOSTED_OPT_IN")!="yes" or os.getenv("APPSEC_PUBLIC_BENCHMARK_CONSENT")!="yes":
+    if settings.get("APPSEC_HOSTED_OPT_IN")!="yes" or settings.get("APPSEC_PUBLIC_BENCHMARK_CONSENT")!="yes":
         return "hosted_not_enabled"
-    if not re.fullmatch(r"[!-~]{1,4096}",os.getenv(KEYS[provider],"")):
+    if not re.fullmatch(r"[!-~]{1,4096}",settings.get(KEYS[provider],"")):
         return "key_missing_or_invalid"
-    if provider in CONFIRM and os.getenv(CONFIRM[provider])!="yes":
+    if provider in CONFIRM and settings.get(CONFIRM[provider])!="yes":
         return "free_only_account_control_unconfirmed"
     return "ready"
 
@@ -221,13 +223,14 @@ def error_diagnostic(raw,status):
         return {"category":"non_json_or_invalid_error"}
 
 
-def choose(cfg,tasks):
+def choose(cfg,tasks,*,settings=None):
     """Called once within reserved stage; a failed attempt never falls back."""
     receipt={"provider":cfg["provider"],"model":cfg["model"],"status":"not_attempted",
              "attempted":False,"action":None,"request_sha256":None}
     if not tasks:
         return dict(receipt,reason="no_followup_tasks")
-    reason=readiness(cfg)
+    settings = os.environ if settings is None else settings
+    reason=readiness(cfg,settings=settings)
     if reason!="ready":
         return dict(receipt,reason=reason)
     menu=menu_for(tasks)
@@ -235,7 +238,7 @@ def choose(cfg,tasks):
     raw=encode(body)
     receipt.update(request_sha256=digest(raw),menu=menu,attempted=True,status="failed_or_uncertain")
     provider=cfg["provider"]
-    key=os.environ[KEYS[provider]]
+    key=settings[KEYS[provider]]
     headers={"Content-Type":"application/json","Accept":"application/json"}
     if provider=="Gemini":
         headers["x-goog-api-key"]=key

@@ -131,6 +131,18 @@ export const OPERATIONS = {
     response: "model receipt, token usage, outcome or abstention",
     permission: "reviewer + operator allowlist",
   },
+  "model.providers": {
+    title: "Hosted model providers",
+    input: "approved public evidence scope",
+    response: "configured providers, execution limits and verified receipts",
+    permission: "viewer",
+  },
+  "model.verify": {
+    title: "Verify provider credential",
+    input: "provider, approved public report and explicit consent",
+    response: "authenticated metadata request receipt",
+    permission: "reviewer",
+  },
   "auth.login": {
     title: "Session login / logout",
     input: "username or email + password over TLS",
