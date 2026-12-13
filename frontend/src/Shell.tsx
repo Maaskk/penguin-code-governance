@@ -120,11 +120,7 @@ function Account() {
     );
   const role = value.canReview ? "Reviewer" : "Viewer";
   return (
-    <Link
-      className="account"
-      to="/settings"
-      aria-label={`${value.user} ${role}`}
-    >
+    <Link className="account" to="/settings">
       <span className="avatar" aria-hidden="true">
         {initials(value.user)}
       </span>
@@ -407,7 +403,6 @@ export function Shell() {
           <button
             type="button"
             className="goto"
-            aria-label="Go to…"
             aria-keyshortcuts="Meta+K Control+K"
             onClick={() => setPalette(true)}
           >
