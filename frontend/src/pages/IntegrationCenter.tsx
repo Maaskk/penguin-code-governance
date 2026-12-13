@@ -315,7 +315,7 @@ function Overview({
   return (
     <div className="td-grid">
       <div>
-        {tool.blocked && (
+        {tool.blocked && !st.data?.hosted && (
           <div className="unavailable">
             <div className="unavailable-head">
               <Icon name="alert" size={14} />

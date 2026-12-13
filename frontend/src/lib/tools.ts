@@ -286,9 +286,9 @@ export const TOOLS: Tool[] = [
     id: "zap",
     name: "OWASP ZAP",
     category: "Runtime & AI",
-    summary: "Passive baseline against an authorized disposable target.",
-    known: "Operator fixture only",
-    scope: "Approved disposable target — no arbitrary URL, no active scan",
+    summary: "Passive analysis of an approved recorded HTTP response.",
+    known: "Passive analysis of the public sign-in response",
+    scope: "Recorded public sign-in response",
     link: "https://www.zaproxy.org/",
     ops: [
       preflight,

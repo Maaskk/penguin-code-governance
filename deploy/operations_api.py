@@ -277,8 +277,8 @@ def get_tool(tool, db):
             report = json.loads(record[1])
             execution = report["codeql_execution"]
             return dict(availability="available", version=execution["version"], configured=True,
-                        eligible=True, last_check=None,
-                        reason=f"Public GitHub Actions result. Coverage: {report['tools']['codeql']}.",
+                        eligible=True, last_check=hosted["completed_at"] if hosted else None,
+                        reason=f"Public OWASP GitHub Actions result. Coverage: {report['tools']['codeql']}.",
                         allowed_actions=["open_report"], run=record[0], execution=execution["run"], hosted=hosted)
     seen, rows = visible_catalog(db)
     if tool == "otel" and time.time() - seen <= 30 and any(row.get("telemetry") is True for row in rows):

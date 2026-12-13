@@ -6,6 +6,13 @@
     "summary": "1 observation on the public Dockerfile",
     "workflow_commit": "e3e1751fb5435466c8ff6c30ede8a966a9f6285e"
   },
+  "code-action": {
+    "archive_sha256": "be800dedf26c9740a3dbf2cb8cac3b2693cc22fcbe51d9d5af22b7eca8d65e2c",
+    "completed_at": "2026-12-13T12:44:54Z",
+    "run": "49111059036",
+    "summary": "Isolated classroom calculation. 8 disagreements across 8 cases",
+    "workflow_commit": "8aed0700b41a48a7e5c13bd12337cdaec5c0adb0"
+  },
   "codeql": {
     "archive_sha256": "f8c88f36277dfd1c95aef2074a3a423a6b1f67523b5242fd4fe173b45d6124cd",
     "completed_at": "2026-12-13T00:40:38Z",
@@ -68,6 +75,13 @@
     "run": "49046611771",
     "summary": "1 misconfiguration observation on the public Dockerfile",
     "workflow_commit": "e3e1751fb5435466c8ff6c30ede8a966a9f6285e"
+  },
+  "zap": {
+    "archive_sha256": "daa64dc7801f3f4874264a465413df057c6419223060226b5b3175b48ac7b330",
+    "completed_at": "2026-12-13T12:44:54Z",
+    "run": "49111059036",
+    "summary": "One recorded public sign-in response. 4 passive alerts",
+    "workflow_commit": "8aed0700b41a48a7e5c13bd12337cdaec5c0adb0"
   },
   "zizmor": {
     "archive_sha256": "ea2e72c0acd625a37b9c8360f5cecea40d72d32ba8bfd70dee68ebab293035a1",
