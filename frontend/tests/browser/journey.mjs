@@ -324,7 +324,11 @@ await step("Agent Studio separates inventory from receipts", async () => {
 });
 await step("overview launches a real audit from Agent Studio", async () => {
   await open(reviewer, "/");
-  await reviewer.getByRole("link", { name: "Run agents", exact: true }).click();
+  const nav = reviewer.getByRole("navigation", {
+    name: "Workspace navigation",
+  });
+  await nav.getByText("Tools", { exact: true }).click();
+  await nav.getByRole("link", { name: "Agent Studio", exact: true }).click();
   await reviewer.waitForURL(/\/agents$/);
   await reviewer.getByLabel("Scan", { exact: true }).selectOption(runs.older);
   const form = reviewer.getByRole("form", { name: "Start an audit job" });

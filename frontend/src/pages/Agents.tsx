@@ -57,7 +57,7 @@ export function Agents() {
       <PageHeader
         eyebrow="Analysis"
         title="Agent Studio"
-        description="Choose a published scan, confirm the profile this deployment admits, then follow its recorded stages and evidence. Availability labels describe capability—not execution."
+        description="Choose a saved scan and an eligible profile, then follow the stages and inspect their receipts."
       />
       <ol className="agent-flow-guide" aria-label="Agent review workflow">
         <li>
@@ -240,8 +240,11 @@ export function Agents() {
           checkpoint of the corresponding audit job.
         </p>
         <p className="an-sub">
-          Guest analytics was accepted in the separate R7 sandbox. It is
-          unavailable on this deployment while the pinned guest image is absent.
+          Open the{" "}
+          <Link to="/integrations/tools/code-action">
+            Code as Action record
+          </Link>{" "}
+          to inspect the isolated GitHub execution.
         </p>
       </Card>
     </div>

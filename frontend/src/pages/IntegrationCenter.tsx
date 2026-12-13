@@ -190,7 +190,10 @@ function ToolRow({
         </span>
       </span>
       <span role="cell">
-        <StatusPill value={status?.availability} />
+        <StatusPill
+          value={status?.availability}
+          label={status?.hosted ? "Verified result" : undefined}
+        />
       </span>
       <span role="cell" className="small muted">
         {readinessDetail(tool, status, loading, failed)}
