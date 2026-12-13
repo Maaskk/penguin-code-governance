@@ -123,6 +123,15 @@ def publish(data, sequence=0, pipeline=None, *, db=None, public_snapshot=False, 
         body.update(snapshot_scope=data["snapshot_scope"],codeql_diagnostics=notices,review_required=True,
                     automatic_decisions=0,production_approved=False,
                     note="Reduced public OWASP snapshot; no base comparison. Scanner claims require review; incomplete coverage is preserved.")
+        if "codeql_execution" in data:
+            execution = data["codeql_execution"]
+            if (not isinstance(execution, dict) or set(execution) != {"run", "workflow_commit", "version"}
+                    or not re.fullmatch(r"[1-9][0-9]{0,19}", str(execution["run"]))
+                    or not re.fullmatch(r"[a-f0-9]{40}", str(execution["workflow_commit"]))
+                    or execution["version"] != "2.27.6"
+                    or coverage["codeql"]["head"]["sha256"] is None):
+                raise ValueError("Invalid hosted CodeQL execution")
+            body["codeql_execution"] = execution
     report=audit(body)
     if "coverage" in data:
         report["coverage"] = coverage

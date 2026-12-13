@@ -31,6 +31,7 @@ interface ToolStatus {
   reason: string | null;
   allowed_actions: string[];
   run?: string;
+  execution?: string;
 }
 interface OpRow {
   id: string;
@@ -342,6 +343,18 @@ function Overview({
         <Section title="Operations">
           {tool.id === "defectdojo" || tool.id === "dependency-track" ? (
             children
+          ) : tool.id === "codeql" && st.data?.run && st.data.execution ? (
+            <div className="flow">
+              <Link className="button primary" to={runPath(st.data.run)}>
+                Open CodeQL results
+              </Link>
+              <a
+                className="button"
+                href={`https://github.com/Maaskk/penguin-code-governance/actions/runs/${encodeURIComponent(st.data.execution)}`}
+              >
+                View GitHub execution
+              </a>
+            </div>
           ) : tool.ops.length ? (
             <ul className="op-list">
               {tool.ops.map((o) => (

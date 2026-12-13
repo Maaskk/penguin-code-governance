@@ -252,6 +252,19 @@ def get_tool(tool, db):
         except HTTPException as exc:
             return dict(availability="not_configured", version=None, configured=False,
                         eligible=False, last_check=None, reason=exc.detail, allowed_actions=[])
+    if tool == "codeql":
+        scope, arguments = scope_clause()
+        record = db.execute(f"""SELECT id,body FROM reports WHERE {scope}
+            AND json_extract(body,'$.repo')=? AND json_extract(body,'$.commit')=?
+            AND json_type(body,'$.codeql_execution')='object' ORDER BY rowid DESC LIMIT 1""",
+                            (*arguments, *queue.PUBLIC)).fetchone()
+        if record:
+            report = json.loads(record[1])
+            execution = report["codeql_execution"]
+            return dict(availability="available", version=execution["version"], configured=True,
+                        eligible=True, last_check=None,
+                        reason=f"Public GitHub Actions result. Coverage: {report['tools']['codeql']}.",
+                        allowed_actions=["open_report"], run=record[0], execution=execution["run"])
     seen, rows = visible_catalog(db)
     if tool == "otel" and time.time() - seen <= 30 and any(row.get("telemetry") is True for row in rows):
         return dict(availability="available", configured=True, eligible=True, version=None,

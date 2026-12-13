@@ -41,7 +41,7 @@ def diagnostics(doc):
                     require(len(out)<=128,"Diagnostic count exceeds bound")
     return out
 
-def import_pilot(folder,receipt,manifest,source,original):
+def import_pilot(folder,receipt,manifest,source,original, *, scanner_snapshot=None):
     from benchmark.codeql_public_pilot import correlate
     require(receipt["schema"]=="appsec.codeql-public-pilot.v1"
             and receipt["phase"]=="completed"
@@ -68,7 +68,7 @@ def import_pilot(folder,receipt,manifest,source,original):
     require(hashlib.sha256(raw).hexdigest()==parsed["sha256"] and parsed==receipt["codeql_artifact"],
             "CodeQL SARIF receipt differs")
     require((not parsed["issues"])==(receipt["status"]=="verified_codeql_artifact"),"Coverage status differs")
-    normalized,excluded=normalize_rows(alerts,snapshot,{x["path"] for x in expected})
+    normalized,excluded=normalize_rows(alerts,scanner_snapshot or snapshot,{x["path"] for x in expected})
     require(excluded==receipt["excluded_outside_cohort"]
             and correlate(original["findings"],normalized)==receipt["comparison"],"Comparison differs")
     for row in normalized:
