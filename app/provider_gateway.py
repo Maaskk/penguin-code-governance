@@ -151,7 +151,9 @@ def parse(cfg,data,allowed):
         candidates=data["candidates"]
         require(len(candidates)==1 and candidates[0]["finishReason"]=="STOP","Unfinished response")
         parts=candidates[0]["content"]["parts"]
-        require(len(parts)==1 and set(parts[0])=={"text"},"Invalid Gemini response")
+        allowed_fields = {"text", "thoughtSignature"} if model == "gemini-3.5-flash-lite" else {"text"}
+        require(len(parts)==1 and isinstance(parts[0],dict) and "text" in parts[0]
+                and set(parts[0])<=allowed_fields,"Invalid Gemini response")
         content=parts[0]["text"]
         usage=data["usageMetadata"]
         prompt=usage["promptTokenCount"]
