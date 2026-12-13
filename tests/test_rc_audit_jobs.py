@@ -38,6 +38,13 @@ class AuditJobs(unittest.TestCase):
     def request(self,method,url,user="one",**kwargs):
         return self.client.request(method,url,auth=(user,self.pw),**kwargs)
 
+    def test_public_hosted_receipt_offers_readback_not_a_worker_scan(self):
+        url = "/api/operations/tools.status?tool=syft"
+        response = self.request("GET", url, "two").raise_for_status().json()
+        self.assertEqual(response["allowed_actions"], ["open_execution"])
+        self.assertEqual(response["hosted"]["run"], "49046611771")
+        self.assertEqual(self.client.get(url).status_code, 401)
+
     def test_codeql_execution_is_visible_only_for_public_scope(self):
         from app.course_admission import PIN
 
