@@ -118,13 +118,18 @@ function Account() {
         <Icon name="user" size={14} /> Account unconfirmed
       </Link>
     );
+  const role = value.canReview ? "Reviewer" : "Viewer";
   return (
-    <Link className="account" to="/settings">
+    <Link
+      className="account"
+      to="/settings"
+      aria-label={`${value.user} ${role}`}
+    >
       <span className="avatar" aria-hidden="true">
         {initials(value.user)}
       </span>
       <span>{value.user}</span>
-      <span className="role">{value.canReview ? "Reviewer" : "Viewer"}</span>
+      <span className="role">{role}</span>
     </Link>
   );
 }
@@ -402,11 +407,13 @@ export function Shell() {
           <button
             type="button"
             className="goto"
+            aria-label="Go to…"
+            aria-keyshortcuts="Meta+K Control+K"
             onClick={() => setPalette(true)}
           >
             <Icon name="search" size={14} />
             <span>Go to…</span>
-            <kbd>⌘K</kbd>
+            <kbd aria-hidden="true">⌘K</kbd>
           </button>
           <ThemeToggle />
           <Account />
