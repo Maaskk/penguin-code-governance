@@ -41,12 +41,19 @@ jobs:
           set -euo pipefail
           umask 077
           work="$RUNNER_TEMP/codeql-classroom"
-          sudo unshare --net -- setpriv --reuid "$(id -u)" --regid "$(id -g)" --clear-groups --no-new-privs \
+          mkdir -m 0700 "$work/pilot"
+          sudo --preserve-env=HOME unshare --net -- setpriv --reuid "$(id -u)" --regid "$(id -g)" --clear-groups --no-new-privs \
             env PATH="$PATH" "$(command -v python3)" -m benchmark.codeql_public_pilot "$work/source" \
               --codeql "$work/codeql/codeql" --ram-mb 4096 --evidence-root "$work/pilot" \
               --authorize-public-scan || test "$?" -eq 2
           report=$(find "$work/pilot" -maxdepth 1 -type d -name 'codeql-public-*' -print -quit)
           test -n "$report"
+          if [[ ! -s "$report/codeql.sarif" ]]; then
+            for log in "$report"/version.log "$report"/database.log "$report"/analysis.log; do
+              if [[ -f "$log" ]]; then tail -n 12 "$log"; fi
+            done
+            exit 1
+          fi
           mkdir "$work/evidence"
           for file in codeql.sarif version.log receipt.json manifest.json; do
             install -m 0600 "$report/$file" "$work/evidence/$file"
