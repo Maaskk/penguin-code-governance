@@ -939,7 +939,7 @@ button.primary,
   flex: 1;
   align-items: center;
   gap: 3px;
-  min-width: 0;
+  min-width: max-content;
 }
 .workspace-nav-link,
 .top-nav-group > summary {
@@ -1015,6 +1015,12 @@ button.primary,
 }
 .topbar-end .account {
   color: #c6cec8;
+}
+.topbar-end .account-name {
+  max-width: 104px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .topbar-end .account .role {
   border-color: rgba(255, 255, 255, 0.18);
@@ -1104,7 +1110,7 @@ button.primary,
   border-bottom: 1px solid var(--line);
   background: var(--canvas);
 }
-@media (max-width: 1180px) {
+@media (max-width: 1320px) {
   .topbar {
     gap: 8px;
     padding-inline: 16px;

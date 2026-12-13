@@ -124,7 +124,7 @@ function Account() {
       <span className="avatar" aria-hidden="true">
         {initials(value.user)}
       </span>
-      <span>{value.user}</span>
+      <span className="account-name">{value.user}</span>
       <span className="role">{role}</span>
     </Link>
   );
