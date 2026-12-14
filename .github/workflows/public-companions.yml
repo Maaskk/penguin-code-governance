@@ -1,0 +1,87 @@
+name: Public release companion tools
+run-name: Penguin public tools ${{ inputs.request }}
+on:
+  workflow_dispatch:
+    inputs:
+      tool:
+        description: Approved public tool or full public suite
+        required: true
+        type: string
+      request:
+        description: Penguin execution identifier
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  select:
+    if: github.repository == 'Maaskk/penguin-code-governance' && github.ref == 'refs/tags/penguin-hosted-suite-v1'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    outputs:
+      tools: ${{ steps.matrix.outputs.tools }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - id: matrix
+        env:
+          TOOL: ${{ inputs.tool }}
+          REQUEST: ${{ inputs.request }}
+        run: |
+          python3 - <<'PYTHON'
+          import json
+          import os
+          import re
+          from app.hosted_tool_contract import TOOLS
+
+          tool = os.environ["TOOL"]
+          if not re.fullmatch(r"[a-f0-9]{32}", os.environ["REQUEST"]) or tool not in {*TOOLS, "all"}:
+              raise SystemExit("Invalid hosted tool request")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as stream:
+              print("tools=" + json.dumps(list(TOOLS) if tool == "all" else [tool]), file=stream)
+          PYTHON
+
+  run:
+    needs: select
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        tool: ${{ fromJSON(needs.select.outputs.tools) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Run approved public input
+        env:
+          TOOL: ${{ matrix.tool }}
+          REQUEST: ${{ inputs.request }}
+          APPSEC_HOSTED_OPT_IN: 'no'
+          SCORECARD_TOKEN: ${{ matrix.tool == 'scorecard' && github.token || '' }}
+        run: |
+          set -euo pipefail
+          umask 077
+          if [[ "$TOOL" == spotbugs ]]; then
+            export PATH="${JAVA_HOME_17_X64:?Java 17 toolchain required}/bin:$PATH"
+          fi
+          if [[ "$TOOL" == scorecard ]]; then
+            export GITHUB_AUTH_TOKEN="$SCORECARD_TOKEN"
+          fi
+          unset SCORECARD_TOKEN
+          python3 -m benchmark.hosted_tool_suite "$TOOL" "$REQUEST" "$GITHUB_SHA" "$GITHUB_RUN_ID" \
+            "$RUNNER_TEMP/penguin-work" "$RUNNER_TEMP/penguin-receipt/receipt.json"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: penguin-${{ inputs.request }}-${{ matrix.tool }}
+          path: ${{ runner.temp }}/penguin-receipt/receipt.json
+          if-no-files-found: error
+          retention-days: 14
