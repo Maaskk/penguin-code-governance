@@ -25,6 +25,7 @@ import { Intelligence } from "./pages/Intelligence";
 import { Dependencies } from "./pages/Dependencies";
 import { Policy, Reports, Research } from "./pages/Governance";
 import { IntegrationCenter, ToolDetail } from "./pages/IntegrationCenter";
+import { HostedRuns } from "./pages/HostedRuns";
 import { NewAudit } from "./pages/NewAudit";
 import { Account, Team } from "./pages/Account";
 import {
@@ -85,6 +86,7 @@ function WorkspaceApp() {
           <Route path="research" element={<Research />} />
           <Route path="reports" element={<Reports />} />
           <Route path="integrations" element={<IntegrationCenter />} />
+          <Route path="integrations/hosted-runs" element={<HostedRuns />} />
           <Route path="integrations/tools/:tool" element={<ToolDetail />} />
           <Route path="audits/new" element={<NewAudit />} />
           <Route path="account" element={<Account />} />

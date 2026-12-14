@@ -77,6 +77,7 @@ function Catalog({
   };
   const tools = filterTools(q, category);
   const status = useContract<Record<string, ToolStatus>>("tools.status");
+  const hostedRuns = useContract<{ configured: boolean }>("hosted.runs");
   return (
     <div className="page page-wide">
       <PageHeader
@@ -84,9 +85,16 @@ function Catalog({
         title="Integrations"
         description="Check runtime readiness, open supported actions and inspect saved results."
         actions={
-          <Link className="button" to="/integrations?view=job">
-            Per-job results
-          </Link>
+          <>
+            {hostedRuns.data && (
+              <Link className="button primary" to="/integrations/hosted-runs">
+                Run public tools
+              </Link>
+            )}
+            <Link className="button" to="/integrations?view=job">
+              Per-job results
+            </Link>
+          </>
         }
       />
       <div className="availability-brief" role="note">
@@ -357,6 +365,11 @@ function Overview({
   children?: React.ReactNode;
 }) {
   const st = useContract<ToolStatus>("tools.status", { tool: tool.id });
+  const hosted = useContract<{ tools: Record<string, string> }>(
+    "hosted.runs",
+    undefined,
+    Boolean(st.data?.hosted),
+  );
   return (
     <div className="td-grid">
       <div>
@@ -390,6 +403,14 @@ function Overview({
           </Contract>
         </Section>
         <Section title="Operations">
+          {hosted.data?.tools[tool.id] && (
+            <Link
+              className="button primary"
+              to={`/integrations/hosted-runs?tool=${encodeURIComponent(tool.id)}`}
+            >
+              Run {tool.name} on approved public input
+            </Link>
+          )}
           {tool.id === "defectdojo" || tool.id === "dependency-track" ? (
             children
           ) : tool.id === "codeql" && st.data?.run && st.data.execution ? (

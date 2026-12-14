@@ -44,7 +44,7 @@ def valid_receipt(doc, *, tool, request, revision, run):
         "schema", "tool", "request", "revision", "run", "status", "metrics", "artifact_sha256"
     } or tool not in TOOLS or doc["schema"] != SCHEMA or doc["tool"] != tool
             or doc["request"] != request or doc["revision"] != revision or doc["run"] != run
-            or doc["status"] not in {"complete", "incomplete"}
+            or doc["status"] not in ("complete", "incomplete")
             or not isinstance(doc["artifact_sha256"], str)
             or not re.fullmatch(r"[a-f0-9]{64}", doc["artifact_sha256"])):
         return False

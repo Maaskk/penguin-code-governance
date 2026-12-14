@@ -1,0 +1,60 @@
+.hosted-launch {
+  max-width: 38rem;
+  display: grid;
+  gap: 0.75rem;
+}
+.hosted-launch label:first-child {
+  display: grid;
+  gap: 0.4rem;
+}
+.hosted-launch > button {
+  justify-self: start;
+}
+.hosted-consent {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+.hosted-run {
+  margin-block-start: 1rem;
+  padding: 1rem;
+  border: 1px solid var(--border);
+  border-radius: 0.6rem;
+}
+.hosted-run > header,
+.hosted-receipt > header {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+}
+.hosted-run h3,
+.hosted-run h4,
+.hosted-run > header p {
+  margin: 0;
+}
+.hosted-receipts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+  gap: 0.65rem;
+  margin-block-start: 1rem;
+}
+.hosted-receipt {
+  border: 1px solid var(--border);
+  padding: 0.75rem;
+  border-radius: 0.5rem;
+}
+.hosted-receipt dl {
+  margin: 0.65rem 0;
+}
+.hosted-receipt dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.6rem;
+}
+.hosted-receipt dd {
+  margin-inline-start: 0;
+}
+.hosted-digests code {
+  overflow-wrap: anywhere;
+}

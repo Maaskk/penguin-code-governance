@@ -149,6 +149,18 @@ export const OPERATIONS = {
     response: "private workspace and browser session",
     permission: "anonymous (rate limited)",
   },
+  "hosted.runs": {
+    title: "Public tool executions",
+    input: "operator session",
+    response: "configured tool suite and persisted execution receipts",
+    permission: "operator",
+  },
+  "hosted.start": {
+    title: "Launch the pinned public tool workflow",
+    input: "approved tool, consent and idempotency key",
+    response: "persisted workflow execution",
+    permission: "operator",
+  },
   "personal.audit": {
     title: "Check npm dependencies",
     input: "repository label, npm lockfile, OSV consent",

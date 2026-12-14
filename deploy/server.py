@@ -25,6 +25,7 @@ from audit_jobs import router as audit_router
 from frontend_bundle import ASSET, PREFIX as REACT_PREFIX, bundle_response, enabled as frontend_enabled, router as frontend_router
 import session_api
 import personal_audit
+import hosted_tools
 import operations_api
 from service_connections import router as vendor_router
 from model_operations import router as model_router
@@ -39,6 +40,7 @@ app.include_router(pr_review_router)
 app.include_router(frontend_router)
 app.include_router(session_api.router)
 app.include_router(personal_audit.router)
+app.include_router(hosted_tools.router)
 app.include_router(operations_api.router)
 app.include_router(vendor_router)
 app.include_router(model_router)
