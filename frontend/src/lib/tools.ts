@@ -286,9 +286,9 @@ export const TOOLS: Tool[] = [
     id: "zap",
     name: "OWASP ZAP",
     category: "Runtime & AI",
-    summary: "Passive baseline against an authorized disposable target.",
-    known: "Operator fixture only",
-    scope: "Approved disposable target — no arbitrary URL, no active scan",
+    summary: "Passive analysis of an approved recorded HTTP response.",
+    known: "Passive analysis of the public sign-in response",
+    scope: "Recorded public sign-in response",
     link: "https://www.zaproxy.org/",
     ops: [
       preflight,
@@ -336,7 +336,7 @@ export const TOOLS: Tool[] = [
     name: "Groq / Gemini",
     category: "Runtime & AI",
     summary: "Hosted inference with consent, allowlist and budget.",
-    known: "Historical hosted acceptance; launcher offline",
+    known: "Credential checks and bounded public evidence suggestions",
     scope: "Allowlisted evidence, no secrets",
     link: "https://console.groq.com/",
     ops: [
@@ -353,12 +353,12 @@ export const TOOLS: Tool[] = [
   },
   {
     id: "optional-models",
-    name: "OpenRouter / Alibaba / Ollama",
+    name: "OpenRouter / Alibaba",
     category: "Runtime & AI",
     summary: "Optional providers when verified and configured.",
     known: "Do not assume available",
     scope: "Operator-verified only",
-    link: "https://ollama.com/",
+    link: "https://openrouter.ai/docs",
     ops: [preflight],
   },
   {

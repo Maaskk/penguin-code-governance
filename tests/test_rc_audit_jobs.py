@@ -38,6 +38,37 @@ class AuditJobs(unittest.TestCase):
     def request(self,method,url,user="one",**kwargs):
         return self.client.request(method,url,auth=(user,self.pw),**kwargs)
 
+    def test_public_hosted_receipt_offers_readback_not_a_worker_scan(self):
+        url = "/api/operations/tools.status?tool=syft"
+        response = self.request("GET", url, "two").raise_for_status().json()
+        self.assertEqual(response["allowed_actions"], ["open_execution"])
+        self.assertEqual(response["hosted"]["run"], "49046611771")
+        self.assertEqual(self.client.get(url).status_code, 401)
+
+    def test_codeql_execution_is_visible_only_for_public_scope(self):
+        from app.course_admission import PIN
+
+        report = {
+            "repo": "OWASP-Benchmark/BenchmarkJava", "commit": PIN, "title": "Hosted CodeQL",
+            "tools": {"pmd": "complete", "semgrep": "complete", "codeql": "incomplete"},
+            "findings": [], "snapshot_scope": "public_owasp_digest_cohort", "codeql_diagnostics": [],
+            "coverage": {
+                tool: {"head": {"sha256": "a" * 64, "issues": issues, "results_read": 0}}
+                for tool, issues in (("pmd", []), ("semgrep", []), ("codeql", ["scanner_diagnostic"]))
+            },
+            "codeql_execution": {"run": "12345", "version": "2.27.6", "workflow_commit": "a" * 40},
+        }
+        published = store.publish(report, public_snapshot=True)
+        provision("public-codeql", "viewer", self.pw, [report["repo"]])
+        url = "/api/operations/tools.status?tool=codeql"
+        result = self.request("GET", url, "public-codeql").raise_for_status().json()
+        self.assertEqual((result["run"], result["execution"]), (published, "12345"))
+        self.assertEqual(result["allowed_actions"], ["open_report"])
+        self.assertIn("incomplete", result["reason"])
+        hidden = self.request("GET", url).raise_for_status().json()
+        self.assertEqual(hidden["availability"], "not_configured")
+        self.assertNotIn("execution", hidden)
+
     def create(self):
         return self.request("POST",self.url,json={"inference":"hosted"}).raise_for_status().json()
 

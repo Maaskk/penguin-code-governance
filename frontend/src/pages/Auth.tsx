@@ -7,10 +7,16 @@ import {
 } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { passwordRules, safeReturnTo } from "../lib/contracts";
-import { contractError, runContract } from "../lib/operationApi";
+import { contractError, runContract, useContract } from "../lib/operationApi";
 import { Icon } from "../ui/icons";
 import { useTitle } from "../Shell";
-import landscape from "../assets/auth-landscape.png";
+
+const AUTH_STAGES = [
+  ["A1", "Collect", "Read scanner receipts"],
+  ["A2", "Correlate", "Group exact matches"],
+  ["A3", "Investigate", "Review supporting evidence"],
+  ["A4", "Report", "Hand off for human review"],
+] as const;
 
 function AuthLayout({
   title,
@@ -25,14 +31,14 @@ function AuthLayout({
 }) {
   useTitle(title);
   return (
-    <div className="auth">
+    <div className="auth auth-public">
       <main className="auth-pane" id="content">
-        <div className="auth-brand">
+        <a className="auth-brand" href="/" aria-label="Penguin AppSec home">
           <span className="brand-mark" aria-hidden="true">
             §
           </span>
-          <span>Security workspace</span>
-        </div>
+          <span>Penguin AppSec</span>
+        </a>
         <div className="auth-form-wrap">
           <h1>{title}</h1>
           <p className="lede">{lede}</p>
@@ -40,19 +46,26 @@ function AuthLayout({
         </div>
         <footer className="auth-foot small muted">
           {foot}
-          <a href="/workspace">Classic workspace</a>
+          <a href="/">Public home</a>
         </footer>
       </main>
-      <aside className="auth-art" aria-hidden="true">
-        <img src={landscape} alt="" />
-        <div className="auth-art-caption">
-          <span className="auth-art-label">
-            A1 Collect · A2 Correlate · A3 Investigate · A4 Report
-          </span>
+      <aside className="auth-art" aria-label="Review workflow">
+        <div className="auth-art-content">
+          <span className="auth-art-label">Scope → evidence → decision</span>
+          <h2>Keep every security decision connected to evidence.</h2>
           <p>
-            Every claim traced to a scanner receipt, an exact revision and a
-            human decision.
+            Reviews stay tied to an approved revision, recorded scanner
+            receipts, and a human decision.
           </p>
+          <ol className="auth-stage-list">
+            {AUTH_STAGES.map(([code, name, detail]) => (
+              <li key={code}>
+                <span>{code}</span>
+                <strong>{name}</strong>
+                <small>{detail}</small>
+              </li>
+            ))}
+          </ol>
         </div>
       </aside>
     </div>
@@ -137,7 +150,9 @@ function Rules({ pw, confirm }: { pw: string; confirm?: string }) {
 export function Login() {
   const [params] = useSearchParams();
   const navigate = useNavigate();
-  const returnTo = safeReturnTo(params.get("return_to"));
+  const returnTo = params.has("return_to")
+    ? safeReturnTo(params.get("return_to"))
+    : "/overview";
   const [user, setUser] = useState("");
   const [pw, setPw] = useState("");
   const [busy, setBusy] = useState(false);
@@ -149,11 +164,18 @@ export function Login() {
     setBusy(true);
     setError(undefined);
     try {
-      const r = await runContract<{ ok: boolean }>("auth.login", {
-        user,
-        password: pw,
-      });
-      if (r.ok) navigate(returnTo, { replace: true });
+      const r = await runContract<{ ok: boolean; personal?: boolean }>(
+        "auth.login",
+        {
+          user,
+          password: pw,
+        },
+      );
+      if (r.ok)
+        navigate(
+          r.personal && returnTo === "/overview" ? "/repositories" : returnTo,
+          { replace: true },
+        );
       else setError("Those credentials were not accepted.");
     } catch (err) {
       setError(contractError(err));
@@ -165,7 +187,7 @@ export function Login() {
   return (
     <AuthLayout
       title="Sign in"
-      lede="Use the account your workspace operator issued. Access is scoped to approved repositories."
+      lede="Sign in to your workspace to check dependencies or review your assigned repositories."
       foot={<Link to="/forgot-password">Forgot password?</Link>}
     >
       {expired && (
@@ -205,7 +227,117 @@ export function Login() {
         </button>
       </form>
       <p className="small muted auth-alt">
-        Have an invitation? <Link to="/accept-invite">Accept invite</Link>
+        New here? <Link to="/sign-up">Create an account</Link>
+      </p>
+    </AuthLayout>
+  );
+}
+
+export function SignUp() {
+  const status = useContract<{ enabled: boolean }>("auth.sign-up");
+  const navigate = useNavigate();
+  const [user, setUser] = useState("");
+  const [pw, setPw] = useState("");
+  const [confirm, setConfirm] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (
+      busy ||
+      !status.data?.enabled ||
+      !passwordRules(pw, confirm).every((rule) => rule.ok)
+    )
+      return;
+    setBusy(true);
+    setError("");
+    try {
+      await runContract("auth.sign-up", {
+        user: user.trim().toLowerCase(),
+        password: pw,
+      });
+      navigate("/repositories", { replace: true });
+    } catch (problem) {
+      setError(contractError(problem));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <AuthLayout
+      title="Create your account"
+      lede="Start a private workspace and check dependencies from your own repository."
+      foot={<Link to="/login">Sign in</Link>}
+    >
+      {status.loading && (
+        <p role="status">Checking registration availability…</p>
+      )}
+      {!status.loading && !status.data?.enabled && (
+        <p className="auth-banner warn" role="status">
+          Public registration is currently closed.
+        </p>
+      )}
+      {status.data?.enabled && (
+        <form onSubmit={submit}>
+          <Field
+            label="Username"
+            hint="Use 3 to 30 letters, numbers, hyphens or underscores. Start with a letter."
+          >
+            {(id) => (
+              <input
+                id={id}
+                autoComplete="username"
+                required
+                pattern={String.raw`[a-zA-Z][a-zA-Z0-9_\-]{2,29}`}
+                value={user}
+                onChange={(event) => setUser(event.target.value)}
+              />
+            )}
+          </Field>
+          <Field
+            label="Password"
+            hint="Use at least 14 characters, including a letter and a number."
+          >
+            {(id) => (
+              <PasswordInput
+                id={id}
+                value={pw}
+                onChange={setPw}
+                autoComplete="new-password"
+              />
+            )}
+          </Field>
+          <Field label="Confirm password">
+            {(id) => (
+              <PasswordInput
+                id={id}
+                value={confirm}
+                onChange={setConfirm}
+                autoComplete="new-password"
+              />
+            )}
+          </Field>
+          {error && (
+            <p className="auth-banner error" role="alert">
+              {error}
+            </p>
+          )}
+          <button
+            className="primary auth-submit"
+            type="submit"
+            disabled={
+              busy ||
+              !user ||
+              !passwordRules(pw, confirm).every((rule) => rule.ok)
+            }
+          >
+            {busy ? "Creating workspace…" : "Create account"}
+          </button>
+        </form>
+      )}
+      <p className="small muted">
+        Joining a team? <Link to="/accept-invite">Use an invitation</Link>.
       </p>
     </AuthLayout>
   );
@@ -227,6 +359,7 @@ export function AcceptInvite() {
     e.preventDefault();
     if (busy || !valid) return;
     setBusy(true);
+    setProblem("");
     try {
       setResult(await runContract("auth.invite", { token, password: pw }));
     } catch (err) {
@@ -248,8 +381,8 @@ export function AcceptInvite() {
     );
   return (
     <AuthLayout
-      title="Accept invitation"
-      lede="Invitations are issued by an operator. Role and repository scope come from the invitation — you cannot choose them."
+      title="Create your account"
+      lede="Use the invitation from your workspace operator. It assigns your role and the repositories you can access."
     >
       {result?.state === "expired" && (
         <div className="auth-banner error" role="alert">

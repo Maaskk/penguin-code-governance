@@ -1,0 +1,64 @@
+name: Public classroom CodeQL
+on:
+  push:
+    branches: [integration/academic-v1-offline-tools]
+    paths:
+      - .github/workflows/public-codeql.yml
+      - benchmark/codeql_public_pilot.py
+      - app/codeql_review_import.py
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  analyze:
+    if: github.repository == 'Maaskk/penguin-code-governance' && github.ref == 'refs/heads/integration/academic-v1-offline-tools'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Fetch the pinned public source and vendor bundle
+        run: |
+          set -euo pipefail
+          umask 077
+          work="$RUNNER_TEMP/codeql-classroom"
+          mkdir -p "$work/source"
+          pin=cf1a3e951c25e07dee587d5d6f5474f22f81928c
+          git -C "$work/source" init
+          git -C "$work/source" fetch --depth=1 https://github.com/OWASP-Benchmark/BenchmarkJava.git "$pin"
+          test "$(git -C "$work/source" rev-parse FETCH_HEAD)" = "$pin"
+          curl --fail --silent --show-error --location --retry 3 \
+            'https://github.com/github/codeql-action/releases/download/codeql-bundle-v2.27.6/codeql-bundle-linux64.tar.zst' \
+            --output "$work/codeql.tar.zst"
+          echo "ebdb5704296af9751b378a03b24fe1f7ede5727455905bb64a9a82939beb1b4b  $work/codeql.tar.zst" | sha256sum -c
+          tar --zstd -xf "$work/codeql.tar.zst" -C "$work"
+          rm "$work/codeql.tar.zst"
+      - name: Analyze the approved Java cohort without network access
+        env:
+          APPSEC_HOSTED_OPT_IN: 'no'
+        run: |
+          set -euo pipefail
+          umask 077
+          work="$RUNNER_TEMP/codeql-classroom"
+          mkdir -m 0700 "$work/pilot"
+          sudo --preserve-env=HOME unshare --net -- setpriv --reuid "$(id -u)" --regid "$(id -g)" --clear-groups --no-new-privs \
+            env PATH="$PATH" "$(command -v python3)" -m benchmark.codeql_public_pilot "$work/source" \
+              --codeql "$work/codeql/codeql" --ram-mb 4096 --evidence-root "$work/pilot" \
+              --authorize-public-scan || test "$?" -eq 2
+          report=$(find "$work/pilot" -maxdepth 1 -type d -name 'codeql-public-*' -print -quit)
+          test -n "$report"
+          if [[ ! -s "$report/codeql.sarif" ]]; then
+            for log in "$report"/version.log "$report"/database.log "$report"/analysis.log; do
+              if [[ -f "$log" ]]; then tail -n 12 "$log"; fi
+            done
+            exit 1
+          fi
+          mkdir "$work/evidence"
+          install -m 0600 "$report/receipt.json" "$work/evidence/receipt.json"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: approved-public-codeql
+          path: ${{ runner.temp }}/codeql-classroom/evidence
+          if-no-files-found: error
+          retention-days: 14

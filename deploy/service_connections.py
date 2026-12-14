@@ -327,9 +327,8 @@ def connection(request: Request, tool: str = Query(max_length=40)):
 
 def connection_data(tool, publisher=None):
     if tool == "hosted-models":
-        return dict(label="No destination registered", credential_present=False,
-                    last_test=None, test_state="not_configured", api="Unavailable", mappings=[],
-                    publishable_mappings=[])
+        from model_operations import connection_summary
+        return connection_summary()
     config, token, api = connection_state(tool)
     repos = repo_scope.get()
     visible = [row for row in config.mappings if repos is None or row.repo in repos] if config else []

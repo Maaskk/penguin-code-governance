@@ -1,7 +1,9 @@
 """Scope-bound controls for new worker runs and integration status."""
 from datetime import datetime, timezone
+from functools import lru_cache
 import json
 import os
+from pathlib import Path
 import re
 import time
 from typing import Literal
@@ -45,8 +47,8 @@ TOOLS = {
     "otel": "The stage trace is available on each job. No telemetry exporter is exposed here.",
     "mcp": "Open the eligible public course snapshot and select Public course MCP.",
     "code-action": "No isolated analytics guest is installed on this server.",
-    "hosted-models": "No consent-bound provider and budget are registered.",
-    "optional-models": "No optional provider is enrolled for this workspace.",
+    "hosted-models": "Workspace dispatch requires an approved provider connection, consent and budget. It is currently disabled.",
+    "optional-models": "Workspace dispatch is disabled for these providers.",
     "scopeforge": "No tool interface or license has been supplied."
 }
 
@@ -241,9 +243,20 @@ def start(body: Start, request: Request, key: str | None = Header(None, alias="I
     return start_fresh(body, request, key)
 
 
+@lru_cache(maxsize=1)
+def hosted_receipts():
+    try:
+        return json.loads(Path(__file__).with_name("public-tool-receipts.json").read_text())
+    except FileNotFoundError:
+        return {}
+
+
 def get_tool(tool, db):
     if tool not in TOOLS:
         raise HTTPException(404, "Unknown tool")
+    if tool in {"hosted-models", "optional-models"}:
+        from model_operations import catalog_status
+        return catalog_status(tool)
     if tool in {"defectdojo", "dependency-track"}:
         # The shared worker imports this module without using any vendor transport.
         from service_connections import vendor_status
@@ -252,6 +265,24 @@ def get_tool(tool, db):
         except HTTPException as exc:
             return dict(availability="not_configured", version=None, configured=False,
                         eligible=False, last_check=None, reason=exc.detail, allowed_actions=[])
+    hosted = hosted_receipts().get(tool)
+    if hosted and tool != "codeql":
+        return dict(availability="available", version=None, configured=True,
+                    eligible=False, last_check=hosted["completed_at"], reason="Verified public GitHub Actions result.",
+                    allowed_actions=["open_execution"], hosted=hosted)
+    if tool == "codeql":
+        scope, arguments = scope_clause()
+        record = db.execute(f"""SELECT id,body FROM reports WHERE {scope}
+            AND json_extract(body,'$.repo')=? AND json_extract(body,'$.commit')=?
+            AND json_type(body,'$.codeql_execution')='object' ORDER BY rowid DESC LIMIT 1""",
+                            (*arguments, *queue.PUBLIC)).fetchone()
+        if record:
+            report = json.loads(record[1])
+            execution = report["codeql_execution"]
+            return dict(availability="available", version=execution["version"], configured=True,
+                        eligible=True, last_check=hosted["completed_at"] if hosted else None,
+                        reason=f"Public OWASP GitHub Actions result. Coverage: {report['tools']['codeql']}.",
+                        allowed_actions=["open_report"], run=record[0], execution=execution["run"], hosted=hosted)
     seen, rows = visible_catalog(db)
     if tool == "otel" and time.time() - seen <= 30 and any(row.get("telemetry") is True for row in rows):
         return dict(availability="available", configured=True, eligible=True, version=None,
@@ -328,9 +359,3 @@ def history(tool: str = Query(max_length=40), offset: int = Query(0, ge=0, le=10
                                started=stamp(collect.get("started_at", created)),
                                finished=stamp(end) if end is not None else None, receipt=receipt))
         return result
-
-
-@router.post("/model.dispatch")
-def external_operation(request: Request):
-    require_reviewer(request)
-    raise HTTPException(503, "This installation has no approved destination, grant and budget for the requested operation")

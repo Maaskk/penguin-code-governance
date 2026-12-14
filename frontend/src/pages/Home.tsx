@@ -125,6 +125,51 @@ export function Home() {
         pending={stats?.pending.length}
         mine={stats?.mine.filter((r) => r.status !== "reviewed").length}
       />
+      <section className="home-guide" aria-labelledby="home-guide-title">
+        <div className="home-guide-intro">
+          <span className="home-guide-kicker">
+            A clear path through each review
+          </span>
+          <h2 id="home-guide-title">From approved scope to evidence</h2>
+          <p>
+            Every audit stays tied to an approved revision pair. Nothing runs
+            until a reviewer checks eligibility and confirms consent.
+          </p>
+          <Link className="button primary" to="/audits/new">
+            <Icon name="scan" size={14} /> Start a new audit
+          </Link>
+        </div>
+        <ol className="home-guide-steps">
+          <li>
+            <span>1</span>
+            <div>
+              <strong>Select scope</strong>
+              <small>Choose an approved base and head</small>
+            </div>
+          </li>
+          <li>
+            <span>2</span>
+            <div>
+              <strong>Check eligibility</strong>
+              <small>Check the selected scanner and worker</small>
+            </div>
+          </li>
+          <li>
+            <span>3</span>
+            <div>
+              <strong>Confirm and run</strong>
+              <small>Review consent, then queue the audit</small>
+            </div>
+          </li>
+          <li>
+            <span>4</span>
+            <div>
+              <strong>Inspect evidence</strong>
+              <small>Read scanner receipts and four stages</small>
+            </div>
+          </li>
+        </ol>
+      </section>
       <div className="kpis">
         <Kpi
           icon="alert"
@@ -242,21 +287,21 @@ function Hero({
     <section className="hero" aria-labelledby="hero-h">
       <div className="hero-copy">
         <span className="hero-eyebrow">
-          <span className="pulse" aria-hidden="true" /> Security posture · all
-          authorized repositories
+          <span className="pulse" aria-hidden="true" /> Security review
+          workspace · authorized repositories
         </span>
         <h1 id="hero-h">
           {!ready ? (
             "Loading your workspace…"
           ) : pending ? (
             <>
-              <span className="hero-number">{pending}</span> findings need a
-              human decision
+              <span className="hero-number">{pending}</span> findings are ready
+              for human review
             </>
           ) : total ? (
-            "Every finding has a human decision"
+            "All current investigations have a human decision"
           ) : (
-            "No findings in your scope yet"
+            "Welcome to your review workspace"
           )}
         </h1>
         {ready && (
@@ -274,14 +319,12 @@ function Hero({
           </p>
         )}
         <div className="hero-actions">
-          <Link className="hero-btn primary" to="/inbox?status=open">
+          <Link className="hero-btn primary" to="/audits/new">
+            <Icon name="scan" size={14} /> Start a new audit
+          </Link>
+          <Link className="hero-btn" to="/inbox?status=open">
             Review open findings <Icon name="chevron" size={14} />
           </Link>
-          {reviewer && (
-            <Link className="hero-btn" to="/agents">
-              <Icon name="agent" size={14} /> Run agents
-            </Link>
-          )}
           {mine ? (
             <Link className="hero-btn" to="/inbox?owner=me">
               {mine} assigned to you

@@ -123,12 +123,24 @@ export interface Investigation {
   }[];
 }
 
+export interface PersonalAuditReceipt {
+  repository: string;
+  ecosystem: "npm";
+  packages_checked: number;
+  entries_skipped: number;
+  matches: number;
+  checked_at: string;
+  lockfile_sha256: string;
+  osv_response_sha256: string;
+}
+
 export interface Workspace {
   repo: string;
   commit: string;
   tools: Record<string, "complete" | "incomplete" | string>;
   pipeline: { id: number; conclusion: string } | null;
   coverage?: Coverage | null;
+  personal_audit?: PersonalAuditReceipt;
   can_review: boolean;
   user: string;
   investigations: Investigation[];

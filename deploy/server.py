@@ -22,10 +22,13 @@ from product_review_api import router as product_review_router
 from pr_api import router as pr_review_router
 
 from audit_jobs import router as audit_router
-from frontend_bundle import ASSET, PREFIX as REACT_PREFIX, router as frontend_router
+from frontend_bundle import ASSET, PREFIX as REACT_PREFIX, bundle_response, enabled as frontend_enabled, router as frontend_router
 import session_api
+import personal_audit
+import hosted_tools
 import operations_api
 from service_connections import router as vendor_router
+from model_operations import router as model_router
 
 app=FastAPI(title="Security review workspace")
 app.include_router(router)
@@ -36,8 +39,11 @@ app.include_router(product_review_router)
 app.include_router(pr_review_router)
 app.include_router(frontend_router)
 app.include_router(session_api.router)
+app.include_router(personal_audit.router)
+app.include_router(hosted_tools.router)
 app.include_router(operations_api.router)
 app.include_router(vendor_router)
+app.include_router(model_router)
 
 
 @app.exception_handler(RequestValidationError)
@@ -69,9 +75,14 @@ async def protect_review_writes(request: Request, call_next):
     sessions = session_api.enabled()
     session = None
     cookie = request.cookies.get(session_api.COOKIE) if sessions else None
-    public_page = sessions and is_react and (react_path in session_api.AUTH_PAGES or ASSET.fullmatch(react_path))
+    public_landing = (path == "/" and request.method in {"GET", "HEAD"}
+                      and "run" not in request.query_params and frontend_enabled())
+    public_page = sessions and (public_landing or (is_react and (
+        react_path in session_api.AUTH_PAGES or ASSET.fullmatch(react_path))))
     operation = path.removeprefix("/api/operations/")
-    public_operation = sessions and request.method == "POST" and operation in session_api.PUBLIC_OPERATIONS
+    public_operation = sessions and (
+        request.method == "POST" and operation in session_api.PUBLIC_OPERATIONS
+        or request.method == "GET" and operation == "auth.sign-up")
     if request.method not in {"GET", "HEAD", "OPTIONS"}:
         origins = request.headers.getlist("origin")
         browser_origin = getattr(request.state, "public_origin", str(request.base_url).rstrip("/"))
@@ -86,7 +97,7 @@ async def protect_review_writes(request: Request, call_next):
     elif session:
         _, username, role, repos = session
         status = (403 if role == "viewer" and request.method not in {"GET","HEAD","OPTIONS"}
-                  and operation not in {"auth.sessions", "logout"} else 200)
+                  and operation not in {"auth.sessions", "logout", "personal.audit"} else 200)
     else:
         status, username, role, repos = await run_in_threadpool(
             authenticate, request.headers.get("authorization", ""), request.method)
@@ -167,8 +178,10 @@ def export(run: str|None=None):
     return markdown(report_for(run))
 
 
-@app.get("/",response_class=HTMLResponse)
-def dashboard(run: str|None=None):
+@app.api_route("/", methods=["GET", "HEAD"], response_class=HTMLResponse)
+def dashboard(request: Request, run: str|None=None):
+    if request.state.public_frontend:
+        return bundle_response("index.html")
     try:
         report = report_for(run)
     except HTTPException as error:

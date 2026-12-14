@@ -16,6 +16,7 @@ import { Icon } from "../ui/icons";
 import { Contract, StatusPill } from "../ui/ops";
 import { jobPath, runPath } from "../lib/query";
 import { Integrations as JobIntegrations } from "./Governance";
+import { HostedModels } from "./HostedModels";
 import {
   Publication,
   ServiceHistory,
@@ -31,6 +32,11 @@ interface ToolStatus {
   reason: string | null;
   allowed_actions: string[];
   run?: string;
+  execution?: string;
+  hosted?: {
+    run: string;
+    summary: string;
+  };
 }
 interface OpRow {
   id: string;
@@ -71,6 +77,7 @@ function Catalog({
   };
   const tools = filterTools(q, category);
   const status = useContract<Record<string, ToolStatus>>("tools.status");
+  const hostedRuns = useContract<{ configured: boolean }>("hosted.runs");
   return (
     <div className="page page-wide">
       <PageHeader
@@ -78,11 +85,25 @@ function Catalog({
         title="Integrations"
         description="Check runtime readiness, open supported actions and inspect saved results."
         actions={
-          <Link className="button" to="/integrations?view=job">
-            Per-job results
-          </Link>
+          <>
+            {hostedRuns.data && (
+              <Link className="button primary" to="/integrations/hosted-runs">
+                Run public tools
+              </Link>
+            )}
+            <Link className="button" to="/integrations?view=job">
+              Per-job results
+            </Link>
+          </>
         }
       />
+      <div className="availability-brief" role="note">
+        <strong>Current deployment scope</strong>
+        <p>
+          Open a tool to see which actions your account can perform, what has
+          already run, and what is required to use it.
+        </p>
+      </div>
       <div className="ic-toolbar" role="search">
         <label className="search-field">
           <span className="sr-only">Search tools</span>
@@ -139,7 +160,13 @@ function Catalog({
               {tools
                 .filter((t) => t.category === c)
                 .map((t) => (
-                  <ToolRow key={t.id} tool={t} status={status.data?.[t.id]} />
+                  <ToolRow
+                    key={t.id}
+                    tool={t}
+                    status={status.data?.[t.id]}
+                    loading={!status.data && !status.error}
+                    failed={!!status.error}
+                  />
                 ))}
             </div>
           </section>
@@ -149,7 +176,17 @@ function Catalog({
   );
 }
 
-function ToolRow({ tool, status }: { tool: Tool; status?: ToolStatus }) {
+function ToolRow({
+  tool,
+  status,
+  loading,
+  failed,
+}: {
+  tool: Tool;
+  status?: ToolStatus;
+  loading: boolean;
+  failed: boolean;
+}) {
   return (
     <Link to={toolPath(tool.id)} className="ic-row" role="row">
       <span role="cell" className="ic-name">
@@ -162,19 +199,38 @@ function ToolRow({ tool, status }: { tool: Tool; status?: ToolStatus }) {
         </span>
       </span>
       <span role="cell">
-        <StatusPill value={status?.availability} />
+        <StatusPill
+          value={status?.availability}
+          label={status?.hosted ? "Verified result" : undefined}
+        />
       </span>
       <span role="cell" className="small muted">
-        {status?.reason ??
-          (status?.version
-            ? "Version " + status.version
-            : "Readiness has not loaded")}
+        {readinessDetail(tool, status, loading, failed)}
       </span>
       <span role="cell" className="ic-go" aria-hidden="true">
         <Icon name="chevron" size={14} />
       </span>
     </Link>
   );
+}
+
+function readinessDetail(
+  tool: Tool,
+  status: ToolStatus | undefined,
+  loading: boolean,
+  failed: boolean,
+) {
+  if (failed) return "Could not load readiness. Reload to retry.";
+  if (loading) return "Checking readiness…";
+  if (!status) return "The server did not report a status for this tool.";
+  if (status.reason) return status.reason;
+  if (status.version) return "Version " + status.version;
+  if (status.availability !== "available") return "See tool details";
+  if (tool.id === "defectdojo" || tool.id === "dependency-track")
+    return "Connection verified by readback";
+  if (tool.id === "mcp") return "Ready on the approved course scope";
+  if (tool.id === "otel") return "Stage traces available on saved jobs";
+  return "Ready for the approved scope";
 }
 
 export function ToolDetail() {
@@ -189,6 +245,8 @@ export function ToolDetail() {
   );
   useTitle(tool?.name);
   if (!tool) return <NotFound />;
+  if (tool.id === "hosted-models" || tool.id === "optional-models")
+    return <HostedModels optional={tool.id === "optional-models"} />;
   const selected =
     connection.data?.mappings.find(
       (item) => item.id === params.get("mapping"),
@@ -307,10 +365,15 @@ function Overview({
   children?: React.ReactNode;
 }) {
   const st = useContract<ToolStatus>("tools.status", { tool: tool.id });
+  const hosted = useContract<{ tools: Record<string, string> }>(
+    "hosted.runs",
+    undefined,
+    Boolean(st.data?.hosted),
+  );
   return (
     <div className="td-grid">
       <div>
-        {tool.blocked && (
+        {tool.blocked && !st.data?.hosted && (
           <div className="unavailable">
             <div className="unavailable-head">
               <Icon name="alert" size={14} />
@@ -340,8 +403,33 @@ function Overview({
           </Contract>
         </Section>
         <Section title="Operations">
+          {hosted.data?.tools[tool.id] && (
+            <Link
+              className="button primary"
+              to={`/integrations/hosted-runs?tool=${encodeURIComponent(tool.id)}`}
+            >
+              Run {tool.name} on approved public input
+            </Link>
+          )}
           {tool.id === "defectdojo" || tool.id === "dependency-track" ? (
             children
+          ) : tool.id === "codeql" && st.data?.run && st.data.execution ? (
+            <div className="stack">
+              <div className="row-actions">
+                <Link className="button primary" to={runPath(st.data.run)}>
+                  Open CodeQL results
+                </Link>
+                <a
+                  className="button"
+                  href={`https://github.com/Maaskk/penguin-code-governance/actions/runs/${encodeURIComponent(st.data.execution)}`}
+                >
+                  View OWASP execution
+                </a>
+              </div>
+              {st.data.hosted && <HostedExecution receipt={st.data.hosted} />}
+            </div>
+          ) : st.data?.hosted ? (
+            <HostedExecution receipt={st.data.hosted} />
           ) : tool.ops.length ? (
             <ul className="op-list">
               {tool.ops.map((o) => (
@@ -365,6 +453,24 @@ function Overview({
           </p>
         )}
       </aside>
+    </div>
+  );
+}
+
+function HostedExecution({
+  receipt,
+}: {
+  receipt: NonNullable<ToolStatus["hosted"]>;
+}) {
+  return (
+    <div className="op-item">
+      <div className="op-main">{receipt.summary}</div>
+      <a
+        className="button"
+        href={`https://github.com/Maaskk/penguin-code-governance/actions/runs/${encodeURIComponent(receipt.run)}`}
+      >
+        View GitHub execution
+      </a>
     </div>
   );
 }
@@ -561,9 +667,7 @@ function History({ tool }: { tool: Tool }) {
 }
 
 function Config({ tool }: { tool: Tool }) {
-  const external = ["defectdojo", "dependency-track", "hosted-models"].includes(
-    tool.id,
-  );
+  const external = ["defectdojo", "dependency-track"].includes(tool.id);
   const connection = useContract<{
     label: string;
     credential_present: boolean;

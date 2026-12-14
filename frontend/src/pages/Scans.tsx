@@ -9,15 +9,7 @@ import { Empty, Load, Notice, Sha } from "../ui/kit";
 import { Icon } from "../ui/icons";
 import "./run.css";
 
-/** Decorative gradient picked deterministically from the repository name. */
-const GRADIENTS = [
-  ["#7c6bff", "#3b8cff"],
-  ["#ff6b9a", "#8b5cf6"],
-  ["#18b8a7", "#3b8cff"],
-  ["#f59e0b", "#ef4d5a"],
-  ["#22c1ee", "#7c6bff"],
-  ["#a855f7", "#ec4899"],
-];
+/** Initial-based repository mark in the existing workspace accent. */
 export function RepoAvatar({
   repo,
   size = 34,
@@ -25,9 +17,6 @@ export function RepoAvatar({
   repo: string;
   size?: number;
 }) {
-  let h = 0;
-  for (const ch of repo) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-  const [a, b] = GRADIENTS[h % GRADIENTS.length];
   const name = repo.split("/").slice(1).join("/") || repo;
   return (
     <span
@@ -37,9 +26,7 @@ export function RepoAvatar({
         width: size,
         height: size,
         fontSize: Math.round(size * 0.42),
-        borderRadius: Math.round(size * 0.3),
-        background: `linear-gradient(135deg, ${a}, ${b})`,
-        boxShadow: `0 8px 18px -8px ${a}`,
+        borderRadius: Math.round(size * 0.24),
       }}
     >
       {name[0]?.toUpperCase() || "?"}

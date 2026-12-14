@@ -2,7 +2,7 @@
    tinted icon chips, gradient nodes, Snyk-style severity chips. Scoped to .page-room. */
 
 .page-room {
-  --room-grad: linear-gradient(135deg, #7c6bff, #3b8cff);
+  --room-grad: var(--accent);
   --sev-error: #d93545;
   --sev-warning: #c77700;
   --sev-note: #3d6fe0;
@@ -163,7 +163,7 @@
   background: linear-gradient(var(--sev-warning), #f5b94a);
 }
 .page-room .sev-edge-note::before {
-  background: linear-gradient(var(--sev-note), #7c6bff);
+  background: var(--sev-note);
 }
 .page-room .crumbs {
   margin: 0;
@@ -302,7 +302,7 @@
 .page-room .step-done:not(:last-child)::after,
 .page-room .step-ok:not(:last-child)::after,
 .page-room .step-decided:not(:last-child)::after {
-  background: linear-gradient(90deg, #7c6bff, #3b8cff);
+  background: var(--accent);
 }
 .page-room .step-warn:not(:last-child)::after {
   background: linear-gradient(90deg, var(--c-awaiting), var(--line));
@@ -739,7 +739,7 @@
   padding: 0 10px;
   border-radius: 8px;
   background: var(--room-grad);
-  color: #fff;
+  color: var(--accent-ink);
   font: 600 12px var(--mono);
 }
 .page-room .lvl-pill {

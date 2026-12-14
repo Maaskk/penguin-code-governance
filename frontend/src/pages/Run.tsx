@@ -350,6 +350,61 @@ function Ring({
   );
 }
 
+function DependencyReceipt({ ws }: { ws: Workspace }) {
+  const receipt = ws.personal_audit;
+  if (!receipt) return null;
+  return (
+    <section className="ov-card" aria-labelledby="dependency-check-result">
+      <header className="ov-head">
+        <h2 id="dependency-check-result">Dependency check results</h2>
+        <span className="muted">
+          {new Date(receipt.checked_at).toLocaleString()}
+        </span>
+      </header>
+      <div className="scanner-grid">
+        <div className="scanner-tile">
+          <strong>{receipt.packages_checked}</strong> package versions checked
+        </div>
+        <div className="scanner-tile">
+          <strong>{receipt.matches}</strong> package advisory matches
+        </div>
+        <div className="scanner-tile">
+          <strong>{receipt.entries_skipped}</strong> unsupported entries skipped
+        </div>
+      </div>
+      <p className="small muted">
+        OSV checks known npm advisories for the uploaded lockfile. Skipped
+        entries and source code are outside this check.
+      </p>
+      <details>
+        <summary>Execution receipt</summary>
+        <dl className="personal-audit-receipt">
+          <dt>Lockfile SHA-256</dt>
+          <dd className="mono">{receipt.lockfile_sha256}</dd>
+          <dt>OSV response SHA-256</dt>
+          <dd className="mono">{receipt.osv_response_sha256}</dd>
+        </dl>
+      </details>
+      {ws.investigations.length > 0 && (
+        <ul className="personal-audit-advisories">
+          {ws.investigations.slice(0, 8).map((item) => (
+            <li key={item.id}>
+              {item.title}{" "}
+              <ExternalLink
+                href={
+                  "https://osv.dev/vulnerability/" + enc(item.evidence[0].rule)
+                }
+              >
+                OSV advisory
+              </ExternalLink>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
 function Overview({ run, ws }: { run: string; ws: Workspace }) {
   const c = counts(ws);
   const total = ws.investigations.length;
@@ -359,7 +414,8 @@ function Overview({ run, ws }: { run: string; ws: Workspace }) {
   const findings = runPath(run, "findings");
   return (
     <div className="run-overview">
-      {incomplete.length > 0 && (
+      <DependencyReceipt ws={ws} />
+      {!ws.personal_audit && incomplete.length > 0 && (
         <Notice
           tone="warn"
           title={`Partial coverage: ${incomplete.map(([t]) => t).join(", ")}`}
@@ -367,6 +423,37 @@ function Overview({ run, ws }: { run: string; ws: Workspace }) {
           {STATE_NOTES.incomplete}{" "}
           <Link to={runPath(run, "coverage")}>Inspect receipts</Link>.
         </Notice>
+      )}
+      {!ws.personal_audit &&
+        total === 0 &&
+        incomplete.length === 0 &&
+        Object.keys(ws.tools).length > 0 && (
+          <div className="zero-result-summary" role="status">
+            <span className="zero-result-mark" aria-hidden="true">
+              0
+            </span>
+            <div>
+              <strong>No review cases were created from this report.</strong>
+              <p>
+                A zero case count applies only to this report. Inspect each
+                scanner receipt for artifact coverage; it is not a pass or proof
+                that the whole repository was covered.
+              </p>
+            </div>
+            <Link to={runPath(run, "coverage")}>View coverage receipts</Link>
+          </div>
+        )}
+      {total > 0 && (
+        <div className="finding-summary" role="status">
+          <strong>
+            {total} review {total === 1 ? "case" : "cases"} recorded
+          </strong>
+          <span>
+            Scanner observations need human review; severity is a signal, not a
+            decision.
+          </span>
+          <Link to={findings}>Inspect cases</Link>
+        </div>
       )}
       <div className="kpis">
         <RunKpi
@@ -469,7 +556,7 @@ function Overview({ run, ws }: { run: string; ws: Workspace }) {
                   </span>
                   <span className="st-stats">
                     <span>
-                      <b>{obs}</b> observations
+                      <b>{obs}</b> linked observations
                     </span>
                     <span>
                       <b>{head ? head.results_read : "—"}</b> results read
@@ -892,6 +979,7 @@ function EvidenceExplorer({ run, ws }: { run: string; ws: Workspace }) {
 }
 
 export function CoverageView({ ws }: { ws: Workspace }) {
+  if (ws.personal_audit) return <DependencyReceipt ws={ws} />;
   const tools = Object.entries(ws.tools);
   const maxRead = Math.max(
     1,
@@ -962,8 +1050,15 @@ export function CoverageView({ ws }: { ws: Workspace }) {
                                 {humanize(x)}
                               </Badge>
                             ))
+                          ) : status === "complete" &&
+                            rec.results_read === 0 ? (
+                            <Badge tone="ok">Completed · 0 results read</Badge>
+                          ) : status === "complete" ? (
+                            <Badge tone="ok">Completed · no diagnostics</Badge>
                           ) : (
-                            <span className="small muted">No diagnostics</span>
+                            <Badge tone="warn">
+                              No diagnostics is not a coverage check
+                            </Badge>
                           )}
                         </span>
                       </div>

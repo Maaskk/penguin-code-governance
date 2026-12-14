@@ -19,7 +19,7 @@ repo_scope = ContextVar("repo_scope", default=None)
 def scope_clause():
     allowed = repo_scope.get()
     if allowed is None:
-        return "1", ()
+        return "json_type(body, '$.personal_audit') IS NULL", ()
     return "json_extract(body,'$.repo') IN (SELECT value FROM json_each(?))", (json.dumps(allowed),)
 
 
@@ -38,7 +38,7 @@ def database():
         conn.close()
 
 
-def publish(data, sequence=0, pipeline=None, *, db=None, public_snapshot=False, attempt=None):
+def publish(data, sequence=0, pipeline=None, *, db=None, public_snapshot=False, attempt=None, personal_audit=None):
     # A trusted local importer may supply its own transaction to admit a pair atomically.
     fields = ("title","repo","commit")
     if any(not isinstance(data.get(k),str) or len(data[k]) > 256 for k in fields):
@@ -123,7 +123,20 @@ def publish(data, sequence=0, pipeline=None, *, db=None, public_snapshot=False, 
         body.update(snapshot_scope=data["snapshot_scope"],codeql_diagnostics=notices,review_required=True,
                     automatic_decisions=0,production_approved=False,
                     note="Reduced public OWASP snapshot; no base comparison. Scanner claims require review; incomplete coverage is preserved.")
+        if "codeql_execution" in data:
+            execution = data["codeql_execution"]
+            if (not isinstance(execution, dict) or set(execution) != {"run", "workflow_commit", "version"}
+                    or not re.fullmatch(r"[1-9][0-9]{0,19}", str(execution["run"]))
+                    or not re.fullmatch(r"[a-f0-9]{40}", str(execution["workflow_commit"]))
+                    or execution["version"] != "2.27.6"
+                    or coverage["codeql"]["head"]["sha256"] is None):
+                raise ValueError("Invalid hosted CodeQL execution")
+            body["codeql_execution"] = execution
+    if personal_audit is not None:
+        body["personal_audit"] = personal_audit
     report=audit(body)
+    if personal_audit is not None:
+        report.pop("trace", None)
     if "coverage" in data:
         report["coverage"] = coverage
     if "dependency_inventory" in data:

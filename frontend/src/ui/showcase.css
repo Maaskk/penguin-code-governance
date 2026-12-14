@@ -451,7 +451,7 @@
   width: 34px;
   height: 34px;
   border-radius: 10px;
-  background: linear-gradient(135deg, #7c6bff, #3b8cff);
+  background: var(--accent);
   color: #fff;
   font-weight: 700;
   box-shadow: 0 6px 14px -6px rgba(91, 71, 224, 0.6);
@@ -781,7 +781,7 @@
 }
 .pipe .done .pipe-node {
   border-color: transparent;
-  background: linear-gradient(135deg, #7c6bff, #3b8cff);
+  background: var(--accent);
   color: #fff;
   box-shadow: 0 6px 14px -6px rgba(91, 71, 224, 0.7);
 }
@@ -897,7 +897,7 @@
   display: block;
   height: 100%;
   border-radius: 999px;
-  background: linear-gradient(90deg, #7c6bff, #18b8a7);
+  background: var(--accent);
 }
 .sc-foot {
   display: flex;

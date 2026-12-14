@@ -131,6 +131,42 @@ export const OPERATIONS = {
     response: "model receipt, token usage, outcome or abstention",
     permission: "reviewer + operator allowlist",
   },
+  "model.providers": {
+    title: "Hosted model providers",
+    input: "approved public evidence scope",
+    response: "configured providers, execution limits and verified receipts",
+    permission: "viewer",
+  },
+  "model.verify": {
+    title: "Verify provider credential",
+    input: "provider, approved public report and explicit consent",
+    response: "authenticated metadata request receipt",
+    permission: "reviewer",
+  },
+  "auth.sign-up": {
+    title: "Create a personal workspace",
+    input: "username and password",
+    response: "private workspace and browser session",
+    permission: "anonymous (rate limited)",
+  },
+  "hosted.runs": {
+    title: "Public tool executions",
+    input: "operator session",
+    response: "configured tool suite and persisted execution receipts",
+    permission: "operator",
+  },
+  "hosted.start": {
+    title: "Launch the pinned public tool workflow",
+    input: "approved tool, consent and idempotency key",
+    response: "persisted workflow execution",
+    permission: "operator",
+  },
+  "personal.audit": {
+    title: "Check npm dependencies",
+    input: "repository label, npm lockfile, OSV consent",
+    response: "saved report and advisory receipt",
+    permission: "personal workspace",
+  },
   "auth.login": {
     title: "Session login / logout",
     input: "username or email + password over TLS",
@@ -180,7 +216,11 @@ export function safeReturnTo(raw: string | null | undefined): string {
     /[%\u0000-\u0020]/.test(raw.split("?")[0])
   )
     return "/";
-  if (/^\/(login|accept-invite|forgot-password|reset-password)\b/.test(raw))
+  if (
+    /^\/(login|sign-up|accept-invite|forgot-password|reset-password)\b/.test(
+      raw,
+    )
+  )
     return "/";
   return raw;
 }

@@ -1,0 +1,93 @@
+{
+  "checkov": {
+    "archive_sha256": "c3b4910445130c669756e59897cb52a148430f4206020fc520e1679025256200",
+    "completed_at": "2026-12-13T00:37:31Z",
+    "run": "49046611771",
+    "summary": "1 observation on the public Dockerfile",
+    "workflow_commit": "e3e1751fb5435466c8ff6c30ede8a966a9f6285e"
+  },
+  "code-action": {
+    "archive_sha256": "be800dedf26c9740a3dbf2cb8cac3b2693cc22fcbe51d9d5af22b7eca8d65e2c",
+    "completed_at": "2026-12-13T12:44:54Z",
+    "run": "49111059036",
+    "summary": "Isolated classroom calculation. 8 disagreements across 8 cases",
+    "workflow_commit": "8aed0700b41a48a7e5c13bd12337cdaec5c0adb0"
+  },
+  "codeql": {
+    "archive_sha256": "f8c88f36277dfd1c95aef2074a3a423a6b1f67523b5242fd4fe173b45d6124cd",
+    "completed_at": "2026-12-13T00:40:38Z",
+    "run": "49046833074",
+    "summary": "Project Java sources analyzed. 0 observations and 0 diagnostics",
+    "workflow_commit": "acea7cd60864fb7053c111bcfb4220d1083592d9"
+  },
+  "cosign": {
+    "archive_sha256": "fd5fb4382f278fac392e866996322d18beb05db0a76561255f1942231d31a0c5",
+    "completed_at": "2026-12-13T00:37:31Z",
+    "run": "49046611771",
+    "summary": "Local signatures verified for the release control",
+    "workflow_commit": "e3e1751fb5435466c8ff6c30ede8a966a9f6285e"
+  },
+  "gitleaks": {
+    "archive_sha256": "4177575d75b68b1ef6b6634727d203288de1f2a116930648b18139214962b7dd",
+    "completed_at": "2026-12-13T00:37:31Z",
+    "run": "49046611771",
+    "summary": "3 public files scanned. 0 redacted observations",
+    "workflow_commit": "e3e1751fb5435466c8ff6c30ede8a966a9f6285e"
+  },
+  "opa": {
+    "archive_sha256": "a561561d631f6a9bd239e9f35103c642b685ddf49b976cbb8fd9719fb7546f5c",
+    "completed_at": "2026-12-13T00:37:31Z",
+    "run": "49046611771",
+    "summary": "Release policy decision: review",
+    "workflow_commit": "e3e1751fb5435466c8ff6c30ede8a966a9f6285e"
+  },
+  "osv": {
+    "archive_sha256": "67b315ca89f54cdcb4ebbdbf6837dc86a9fa5efb4b2c3f2d2eafe7b7952b0c25",
+    "completed_at": "2026-12-13T00:37:31Z",
+    "run": "49046611771",
+    "summary": "3 PyPI packages evaluated. 0 advisory matches",
+    "workflow_commit": "e3e1751fb5435466c8ff6c30ede8a966a9f6285e"
+  },
+  "scorecard": {
+    "archive_sha256": "caf5503a0348fb927c40d40869fcfa348c7562300569fe0a5dde17e394cafa89",
+    "completed_at": "2026-12-13T00:40:38Z",
+    "run": "49046833074",
+    "summary": "Public repository score: 4.2/10 across 8 checks",
+    "workflow_commit": "acea7cd60864fb7053c111bcfb4220d1083592d9"
+  },
+  "spotbugs": {
+    "archive_sha256": "cc05ffbb821c6dc576cde9e74ffe8bfcac089b8ea5baf34a797559d44f8947c9",
+    "completed_at": "2026-12-13T00:37:31Z",
+    "run": "49046611771",
+    "summary": "1 observation on the compiled Java control",
+    "workflow_commit": "e3e1751fb5435466c8ff6c30ede8a966a9f6285e"
+  },
+  "syft": {
+    "archive_sha256": "655daecfef3273591ad5372273586c58cfaa028bf11238013ef5897882135eea",
+    "completed_at": "2026-12-13T00:37:31Z",
+    "run": "49046611771",
+    "summary": "58 CycloneDX components from the public frontend lockfile",
+    "workflow_commit": "e3e1751fb5435466c8ff6c30ede8a966a9f6285e"
+  },
+  "trivy": {
+    "archive_sha256": "979a3eea46872140fb8c5079a3c972481840d83c6e8cd9fa7fcedeb7a0f43de7",
+    "completed_at": "2026-12-13T00:37:31Z",
+    "run": "49046611771",
+    "summary": "1 misconfiguration observation on the public Dockerfile",
+    "workflow_commit": "e3e1751fb5435466c8ff6c30ede8a966a9f6285e"
+  },
+  "zap": {
+    "archive_sha256": "daa64dc7801f3f4874264a465413df057c6419223060226b5b3175b48ac7b330",
+    "completed_at": "2026-12-13T12:44:54Z",
+    "run": "49111059036",
+    "summary": "One recorded public sign-in response. 4 passive alerts",
+    "workflow_commit": "8aed0700b41a48a7e5c13bd12337cdaec5c0adb0"
+  },
+  "zizmor": {
+    "archive_sha256": "ea2e72c0acd625a37b9c8360f5cecea40d72d32ba8bfd70dee68ebab293035a1",
+    "completed_at": "2026-12-13T00:37:31Z",
+    "run": "49046611771",
+    "summary": "4 observations on the public workflow files",
+    "workflow_commit": "e3e1751fb5435466c8ff6c30ede8a966a9f6285e"
+  }
+}

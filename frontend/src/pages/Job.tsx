@@ -39,6 +39,7 @@ import {
 } from "../ui/kit";
 import { RepoAvatar } from "./Scans";
 import "./run.css";
+import "./outcomes.css";
 
 function freshScanner(profile: string) {
   if (profile.startsWith("fresh_pmd:")) return "PMD";
@@ -59,7 +60,7 @@ export const STAGES = [
   {
     key: "collect",
     role: "A1",
-    name: "Launch",
+    name: "Collect",
     agent: "Lanceur-Analyseurs",
     what: "Reads admitted scanner artifacts and their receipts.",
   },
@@ -404,13 +405,6 @@ export function Job() {
       >
         {(j) => (
           <>
-            {freshScanner(j.profile) && j.report_id && (
-              <div className="run-controls">
-                <Link className="button primary" to={runPath(j.report_id)}>
-                  Open fresh scanner results
-                </Link>
-              </div>
-            )}
             <header className="run-hero job-hero">
               <div className="run-hero-main">
                 {ws.data ? (
@@ -463,6 +457,18 @@ export function Job() {
                 j.issue === "checkpoint_integrity"
                   ? "Operator reconciliation is required before this job can be recovered."
                   : "The worker recorded this issue for the last attempt."}
+              </Notice>
+            )}
+            {pending && (
+              <Notice
+                tone="accent"
+                title={
+                  j.status === "queued" ? "Audit queued" : "Audit in progress"
+                }
+              >
+                The server has recorded {j.cursor} of 4 stage checkpoints. This
+                page refreshes while the job is queued or running; unrecorded
+                stages are not evidence.
               </Notice>
             )}
             <JobBody key={`trace-${j.cursor}`} base={base} run={run} job={j} />
@@ -542,6 +548,9 @@ function JobBody({
   const res = useResource<JobTrace>(job.cursor > 0 ? base + "/trace" : null);
   return (
     <>
+      {job.status === "review_ready" && res.data && (
+        <AuditOutcome job={job} trace={res.data} />
+      )}
       <StageTimeline job={job} trace={res.data} />
       {!job.cursor ? (
         <Empty title="No stage checkpoints yet">
@@ -558,6 +567,122 @@ function JobBody({
         </Load>
       )}
     </>
+  );
+}
+
+function scannerResults(step?: StageBase) {
+  type Side = {
+    exit_code?: number;
+    artifact?: { sha256?: string; issues?: unknown[] };
+    origin?: string;
+  };
+  const scanners = step?.scanners as
+    | Record<
+        string,
+        { base?: Side; head?: Side; status?: string; origin?: string }
+      >
+    | undefined;
+  return Object.entries(scanners ?? {}).map(([tool, value]) => {
+    const pair =
+      value.base && value.head ? [value.base, value.head] : undefined;
+    const status =
+      value.status ??
+      (pair
+        ? pair.every(
+            (side) =>
+              side.exit_code === 0 &&
+              side.artifact?.sha256 &&
+              side.artifact.issues?.length === 0,
+          )
+          ? "complete"
+          : "incomplete"
+        : undefined);
+    return { tool, status, origin: value.origin ?? value.head?.origin };
+  });
+}
+
+function AuditOutcome({ job, trace }: { job: AuditJob; trace: JobTrace }) {
+  const scanners = scannerResults(trace.collect);
+  const partial = scanners.some(({ status }) => status === "incomplete");
+  const observations = trace.correlate?.observations;
+  const cases = Array.isArray(trace.correlate?.groups)
+    ? trace.correlate.groups.length
+    : undefined;
+  return (
+    <section className="outcome" aria-labelledby="audit-outcome-title">
+      <header className="outcome-heading">
+        <div className="outcome-headline">
+          <span className="outcome-provider-icon">
+            <Icon name="report" size={20} />
+          </span>
+          <div>
+            <h2 id="audit-outcome-title">Audit results</h2>
+            <p>
+              {partial
+                ? "Partial scanner coverage. Open the receipts before reviewing."
+                : observations === 0
+                  ? "The selected revisions returned zero scanner observations."
+                  : "Inspect the scanner evidence and agent checkpoints before recording a decision."}
+            </p>
+          </div>
+        </div>
+        {job.report_id && (
+          <Link className="button primary" to={runPath(job.report_id)}>
+            Open fresh scanner results <Icon name="chevron" size={13} />
+          </Link>
+        )}
+      </header>
+      <dl className="outcome-metrics">
+        <div>
+          <dt>Scanner receipts</dt>
+          <dd>{scanners.length || "—"}</dd>
+        </div>
+        <div>
+          <dt>Observations</dt>
+          <dd>{typeof observations === "number" ? observations : "—"}</dd>
+        </div>
+        <div>
+          <dt>Review cases</dt>
+          <dd>{cases ?? "—"}</dd>
+        </div>
+        <div>
+          <dt>Agent checkpoints</dt>
+          <dd>
+            {job.cursor} <small>of {job.total_stages ?? STAGES.length}</small>
+          </dd>
+        </div>
+      </dl>
+      <div className="outcome-evidence">
+        <div>
+          <h3>Recorded scanner coverage</h3>
+          {scanners.length ? (
+            <ul className="outcome-scanners">
+              {scanners.map(({ tool, status }) => (
+                <li key={tool}>
+                  <strong>{tool}</strong>
+                  <State value={status} />
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="small muted">
+              No scanner receipts are attached to this job.
+            </p>
+          )}
+        </div>
+        <div>
+          <h3>Inspect the agent checkpoints</h3>
+          <div className="outcome-checkpoints">
+            {STAGES.filter((stage) => trace[stage.key]).map((stage) => (
+              <a href={`#step-${stage.key}`} key={stage.key}>
+                <Icon name={STAGE_ICON[stage.key]} size={14} />
+                {stage.name} <Icon name="chevron" size={12} />
+              </a>
+            ))}
+          </div>
+        </div>
+      </div>
+    </section>
   );
 }
 
@@ -724,39 +849,19 @@ function StepBody({
     return (
       <>
         <div className="chip-row">
-          {Object.entries((s.scanners || {}) as Record<string, any>).map(
-            ([tool, v]) => {
-              const pair = v.base && v.head ? [v.base, v.head] : undefined;
-              const status =
-                v.status ??
-                (pair
-                  ? pair.every(
-                      (side) =>
-                        side.exit_code === 0 &&
-                        side.artifact?.sha256 &&
-                        side.artifact?.issues?.length === 0,
-                    )
-                    ? "complete"
-                    : "incomplete"
-                  : undefined);
-              return (
-                <span
-                  key={tool}
-                  className={
-                    "tool-chip " +
-                    (status === "complete" ? "tc-ok" : "tc-partial")
-                  }
-                  title={humanize(
-                    v.origin ?? (pair ? v.head.origin : undefined),
-                  )}
-                >
-                  <i aria-hidden="true" />
-                  {tool}
-                  <span className="chip-state">{humanize(status)}</span>
-                </span>
-              );
-            },
-          )}
+          {scannerResults(step).map(({ tool, status, origin }) => (
+            <span
+              key={tool}
+              className={
+                "tool-chip " + (status === "complete" ? "tc-ok" : "tc-partial")
+              }
+              title={humanize(origin)}
+            >
+              <i aria-hidden="true" />
+              {tool}
+              <span className="chip-state">{humanize(status)}</span>
+            </span>
+          ))}
         </div>
         {s.report_sha && (
           <p className="small muted">
@@ -774,6 +879,22 @@ function StepBody({
           <Fact label="Observations" value={s.observations ?? "—"} />
           <Fact label="Cases" value={(s.groups || []).length} />
         </div>
+        {s.observations === 0 && (
+          <div className="zero-result-summary compact-zero" role="status">
+            <span className="zero-result-mark" aria-hidden="true">
+              0
+            </span>
+            <div>
+              <strong>
+                No observations were returned for this recorded input.
+              </strong>
+              <p>
+                A measured zero is not a pass and does not establish
+                repository-wide coverage.
+              </p>
+            </div>
+          </div>
+        )}
         <ul className="group-list">
           {(s.groups || []).map((g: any) => (
             <li key={g.id}>

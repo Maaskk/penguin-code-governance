@@ -55,6 +55,20 @@ class GatewayTest(unittest.TestCase):
                 config("OpenRouter","paid/model")
             conn.assert_not_called()
 
+    def test_gemini_flash_lite_accepts_text_with_opaque_signature(self):
+        model = "gemini-3.5-flash-lite"
+        data = response("Gemini")
+        data["modelVersion"] = model
+        part = data["candidates"][0]["content"]["parts"][0]
+        part["thoughtSignature"] = "opaque-provider-metadata"
+        result = parse(config("Gemini", model), data, {"t1", "stop"})
+        self.assertEqual(result["action"], "t1")
+        self.assertEqual(result["total_tokens"], 108)
+        self.assertNotIn("opaque-provider-metadata", json.dumps(result))
+        part["functionCall"] = {"name": "unexpected"}
+        with self.assertRaises(ValueError):
+            parse(config("Gemini", model), data, {"t1", "stop"})
+
     def test_no_retry_on_failure(self):
         with patch.dict(os.environ,ENV,clear=True),patch("app.provider_gateway.http.client.HTTPSConnection") as conn:
             conn.return_value.getresponse.return_value.status=429
