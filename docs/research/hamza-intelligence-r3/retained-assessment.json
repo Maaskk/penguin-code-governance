@@ -1,0 +1,95 @@
+{
+  "sha256": "4c57bfaff3ab8b0c75ae885cf8e6d8bf09a35e3024421e5766629bb4183b2fe8",
+  "assessment": {
+    "schema": "appsec.dependency-assessment.v2",
+    "scope": {
+      "repository": "authored/example",
+      "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "inventory_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "component_ref": "authored/component/0"
+    },
+    "catalog_snapshot": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+    "catalog_database_sha256": null,
+    "admitted_report_sha256": null,
+    "source_assertions_not_independently_verified": true,
+    "policy": "dependency-assessment-identity-time-v3",
+    "as_of": "2026-12-10T00:00:00Z",
+    "comparators": {
+      "packaging": "25.0",
+      "semantic-version": "2.10.0",
+      "packageurl-python": "0.17.6"
+    },
+    "input_sha256": "34d6e79f4a5561e28e04f2c994c1d8ae440ff602eccbd2c6ec101fa2d130ce08",
+    "identity": {
+      "ecosystem": "npm",
+      "name": "example",
+      "version": "1.2.0",
+      "original_purl": "pkg:npm/example@1.2.0",
+      "canonical_purl": "pkg:npm/example@1.2.0"
+    },
+    "mapping": null,
+    "environment": null,
+    "advisory_results": [
+      {
+        "source": "osv:authored",
+        "kind": "retained_osv",
+        "format": "osv",
+        "id": "x_AUTHORED-R3",
+        "record_sha256": "64e206701e5fa1e948ddc8980a73fbb62cc3c7f82a72507c3a6ad11b9bb8ecce",
+        "status": "affected_range_match",
+        "reason_codes": [
+          "supported_osv_evidence"
+        ],
+        "provenance": {
+          "retained_schema": "appsec.osv-retained.v1",
+          "raw_sha256": "ec8baf61e23c4094debb1c642aa580ed38b3a686bbaa27236d13c09cca113889",
+          "envelope_sha256": "49569decec90f4c9b09a6c4c0d3fb6feebe7d5247bfadb700534d8cc4f55c289",
+          "captured_at": "2026-12-10T00:00:00Z",
+          "content_verification": "recomputed_from_retained_bytes",
+          "source_authentication": "not_established"
+        },
+        "trace": [
+          {
+            "package": {
+              "ecosystem": "npm",
+              "name": "example"
+            },
+            "ranges": [],
+            "explicit_versions": [
+              "1.2.0"
+            ]
+          }
+        ],
+        "group_id": "[\"osv\",\"x_AUTHORED-R3\"]"
+      }
+    ],
+    "advisory_groups": [
+      {
+        "id": "[\"osv\",\"x_AUTHORED-R3\"]",
+        "identity_key": [
+          "osv",
+          "x_AUTHORED-R3"
+        ],
+        "members": [
+          0
+        ],
+        "identity_evidence": [],
+        "status": "affected_range_match"
+      }
+    ],
+    "component_summary": {
+      "affected_range_match": 1,
+      "evaluated_nonmatch": 0,
+      "unknown": 0,
+      "conflict": 0,
+      "inactive_record": 0
+    },
+    "aggregate": "affected_range_match",
+    "review_required": true,
+    "limitations": [
+      "reviewed_mapping_is_local_input_attestation",
+      "no_exploitability_or_fix_verdict",
+      "maven_git_and_general_cpe_patterns_unsupported"
+    ]
+  }
+}

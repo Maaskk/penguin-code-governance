@@ -1,0 +1,121 @@
+{
+  "admitted_report": {
+    "repo": "authored/example",
+    "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "dependency_inventory": {
+      "schema": "appsec.dependency-inventory.v1",
+      "artifacts": {
+        "sbom": {
+          "sha256": "053558a22db1e8f10fba8872b0eb2dfdcd5f532847863fc87be32ae582304885",
+          "status": "captured",
+          "count": 1
+        },
+        "trivy": {
+          "sha256": "3fe081d408eafddc2882eb44493ac35649d0677c7c3e3125795e846f9381ec49",
+          "status": "captured",
+          "count": 1
+        }
+      },
+      "sbom_spec_version": "1.6",
+      "components": [
+        {
+          "name": "urllib3",
+          "version": "1.26.5",
+          "type": "library",
+          "purl": "pkg:pypi/urllib3@1.26.5",
+          "bom_ref": "pkg1",
+          "source_ref": "053558a22db1e8f10fba8872b0eb2dfdcd5f532847863fc87be32ae582304885#/components/0"
+        }
+      ],
+      "vulnerabilities": [
+        {
+          "source_ref": "3fe081d408eafddc2882eb44493ac35649d0677c7c3e3125795e846f9381ec49#/Results/0/Vulnerabilities/0",
+          "target": "requirements.txt",
+          "ecosystem": "pip",
+          "vulnerability_id": "CVE-2020-1234",
+          "package": {
+            "name": "urllib3",
+            "installed_version": "1.26.5",
+            "fixed_version": "1.26.6",
+            "purl": "pkg:pypi/urllib3@1.26.5"
+          },
+          "scanner_severity": "HIGH",
+          "vulnerability_metadata": [
+            {
+              "kind": "cve",
+              "value": "CVE-2020-1234",
+              "origin": "trivy_vulnerability_id"
+            },
+            {
+              "kind": "cwe",
+              "value": "CWE-89",
+              "origin": "trivy_cwe_ids"
+            }
+          ],
+          "cvss": [
+            {
+              "source": "nvd",
+              "version": "3.1",
+              "score": 7.5,
+              "vector": "CVSS:3.1/fixture"
+            },
+            {
+              "source": "vendor",
+              "version": "4.0",
+              "score": 8.0,
+              "vector": "CVSS:4.0/fixture"
+            }
+          ]
+        }
+      ],
+      "candidate_links": [
+        {
+          "vulnerability_ref": "3fe081d408eafddc2882eb44493ac35649d0677c7c3e3125795e846f9381ec49#/Results/0/Vulnerabilities/0",
+          "component_ref": "053558a22db1e8f10fba8872b0eb2dfdcd5f532847863fc87be32ae582304885#/components/0",
+          "relationship": "exact_reported_purl_candidate"
+        }
+      ],
+      "applicability": "not_assessed",
+      "review_required": true
+    }
+  },
+  "scope": {
+    "repository": "authored/example",
+    "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "inventory_sha256": "6138b0ee033e12ad9e4ed3484e0f5c22fed04fc5444b04e958644bdf5e2721a4",
+    "component_ref": "053558a22db1e8f10fba8872b0eb2dfdcd5f532847863fc87be32ae582304885#/components/0"
+  },
+  "snapshot": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "records": [
+    {
+      "source": "osv:authored",
+      "format": "osv",
+      "id": "x_AUTHORED-1",
+      "record": {
+        "id": "x_AUTHORED-1",
+        "affected": [
+          {
+            "package": {
+              "ecosystem": "PyPI",
+              "name": "urllib3",
+              "purl": "pkg:pypi/urllib3"
+            },
+            "ranges": [
+              {
+                "type": "ECOSYSTEM",
+                "events": [
+                  {
+                    "introduced": "0"
+                  },
+                  {
+                    "fixed": "1.26.6"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

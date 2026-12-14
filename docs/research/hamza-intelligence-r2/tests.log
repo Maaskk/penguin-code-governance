@@ -1,0 +1,26 @@
+R2 evidence, 2026-12-09. Local artifacts retained on D:.
+
+Merged R1 intelligence baseline
+
+----------------------------------------------------------------------
+Ran 53 tests in 9.125s
+
+OK
+
+Independent review before fixes
+
+----------------------------------------------------------------------
+Ran 29 tests in 3.100s
+
+FAILED (failures=7, errors=16)
+
+Final dedicated acceptance
+
+----------------------------------------------------------------------
+Ran 99 tests in 14.430s
+
+OK
+
+Integration: 40 suites, 220 tests, 213 passed, 7 JDK skips, 0 failures/errors.
+Authored scale: 1000/10000/100000 completed; interruption recovery and previous snapshot preserved.
+Two official META GETs; zero full archives; official hash domain not verified.

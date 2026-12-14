@@ -1,0 +1,84 @@
+{
+  "schema": "appsec.intelligence-scale.v1",
+  "official_feed": false,
+  "scales": [
+    {
+      "mode": "authored_scale_fixture",
+      "rows": 1000,
+      "match_rows": 1,
+      "import_seconds": 1.1601329399999258,
+      "rows_per_second": 862.8321509430324,
+      "database_bytes": 630784,
+      "query_plan": [
+        [
+          3,
+          0,
+          0,
+          "SEARCH records USING INDEX sqlite_autoindex_records_1 (kind=? AND id=?)"
+        ]
+      ],
+      "query_p50_ms": 0.0034045,
+      "query_p95_ms": 0.247521,
+      "query_max_ms": 0.716865,
+      "query_method": "500 warm indexed queries, seeded random ID",
+      "verified_batch_seconds": 0.07255325500000254,
+      "peak_rss_bytes": 29069312,
+      "recovery_verified": true,
+      "previous_unchanged": true,
+      "python": "3.12.3",
+      "sqlite": "3.45.1"
+    },
+    {
+      "mode": "authored_scale_fixture",
+      "rows": 10000,
+      "match_rows": 1,
+      "import_seconds": 5.430469849999895,
+      "rows_per_second": 1841.6454333136926,
+      "database_bytes": 5967872,
+      "query_plan": [
+        [
+          3,
+          0,
+          0,
+          "SEARCH records USING INDEX sqlite_autoindex_records_1 (kind=? AND id=?)"
+        ]
+      ],
+      "query_p50_ms": 0.211239,
+      "query_p95_ms": 0.461351,
+      "query_max_ms": 1.2058,
+      "query_method": "500 warm indexed queries, seeded random ID",
+      "verified_batch_seconds": 0.955378898000049,
+      "peak_rss_bytes": 30740480,
+      "recovery_verified": true,
+      "previous_unchanged": true,
+      "python": "3.12.3",
+      "sqlite": "3.45.1"
+    },
+    {
+      "mode": "authored_scale_fixture",
+      "rows": 100000,
+      "match_rows": 1,
+      "import_seconds": 53.19249080099996,
+      "rows_per_second": 1879.983405441884,
+      "database_bytes": 59686912,
+      "query_plan": [
+        [
+          3,
+          0,
+          0,
+          "SEARCH records USING INDEX sqlite_autoindex_records_1 (kind=? AND id=?)"
+        ]
+      ],
+      "query_p50_ms": 0.5629635,
+      "query_p95_ms": 1.080448,
+      "query_max_ms": 2.067758,
+      "query_method": "500 warm indexed queries, seeded random ID",
+      "verified_batch_seconds": 12.817563249000045,
+      "peak_rss_bytes": 31203328,
+      "recovery_verified": true,
+      "previous_unchanged": true,
+      "python": "3.12.3",
+      "sqlite": "3.45.1"
+    }
+  ]
+}

@@ -1,0 +1,113 @@
+{
+  "schema": "appsec.intelligence-acceptance.v1",
+  "mode": "authored_offline_fixture",
+  "commit": "d92d5470c266345cf978f83f3b6bf0454fcffab5",
+  "python": "3.12.3",
+  "sqlite": "3.45.1",
+  "machine": "x86_64",
+  "timestamp": "2026-12-09T17:21:44.755559+00:00",
+  "tests": 53,
+  "failures": 0,
+  "errors": 0,
+  "skipped": 0,
+  "manifest": {
+    "parser": "cpe-json-2.0-subset-v1",
+    "catalog_snapshot": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "sources": {
+      "dictionary": {
+        "size": 280945,
+        "compressed_size": 6003,
+        "sha256": "9cec341875e1363122231857b443b61c0a934b89f31587653ffe6baadc4dba07",
+        "version": "2026-01-01T00:00:00Z",
+        "compressed_sha256": "2da03645d75ba22c13fe77f2abc81bcaffa40f74b9293fcaf3d256e5bfda8580",
+        "meta_sha256": "36133e74c99b9ce9287f42d616ced79177f22356a9457119b02358e4495c4e4a"
+      },
+      "match": {
+        "size": 417,
+        "compressed_size": 210,
+        "sha256": "550ae3eecf7dac763fae4ae9823f7a6584b3926c1aeed523b9f00c32da5d14f5",
+        "version": "2026-01-01T00:00:00Z",
+        "compressed_sha256": "1e41a124c0d2469211b7767dd5a16507c9bfc2858d4826a76ebac8caf550485a",
+        "meta_sha256": "c3d6468cfb9332a96688d01910c73d30bc81e00619ba866d577bc0ba1a179704"
+      }
+    },
+    "counts": {
+      "dictionary": {
+        "parsed": 1000,
+        "unique": 1000,
+        "duplicates": 0
+      },
+      "match": {
+        "parsed": 1,
+        "unique": 1,
+        "duplicates": 0
+      }
+    },
+    "unresolved_links": 0,
+    "snapshot": "2f2a24e5529faf62f305061c1f38684a4c3099940642d8b50ce648802a4c34e2",
+    "complete": true
+  },
+  "benchmark": {
+    "secondary_queries": {
+      "exact_name": {
+        "plan": [
+          [
+            3,
+            0,
+            0,
+            "SEARCH records USING INDEX cpe_name (kind=? AND name=?)"
+          ]
+        ],
+        "samples": 100,
+        "p50_ms": 0.008639,
+        "p95_ms": 0.01416,
+        "max_ms": 0.064022
+      },
+      "vendor_product": {
+        "plan": [
+          [
+            3,
+            0,
+            0,
+            "SEARCH records USING INDEX cpe_product (kind=? AND vendor=? AND product=?)"
+          ]
+        ],
+        "samples": 100,
+        "p50_ms": 0.008581,
+        "p95_ms": 0.0222,
+        "max_ms": 0.073543
+      },
+      "criteria_links": {
+        "plan": [
+          [
+            2,
+            0,
+            0,
+            "SEARCH links USING COVERING INDEX cpe_target (target=?)"
+          ]
+        ],
+        "samples": 100,
+        "p50_ms": 0.009174,
+        "p95_ms": 0.034072,
+        "max_ms": 0.19335
+      }
+    },
+    "method": "warm SQLite exact indexed ID, 1000 dictionary rows, 1000 reads",
+    "query_plan": [
+      [
+        3,
+        0,
+        0,
+        "SEARCH records USING INDEX sqlite_autoindex_records_1 (kind=? AND id=?)"
+      ]
+    ],
+    "p50_ms": 0.0094375,
+    "p95_ms": 0.020895,
+    "max_ms": 0.201695,
+    "database_bytes": 630784
+  },
+  "limitations": [
+    "tiny_fixture_benchmark",
+    "no_live_feed_or_large_catalog_acceptance"
+  ]
+}
