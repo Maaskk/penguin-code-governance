@@ -1,3 +1,4 @@
+import { Evidence } from "./Evidence";
 import { useRef, useState, type KeyboardEvent } from "react";
 import { Icon, type IconName } from "../ui/icons";
 import { useTitle } from "../Shell";
@@ -81,7 +82,9 @@ const coverage = [
 ] satisfies { icon: IconName; title: string; body: string }[];
 
 export function PublicHome() {
-  useTitle("Penguin AppSec");
+  const compare = new URLSearchParams(location.search).has("compare");
+  useTitle(compare ? "Compare reports" : "Penguin AppSec");
+  if (compare) return <Evidence />;
   return (
     <div className="public-home">
       <a className="skip" href="#public-content">
@@ -121,11 +124,8 @@ export function PublicHome() {
               <a className="public-button public-primary" href={SIGN_IN}>
                 Open workspace <Icon name="chevron" size={17} />
               </a>
-              <a
-                className="public-button public-secondary"
-                href="#how-it-works"
-              >
-                Explore the workflow
+              <a className="public-button public-secondary" href="/?compare">
+                Compare SARIF files
               </a>
             </div>
             <p className="public-access-note">

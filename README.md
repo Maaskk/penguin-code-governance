@@ -1,5 +1,13 @@
 # Penguin | Agent d’audit SAST orchestré multi-outils
 
+Start at the deployed homepage. **Compare SARIF files** accepts new SARIF 2.1.0 reports locally without an account. Select up to four files from the same revision and source root, review differences, and export JSON with input hashes and reviewer notes. Files and notes stay in the browser. This comparison does not execute scanners.
+
+Sign in for **New audit** on approved revision pairs. Personal accounts can check a new npm lockfile from **Repositories** with consent. **Public tool runs** requires operator access, a configured GitHub credential and fixed inputs. Check coverage for each tool before presenting results.
+
+[Project 24 presentation guide in French](docs/release/PRESENTATION-24.md) · [Frontend development](frontend/README.md)
+
+## Original pull request dashboard
+
 Static analysis review for pull requests. Open the [interactive example via a local checkout](demo/index.html) in a browser. It contains fictional findings illustrating two tools reporting the same line.
 
 ![Penguin review screen](demo/preview.png)
@@ -26,7 +34,7 @@ PR scans run Semgrep and Bandit. The Java benchmark runs Semgrep and PMD against
 
 The four stages record scanner coverage, group compatible evidence by location and rule family, arbitrate severity and associate reviewed hash use with ASVS v5.0.0-11.4.1. A reviewer checks the actual cryptographic purpose. Open a finding and select **Ask the local review agent** to run the four-role model workflow. Each role selects from bounded read tools. The API stores the tool trace, advice and reviewer decisions in SQLite. The model runs only when requested. Markdown exports include human decisions. SARIF retains the original scanner evidence.
 
-## Running the team service
+## Legacy local Compose service
 
 From the repository root run `docker compose -f deploy/compose.yml --profile model up -d --build`, then `docker compose -f deploy/compose.yml exec model ollama pull qwen2.5:0.5b`. The report service binds to localhost:18793. Access the VPS through an authenticated SSH tunnel. Use the same tunnel for the API docs at /docs. POST review decisions only within the authorized team. The deployment uses a single team identity boundary.
 

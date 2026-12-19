@@ -131,6 +131,27 @@ export function NewAudit() {
         title="New audit"
         description="Scan an approved revision pair. The resulting observations and four agent stages are saved in the workspace."
       />
+      <nav className="audit-entry" aria-label="Other audit options">
+        <Link to="/repositories">
+          <strong>Check a lockfile →</strong>
+          <small>
+            Personal accounts can submit a new package-lock.json for an OSV
+            lookup.
+          </small>
+        </Link>
+        <a href="/?compare">
+          <strong>Compare SARIF files →</strong>
+          <small>
+            Review new scanner reports in this tab and export your notes.
+          </small>
+        </a>
+        <Link to="/integrations/hosted-runs">
+          <strong>Public tool runs →</strong>
+          <small>
+            Operators can launch configured checks on fixed public inputs.
+          </small>
+        </Link>
+      </nav>
       {identity.value && !identity.value.canReview && (
         <Notice tone="warn" title="Reviewer access required">
           A viewer can inspect saved results. A reviewer can start a fresh
