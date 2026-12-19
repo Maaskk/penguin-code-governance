@@ -1,6 +1,20 @@
 # Penguin · Projet 24
 
-## Démonstration en direct
+## Scénario à deux voix · 5 minutes
+
+**0:00 · Ossama** — « Deux outils peuvent signaler la même ligne avec des niveaux différents. Comment garder les deux preuves et justifier la décision finale ? »
+
+**0:30 · Hamza** — Dans **Compare SARIF files**, ouvrir [Semgrep](../research/r0/head-semgrep.sarif) et [PMD](../research/r0/head-pmd.sarif) ensemble. Ce sont les exports archivés du même benchmark. Montrer le calcul effectué dans le navigateur. Les 50 observations donnent 42 emplacements, dont 8 avec des niveaux différents. Les 34 observations de console expliquent la différence avec le sous-ensemble de 16 observations étudié pour les empreintes.
+
+**1:30 · Ossama** — Ouvrir la première divergence. « Semgrep utilise le niveau error et PMD le niveau warning par défaut. La priorité exige du contexte. » Saisir « À vérifier — usage cryptographique à confirmer. Référence envisagée ASVS 5.0.0-11.4.1. » Exporter le JSON et retrouver la décision, les deux chemins originaux et les empreintes des fichiers.
+
+**2:30 · Hamza** — Pour démontrer un nouveau calcul, recharger et choisir le seul fichier PMD. Prévoir 8 observations, 8 emplacements et 0 divergence entre outils. Expliquer pourquoi la disparition des divergences provient du changement de couverture.
+
+**3:15 · Ossama** — Dans le compte de revue, présenter les quatre rôles sur une trace disponible. Pour chaque rôle, montrer son entrée, sa décision et son résultat. Distinguer les données archivées des étapes exécutées aujourd’hui. Vérifier la mémoire en rouvrant une décision enregistrée dans l’espace privé.
+
+**4:30 · Ensemble** — « Ce regroupement réduit le nombre d’emplacements à examiner. Il ne mesure pas la précision. » Présenter séparément la couverture CodeQL et les limites de Juliet. En cas d’indisponibilité du serveur, terminer avec le JSON exporté et le protocole Juliet.
+
+## Vérifications complémentaires
 
 1. Ouvrir la page d’accueil puis **Compare SARIF files**. Choisir deux exports SARIF 2.1.0 d’une même révision avec la même racine. Montrer les noms des outils et les empreintes dans le JSON exporté. Le navigateur traite de nouvelles données localement. Les analyseurs ont déjà produit ces fichiers.
 2. Comparer les niveaux de deux observations sur une même ligne. Expliquer pourquoi une ligne commune ne prouve pas que les règles décrivent le même problème. Inscrire une décision, une preuve et, si elle est justifiée, une référence ASVS. Exporter avant de changer les fichiers.

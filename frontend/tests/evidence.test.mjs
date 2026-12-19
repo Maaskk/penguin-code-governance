@@ -42,3 +42,24 @@ test("Reject invalid inputs and count skipped locations", () => {
   assert.throws(() => readEvidence("!"));
   assert.equal(readEvidence(report("A", "warning", 0)).unlocated, 1);
 });
+
+test("Benchmark exports share locations across file URIs and use rule defaults", async () => {
+  const { readFileSync } = await import("node:fs");
+  const items = ["semgrep", "pmd"].flatMap(
+    (tool) =>
+      readEvidence(
+        readFileSync(
+          new URL(
+            "../../docs/research/r0/head-" + tool + ".sarif",
+            import.meta.url,
+          ),
+          "utf8",
+        ),
+      ).items,
+  );
+  const groups = groupEvidence(items);
+  assert.equal(items.length, 50);
+  assert.equal(groups.length, 42);
+  assert.equal(groups.filter((group) => group.disagreement).length, 8);
+  assert.ok(groups[0].items.some((row) => row.path.startsWith("file:///")));
+});

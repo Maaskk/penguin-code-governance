@@ -2,6 +2,7 @@ export type Observation = {
   tool: string;
   rule: string;
   level: string;
+  levelSource: string;
   path: string;
   line: number;
   message: string;
@@ -56,6 +57,20 @@ export function readEvidence(raw: string) {
       )
     )
       partial = true;
+    const defaults = new Map<string, string>();
+    const rules = run.tool.driver.rules ?? [];
+    for (const rule of rules) {
+      defaults.set(
+        rule.id,
+        defaults.has(rule.id)
+          ? "unspecified"
+          : (rule.defaultConfiguration?.level ?? "warning"),
+      );
+    }
+    const overrides = run.invocations?.some(
+      (invocation: { ruleConfigurationOverrides?: unknown[] }) =>
+        invocation.ruleConfigurationOverrides?.length,
+    );
     for (const result of run.results) {
       const location = result?.locations?.[0]?.physicalLocation;
       const line = location?.region?.startLine;
@@ -68,15 +83,36 @@ export function readEvidence(raw: string) {
         continue;
       }
       const path = label(location.artifactLocation.uri, 1024);
-      const level = ["error", "warning", "note", "none"].includes(result.level)
-        ? result.level
-        : "unspecified";
+      const index = result.ruleIndex ?? result.rule?.index ?? -1;
+      const ruleId = result.ruleId ?? result.rule?.id ?? rules[index]?.id;
+      const rule = label(ruleId ?? "Unspecified");
+      const simpleRule =
+        ruleId &&
+        !overrides &&
+        !result.rule?.toolComponent &&
+        (index === -1 || rules[index]?.id === ruleId) &&
+        (!result.rule?.id || result.rule.id === ruleId);
+      let level = result.level;
+      let levelSource = "result";
+      if (
+        level === undefined &&
+        simpleRule &&
+        (result.kind ?? "fail") === "fail"
+      ) {
+        level = defaults.get(rule) ?? "warning";
+        levelSource = "default";
+      }
+      if (!["error", "warning", "note", "none"].includes(level)) {
+        level = "unspecified";
+        levelSource = "unresolved";
+      }
       items.push({
         tool,
         path,
         line,
         level,
-        rule: label(result.ruleId ?? "Unspecified"),
+        levelSource,
+        rule,
         message:
           typeof result.message?.text === "string"
             ? result.message.text.slice(0, 500)
@@ -92,7 +128,8 @@ export function readEvidence(raw: string) {
 export function groupEvidence(items: Observation[]): Group[] {
   const groups = new Map<string, Group>();
   for (const item of items) {
-    const { path, line } = item;
+    const { line } = item;
+    const path = item.path.replace(/^file:\/\/\/(?=[^/])/, "/");
     const id = JSON.stringify([path, line]);
     const group = groups.get(id) ?? {
       path,

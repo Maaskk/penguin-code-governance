@@ -70,7 +70,7 @@ export function Evidence() {
     const report = {
       ...review,
       method:
-        "First reported URI and line only. No scanner executed. Reviewer notes are unverified.",
+        "First location per result, matching local file:/// paths to absolute paths. Imported reports with reviewer notes.",
       groups: review.groups.map((g, i) => ({
         ...g,
         reviewerNote: notes[i] ?? "",
@@ -92,8 +92,9 @@ export function Evidence() {
         <h1>Compare scanner reports</h1>
         <p>
           Choose reports from the same revision and source root. Penguin groups
-          the first location of each result by exact file URI and line. A shared
-          line can contain different issues.
+          the first location of each result by file and line, matching file:///
+          paths to local absolute paths. A shared line can contain different
+          issues.
         </p>
       </header>
       <form onSubmit={submit}>
@@ -171,6 +172,7 @@ export function Evidence() {
                   <p key={j}>
                     <strong>
                       {row.tool} · {row.level}
+                      {row.levelSource === "default" ? " (default)" : ""}
                     </strong>{" "}
                     · <code>{row.rule}</code>
                     <br />
