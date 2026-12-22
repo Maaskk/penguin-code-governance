@@ -133,7 +133,11 @@ async def protect_review_writes(request: Request, call_next):
 
 
 # Validate the raw Host before the middleware above can handle authentication.
-app.add_middleware(Ingress, hostname=public_host(os.getenv("APPSEC_PUBLIC_HOST")))
+app.add_middleware(
+    Ingress,
+    hostname=public_host(os.getenv("APPSEC_PUBLIC_HOST")),
+    fallback=public_host(os.getenv("APPSEC_FALLBACK_HOST")),
+)
 
 
 def report_for(key=None):

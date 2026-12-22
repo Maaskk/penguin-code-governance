@@ -116,6 +116,22 @@ class HTTPS(unittest.TestCase):
             self.assertEqual(self.request("GET", "/api/workspace/context/me", user=None,
                                           headers={"cookie": cookie}).status_code, 401)
 
+    def test_fallback_requires_its_own_origin(self):
+        layer = next(m for m in app.user_middleware if m.cls is Ingress)
+        with patch.dict(layer.kwargs, fallback="backup.example.test"), patch.dict(
+            os.environ, APPSEC_SESSION_AUTH="1"
+        ):
+            app.middleware_stack = None
+            for host, other in [("backup.example.test", "audit.example.test"),
+                                ("audit.example.test", "backup.example.test")]:
+                for origin, status in [(other, 403), (host, 200)]:
+                    response = self.request("POST", "/api/operations/auth.login", user=None,
+                        headers={"host": host, "origin": "https://" + origin},
+                        json={"user": "writer", "password": self.password})
+                    self.assertEqual(response.status_code, status)
+                    if status == 200:
+                        self.assertNotIn("domain=", response.headers["set-cookie"].lower())
+
     def test_without_public_configuration(self):
         layer=next(m for m in app.user_middleware if m.cls is Ingress)
         layer.kwargs["hostname"]=None

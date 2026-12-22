@@ -20,9 +20,11 @@ def loopback(host):
 
 
 class Ingress:
-    def __init__(self, app, hostname):
+    def __init__(self, app, hostname, fallback=None):
         self.app=app
-        self.hostname=public_host(hostname)
+        if fallback is not None and hostname is None:
+            raise ValueError("A fallback requires a primary public hostname")
+        self.hosts = {public_host(name) for name in (hostname, fallback) if name is not None}
 
     async def __call__(self, scope, receive, send):
         if scope["type"]!="http":
@@ -38,13 +40,13 @@ class Ingress:
 
         values=[v for k,v in scope["headers"] if k.lower()==b"host"]
         host=values[0].decode("latin1") if len(values)==1 else ""
-        if not (loopback(host) or self.hostname and host==self.hostname):
+        if not (loopback(host) or host in self.hosts):
             return await PlainTextResponse("Invalid host",400)(scope,receive,protected)
-        if host == self.hostname:
+        if host in self.hosts:
             # The admitted raw authority is the only input for the browser-facing
             # scheme. The tunnel may forward HTTPS traffic to a loopback HTTP origin.
             scope.setdefault("state", {})["public_origin"] = "https://" + host
-        if host == self.hostname and scope["method"] not in {"GET", "HEAD", "OPTIONS"}:
+        if host in self.hosts and scope["method"] not in {"GET", "HEAD", "OPTIONS"}:
             origins=[v for k,v in scope["headers"] if k.lower()==b"origin"]
             fetch=[v for k,v in scope["headers"] if k.lower()==b"sec-fetch-site"]
             allowed=(origins==[("https://"+host).encode()] and fetch in ([],[b"same-origin"],[b"none"]))
