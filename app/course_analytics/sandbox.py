@@ -3,11 +3,18 @@ import ast
 import asyncio
 from collections import Counter
 import json
+import os
 import re
 import subprocess
 import uuid
 
-IMAGE = "sha256:02108f5d322dd89f1c9e552442c25acb0543dfdbc455693a5599624f20d9155d"
+# Match the immutable Python base in deploy/Dockerfile for local rehearsals.
+# The original course environment retains its own pinned image by default.
+COURSE_IMAGES = {
+    "original": "sha256:02108f5d322dd89f1c9e552442c25acb0543dfdbc455693a5599624f20d9155d",
+    "python312": "sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016",
+}
+IMAGE = COURSE_IMAGES[os.environ.get("APPSEC_COURSE_IMAGE_PROFILE", "original")]
 FIELDS = {"case", "scanner_count", "disagreement", "evidence", "asvs"}
 EVIDENCE = ("verified", "unknown")
 APPLICABILITY = ("mapped", "unknown")

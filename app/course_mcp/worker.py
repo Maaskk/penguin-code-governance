@@ -25,6 +25,8 @@ def execute(report, restricted, check, analytics=False):
     if analytics:
         args.append("--sandbox")
     env={k:os.environ[k] for k in ("SYSTEMROOT","WINDIR","PATH","DOCKER_CONFIG") if k in os.environ}
+    if analytics and "APPSEC_COURSE_IMAGE_PROFILE" in os.environ:
+        env["APPSEC_COURSE_IMAGE_PROFILE"] = os.environ["APPSEC_COURSE_IMAGE_PROFILE"]
     # This process reads only the pinned packaged receipt. Input report stays in the worker.
     raw = bytearray()
     with subprocess.Popen(args, cwd=ROOT, env=env, stdin=subprocess.DEVNULL,

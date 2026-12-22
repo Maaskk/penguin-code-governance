@@ -228,7 +228,8 @@ class ProductR3RuntimeTest(unittest.TestCase):
         import zipfile
         from app.legacy_osv import discover,bind_archives,SOURCE,URL
         from app.vulnerability_catalog import Catalog
-        root=self.f.root
+        # macOS temporary paths use /var, while discovery returns /private/var.
+        root = self.f.root.resolve()
         global_dir=root/"product-b2-intelligence-fixture/raw"
         shard_dir=root/"product-certfr-fixture/raw"
         global_dir.mkdir(parents=True);shard_dir.mkdir(parents=True)

@@ -169,6 +169,21 @@ authenticated jobs screen to verify the worker can complete a fresh
 job. `APPSEC_TEST_COURSE_GUEST=yes` makes the analytics tests mandatory
 on an approved engine. A missing pinned image in that mode fails.
 
+For a local rehearsal on Docker Desktop, the optional environment setting
+`APPSEC_COURSE_IMAGE_PROFILE=python312` selects the immutable Python 3.12
+base already pinned in `deploy/Dockerfile`. The default `original` selects
+the historical image. Both profiles require a preloaded image with the
+expected ID. The analytics runner uses a local Docker socket, disables
+networking and image pulls, and checks each result against a reference.
+
+To verify the optional course tests, set `APPSEC_COURSE_PYTHON` to the
+absolute path of the separate Python interpreter with the MCP SDK, then run
+
+```bash
+PYTHONPATH=tests "$APPSEC_COURSE_PYTHON" -m unittest test_course_mcp test_course_demo
+APPSEC_TEST_COURSE_GUEST=yes APPSEC_COURSE_IMAGE_PROFILE=python312 PYTHONPATH=tests python -m unittest test_course_analytics test_r7_course_worker
+```
+
 
 ### Premium workspace asset delivery
 

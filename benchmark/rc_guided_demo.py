@@ -4,9 +4,10 @@ import json
 import os
 from pathlib import Path
 import secrets
+import shutil
 import subprocess
 import sys
-from tempfile import TemporaryDirectory
+from tempfile import TemporaryDirectory, mkdtemp
 
 from fastapi.testclient import TestClient
 
@@ -112,7 +113,15 @@ def run(root, fixture, decision):
             history = client.get(f"/api/runs/{run_id}/history", auth=reviewer).raise_for_status().json()
             for event in history:
                 print("Review history",event["kind"],event["value"]["status"],event["value"]["reviewer"])
-            return {"profile": "admitted_evidence", "repository": repo, "stages": state["completed"],
+            if decision and (len(history) != 1 or history[0]["value"]["status"] != decision):
+                raise ValueError("The recorded decision did not match the reviewer input")
+            return {"profile": "admitted_evidence", "repository": repo, "commit": revision,
+                    "stages": state["completed"], "case_id": case["id"], "citation": citation["id"],
+                    "priority": case["priority"], "decision": decision,
+                    "evidence": [{"tool": row["tool"], "severity": row["severity"],
+                                  "file": row["file"], "line": row["line"]} for row in case["evidence"]],
+                    "asvs": [{"id": row["assessment"]["id"], "status": row["assessment"]["status"]}
+                             for row in trace["report"]["mapped"]],
                     "observations": len(case["evidence"]), "human_events": len(history),
                     "decision_authored": bool(decision), "new_scans": 0,
                     "model_requests": trace["investigate"]["model_requests"]}
@@ -125,10 +134,33 @@ def run(root, fixture, decision):
                 os.environ[name] = value
 
 
+def export_demo(root, destination, receipt):
+    """Keep only a clean Git checkout and the classroom receipt."""
+    destination.mkdir(mode=0o700, parents=True, exist_ok=True)
+    output = Path(mkdtemp(prefix="penguin-", dir=destination))
+    try:
+        checkout = output / "repository"
+        subprocess.run(["git", "-c", "core.hooksPath=/dev/null", "clone", "--quiet",
+                        "--no-local", str(root / "fixture"), str(checkout)],
+                       env=environment(), check=True, timeout=30)
+        subprocess.run(["git", "-C", str(checkout), "remote", "remove", "origin"],
+                       env=environment(), check=True, timeout=10)
+        revision = subprocess.check_output(["git", "-C", str(checkout), "rev-parse", "HEAD"],
+                                           env=environment(), text=True, timeout=10).strip()
+        if revision != receipt["commit"]:
+            raise ValueError("The exported revision changed")
+        (output / "review.json").write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
+        return output
+    except BaseException:
+        shutil.rmtree(output)
+        raise
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--fixture", choices=tuple(FIXTURES))
     parser.add_argument("--decision", choices=("confirmed", "dismissed", "deferred"))
+    parser.add_argument("--export", type=Path, help="Keep a Git checkout and review JSON under this folder")
     args = parser.parse_args()
     if not args.fixture:
         if not sys.stdin.isatty():
@@ -138,7 +170,10 @@ def main():
             parser.error("Unknown prepared repository")
     os.umask(0o077)
     with TemporaryDirectory(prefix="penguin-guided-demo-") as tmp:
-        print(json.dumps(run(Path(tmp), args.fixture, args.decision), indent=2))
+        receipt = run(Path(tmp), args.fixture, args.decision)
+        print(json.dumps(receipt, indent=2))
+        if args.export:
+            print("Saved classroom evidence", export_demo(Path(tmp), args.export, receipt))
 
 
 if __name__ == "__main__":

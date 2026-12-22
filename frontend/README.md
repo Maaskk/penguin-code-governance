@@ -2,7 +2,7 @@
 
 An evidence-first review workbench for the FastAPI service in `deploy/`. It reads scans, scanner observations, verified source citations, audit-job traces, catalog intelligence and dependency inventories, and records human decisions through the existing versioned review APIs. It ships as a static same-origin bundle under `/workspace/app/`. The classic interface at `/workspace` stays available as a fallback.
 
-The bundle contains no fixture data, credentials or API origin. Requests stay on the same origin. Credentials stay in the browser's HTTP Basic cache, never in `localStorage`. Only display preferences (density, source wrapping, reduced motion) are stored locally.
+The bundle contains no fixture data, credentials or API origin. Requests stay on the same origin. The deployed session uses a secure HTTP-only cookie. Local fixtures also support HTTP Basic. Only display preferences (density, source wrapping, reduced motion) are stored locally.
 
 ## Toolchain
 

@@ -1,13 +1,14 @@
 """Authored tests for closure tooling. These fixtures are not evaluation results."""
 import contextlib
 import io
+import json
 from pathlib import Path
 import tempfile
 import unittest
 from copy import deepcopy
 
 from benchmark import rc_blind_evaluation as blind
-from benchmark.rc_guided_demo import run
+from benchmark.rc_guided_demo import export_demo, run
 from benchmark.rc_scorecard import project
 from benchmark.rc_team_rollback import confirm_receipt
 
@@ -63,6 +64,13 @@ class ClosureToolsTest(unittest.TestCase):
     def test_real_guided_worker_and_scoped_review(self):
         with tempfile.TemporaryDirectory() as folder, contextlib.redirect_stdout(io.StringIO()):
             receipt=run(Path(folder),"java","deferred")
+            destination = Path(folder) / "exports"
+            output = export_demo(Path(folder), destination, receipt)
+            self.assertEqual(json.loads((output / "review.json").read_text()), receipt)
+            self.assertTrue((output / "repository" / "Example.java").is_file())
+            self.assertEqual({f.name for f in output.iterdir()}, {"repository", "review.json"})
+            self.assertEqual(receipt["decision"], "deferred")
+            self.assertEqual(len(receipt["evidence"]), 2)
         self.assertEqual(receipt["stages"],["collect","correlate","investigate","report"])
         self.assertEqual(receipt["observations"],2)
         self.assertEqual(receipt["human_events"],1)

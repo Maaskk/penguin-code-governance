@@ -66,8 +66,21 @@ class Analytics(unittest.TestCase):
     def test_network_and_mount_policy_live(self):
         docker = s.local_docker()
         import uuid
-        probe = ("import os,json; print(json.dumps([sorted(os.listdir('/sys/class/net')),os.getuid(),"
-                 "os.access('/',os.W_OK),os.path.exists('/var/run/docker.sock')]))")
+        # Docker Desktop can list dormant kernel tunnel devices in a networkless
+        # namespace. Check interface flags and routes inside the guest.
+        probe = """
+import json, os, socket
+from pathlib import Path
+interfaces = [name for _, name in socket.if_nameindex()]
+active = [name for name in interfaces
+          if int((Path("/sys/class/net") / name / "flags").read_text(), 16) & 1]
+routes = Path("/proc/net/route").read_text().splitlines()[1:]
+ipv6 = Path("/proc/net/ipv6_route")
+external_ipv6 = [line for line in ipv6.read_text().splitlines()
+                 if line.split()[-1] != "lo"] if ipv6.exists() else []
+print(json.dumps([active, routes, external_ipv6, os.getuid(), os.access("/", os.W_OK),
+                  os.path.exists("/var/run/docker.sock")]))
+"""
         cmd=s.command(docker,"course-test-"+uuid.uuid4().hex,probe)
         import json
-        self.assertEqual(json.loads(asyncio.run(s.execute(cmd,b""))),[["lo"],65534,False,False])
+        self.assertEqual(json.loads(asyncio.run(s.execute(cmd,b""))),[["lo"],[],[],65534,False,False])

@@ -1,5 +1,15 @@
 # Penguin · Projet 24
 
+## Préparer les preuves
+
+Ouvrir le [guide du code](../README.md) et les deux exports du benchmark. Dans le dépôt, avec l’environnement Python activé, exécuter la commande ci-dessous. Choisir la décision en fonction du cas présenté.
+
+```bash
+python -m benchmark.rc_guided_demo --fixture java --decision deferred --export ../penguin-reviews
+```
+
+Ouvrir le dossier indiqué par le programme. Comparer `git -C repository rev-parse HEAD` au champ `commit` de `review.json`. Montrer les deux observations, le contrôle ASVS, l’identifiant de citation et l’événement de revue. La base temporaire est supprimée après exécution. Le dépôt et le reçu restent disponibles. Les observations du scénario sont pédagogiques et les compteurs de scanners et de modèles restent à zéro.
+
 ## Scénario à deux voix · 5 minutes
 
 **0:00 · Ossama** — « Deux outils peuvent signaler la même ligne avec des niveaux différents. Comment garder les deux preuves et justifier la décision finale ? »

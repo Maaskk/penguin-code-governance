@@ -449,7 +449,7 @@ export function Shell() {
         </div>
       </nav>
       {run && (
-        <div className="contextbar">
+        <div className="contextbar" role="region" aria-label="Current scan">
           <RunContext run={run} />
         </div>
       )}

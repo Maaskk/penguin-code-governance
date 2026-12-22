@@ -12,7 +12,7 @@ import importlib.util
 import uvicorn
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path[:0] = [str(ROOT / "app"), str(ROOT / "deploy")]
+sys.path[:0] = [str(ROOT / "app"), str(ROOT / "deploy"), str(ROOT)]
 from accounts import provision
 import store
 from server import app
