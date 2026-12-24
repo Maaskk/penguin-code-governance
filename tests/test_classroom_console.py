@@ -15,7 +15,7 @@ class ConsoleReview(unittest.TestCase):
             is_pmd = "check" in command
             result = {"ruleId": "SystemPrintln" if is_pmd else "classroom-console",
                       "level": "warning" if is_pmd else "note", "message": {"text": "Output"},
-                      "locations": [{"physicalLocation": {"artifactLocation": {"uri": "Example.java"},
+                      "locations": [{"physicalLocation": {"artifactLocation": {"uri": "file:///src/Example.java" if is_pmd else "Example.java"},
                                                           "region": {"startLine": 1}}}]}
             stdout.write(json.dumps({"runs": [{"results": [result]}]}).encode())
 
@@ -31,5 +31,8 @@ class ConsoleReview(unittest.TestCase):
             self.assertEqual(receipt["human_events"], 1)
             self.assertEqual(receipt["priority"], "warning")
             self.assertEqual(len(receipt["artifacts"]), 2)
+            for name in receipt["artifacts"]:
+                result = json.loads((output / "Compare" / name).read_bytes())["runs"][0]["results"][0]
+                self.assertEqual(result["locations"][0]["physicalLocation"]["artifactLocation"]["uri"], "Example.java")
             for name, digest in receipt["artifacts"].items():
                 self.assertEqual(hashlib.sha256((output / name).read_bytes()).hexdigest(), digest)

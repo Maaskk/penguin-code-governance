@@ -48,3 +48,20 @@ def scan(destination, clean=False):
             path.chmod(0o644)
         with ThreadPoolExecutor(max_workers=2) as pool:
             return [row for batch in pool.map(check, commands) for row in batch]
+
+
+def comparison_files(output):
+    """Align only the known container path. Keep both scanner originals intact."""
+    import json
+    import shutil
+    target = output / "Compare"
+    target.mkdir()
+    shutil.copyfile(output / "semgrep.sarif", target / "semgrep.sarif")
+    report = json.loads((output / "pmd.sarif").read_bytes())
+    for run in report["runs"]:
+        for result in run["results"]:
+            for location in result["locations"]:
+                artifact = location["physicalLocation"]["artifactLocation"]
+                if artifact["uri"] in ("file:///src/Example.java", "/src/Example.java", "./Example.java"):
+                    artifact["uri"] = "Example.java"
+    (target / "pmd.sarif").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")

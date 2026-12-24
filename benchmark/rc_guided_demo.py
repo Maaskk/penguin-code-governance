@@ -168,6 +168,9 @@ def export_demo(root, destination, receipt):
             if name not in ("semgrep.sarif", "pmd.sarif"):
                 raise ValueError("Unexpected classroom artifact")
             shutil.copyfile(root / name, output / name)
+        if receipt.get("artifacts"):
+            from benchmark.classroom_console import comparison_files
+            comparison_files(output)
         (output / "review.json").write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
         return output
     except BaseException:

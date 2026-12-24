@@ -8,7 +8,7 @@ Sur le Mac de présentation, démarrer Docker puis **Analyse-Java.command**. App
 python -m benchmark.rc_guided_demo --fixture console --decision deferred --export ../penguin-reviews
 ```
 
-Les [images Semgrep et PMD](../../benchmark/classroom_console.py) doivent déjà être présentes dans Docker. Les deux conteneurs sans réseau analysent un exemple Java généré qui écrit sur la console. Ouvrir les deux nouveaux fichiers SARIF dans **Compare SARIF files**. Vérifier deux observations sur une ligne, une divergence entre `note` et `warning`, puis montrer la priorité `warning` et la décision dans `review.json`. Le champ `artifacts` contient les empreintes des deux rapports. Cette règle de style ne justifie aucun rattachement ASVS. Pour illustrer une preuve ASVS insuffisante, enchaîner avec le cas préparé ci-dessous.
+Les [images Semgrep et PMD](../../benchmark/classroom_console.py) doivent déjà être présentes dans Docker. Les deux conteneurs sans réseau analysent un exemple Java généré qui écrit sur la console. Ouvrir les deux copies SARIF du sous-dossier `Compare` dans **Compare SARIF files**. Vérifier deux observations sur une ligne, une divergence entre `note` et `warning`, puis montrer la priorité `warning` et la décision dans `review.json`. Les copies alignent les chemins Docker. Les originaux restent à la racine du résultat. Le champ `artifacts` contient les empreintes des deux rapports. Cette règle de style ne justifie aucun rattachement ASVS. Pour illustrer une preuve ASVS insuffisante, enchaîner avec le cas préparé ci-dessous.
 
 ## Préparer les preuves
 
