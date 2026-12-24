@@ -161,6 +161,7 @@ def main():
     parser.add_argument("--fixture", choices=tuple(FIXTURES))
     parser.add_argument("--decision", choices=("confirmed", "dismissed", "deferred"))
     parser.add_argument("--export", type=Path, help="Keep a Git checkout and review JSON under this folder")
+    parser.add_argument("--advisor", action="store_true", help="Ask loopback Qwen for a classroom question")
     args = parser.parse_args()
     if not args.fixture:
         if not sys.stdin.isatty():
@@ -171,7 +172,15 @@ def main():
     os.umask(0o077)
     with TemporaryDirectory(prefix="penguin-guided-demo-") as tmp:
         receipt = run(Path(tmp), args.fixture, args.decision)
-        print(json.dumps(receipt, indent=2))
+        if args.advisor:
+            import http.client
+            from benchmark.classroom_advisor import advise
+            try:
+                receipt["advisor"] = advise(receipt)
+            except (OSError, http.client.HTTPException, ValueError, KeyError, TypeError):
+                receipt["advisor"] = {"status": "unavailable"}
+                print("AI review unavailable. Keeping the offline review.", file=sys.stderr)
+        print(json.dumps(receipt, indent=2, ensure_ascii=False))
         if args.export:
             print("Saved classroom evidence", export_demo(Path(tmp), args.export, receipt))
 

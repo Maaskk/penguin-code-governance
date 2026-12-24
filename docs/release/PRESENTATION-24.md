@@ -10,6 +10,14 @@ python -m benchmark.rc_guided_demo --fixture java --decision deferred --export .
 
 Ouvrir le dossier indiqué par le programme. Comparer `git -C repository rev-parse HEAD` au champ `commit` de `review.json`. Montrer les deux observations, le contrôle ASVS, l’identifiant de citation et l’événement de revue. La base temporaire est supprimée après exécution. Le dépôt et le reçu restent disponibles. Les observations du scénario sont pédagogiques et les compteurs de scanners et de modèles restent à zéro.
 
+## Variante avec Qwen · 45 secondes
+
+Ajouter `--advisor` à la commande si Ollama est disponible sur `127.0.0.1:11434` avec la version de Qwen 2.5 0.5B identifiée dans [classroom_advisor.py](../../benchmark/classroom_advisor.py). Sur le Mac de présentation, lancer **Revue-IA.command**. Le lanceur établit une connexion SSH temporaire vers le modèle du serveur Penguin.
+
+Dans `review.json`, ouvrir `advisor.calls`. Qwen choisit une vue, puis reçoit les niveaux ou l’état des preuves ASVS et la décision humaine. Il sélectionne ensuite une question dans une liste fermée. Montrer les deux choix, la question et `advisor.model_requests`. Le compteur à la racine concerne uniquement le traitement initial. La décision humaine reste inchangée.
+
+Si la question porte sur les deux avis, expliquer que le regroupement conserve la provenance et les niveaux de chaque outil. La priorité sert au tri. Elle ne suffit pas pour établir la conformité. Si le modèle est indisponible, présenter le reçu hors ligne et signaler cette limite.
+
 ## Scénario à deux voix · 5 minutes
 
 **0:00 · Ossama** — « Deux outils peuvent signaler la même ligne avec des niveaux différents. Comment garder les deux preuves et justifier la décision finale ? »
