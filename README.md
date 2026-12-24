@@ -36,6 +36,8 @@ python -m benchmark.rc_guided_demo --fixture java --decision deferred --export .
 
 Chaque exécution produit un dépôt Git dans `repository/` et une décision dans `review.json`, sous un nouveau dossier. Remplacer `java` par `python` pour changer de cas. Le worker traite deux observations rédigées pour le cours et vérifie les droits du réviseur. Le reçu indique le nombre d’exécutions de scanners et d’appels au modèle, tous deux à zéro dans ce parcours hors ligne.
 
+Avec Docker et les deux images locales, remplacer `--fixture java` par `--fixture console` pour exécuter Semgrep et PMD sur un exemple Java généré. Ce contrôle de style produit deux rapports SARIF et une revue commune. Voir le [scénario en direct](docs/release/PRESENTATION-24.md).
+
 Pour une [revue assistée par Qwen](docs/release/PRESENTATION-24.md), ajouter `--advisor`. Le modèle choisit les éléments à consulter puis une question de suivi. Les deux appels figurent dans `advisor.calls` lorsque la revue aboutit.
 
 ## Suivre une revue

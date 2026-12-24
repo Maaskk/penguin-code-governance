@@ -20,11 +20,14 @@ class AdvisorTest(unittest.TestCase):
         for view, options in QUESTIONS.items():
             action = next(iter(options))
             send = Mock(side_effect=[self.tags, self.answer(view), self.answer(action)])
-            result = advise(self.review, send)
+            review = self.review
+            if view == "provenance":
+                review = dict(review, asvs=[], artifacts={"a": "1", "b": "2"})
+            result = advise(review, send)
             self.assertEqual(result["model_requests"], 2)
             self.assertEqual(result["question"], options[action])
             prompt = send.call_args.args[1]["prompt"]
-            self.assertIn(view, prompt)
+            self.assertIn("reports" if view == "provenance" else view, prompt)
             self.assertIn("deferred", prompt)
             self.assertNotIn("private.java", str(send.call_args_list))
             self.assertNotIn("warning" if view == "coverage" else "insufficient_evidence", prompt)

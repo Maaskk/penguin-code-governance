@@ -1,5 +1,15 @@
 # Penguin · Projet 24
 
+## Lancer les deux outils en direct
+
+Sur le Mac de présentation, démarrer Docker puis **Analyse-Java.command**. Appuyer sur Entrée pour différer la décision. Pendant le traitement, présenter les exports du benchmark. Depuis le dépôt, la commande équivalente sans Qwen est la suivante.
+
+```bash
+python -m benchmark.rc_guided_demo --fixture console --decision deferred --export ../penguin-reviews
+```
+
+Les [images Semgrep et PMD](../../benchmark/classroom_console.py) doivent déjà être présentes dans Docker. Les deux conteneurs sans réseau analysent un exemple Java généré qui écrit sur la console. Ouvrir les deux nouveaux fichiers SARIF dans **Compare SARIF files**. Vérifier deux observations sur une ligne, une divergence entre `note` et `warning`, puis montrer la priorité `warning` et la décision dans `review.json`. Le champ `artifacts` contient les empreintes des deux rapports. Cette règle de style ne justifie aucun rattachement ASVS. Pour illustrer une preuve ASVS insuffisante, enchaîner avec le cas préparé ci-dessous.
+
 ## Préparer les preuves
 
 Ouvrir le [guide du code](../README.md) et les deux exports du benchmark. Dans le dépôt, avec l’environnement Python activé, exécuter la commande ci-dessous. Choisir la décision en fonction du cas présenté.

@@ -1,4 +1,4 @@
-"""Five-minute offline walkthrough using only authored, admitted observations."""
+"""Classroom review with authored evidence or fresh fixed Java style checks."""
 import argparse
 import json
 import os
@@ -31,7 +31,12 @@ def run(root, fixture, decision):
     import store
     original = store.DB
     repo = "synthetic/guided-" + fixture
-    path, authored_source, tools = FIXTURES[fixture]
+    live = fixture == "console"
+    if live:
+        from benchmark.classroom_console import SOURCE, scan
+        path, authored_source = "Example.java", SOURCE
+    else:
+        path, authored_source, tools = FIXTURES[fixture]
     checkout = root / "fixture"
     checkout.mkdir(mode=0o700)
     (checkout / path).write_text(authored_source, encoding="utf-8")
@@ -49,15 +54,23 @@ def run(root, fixture, decision):
     try:
         store.DB = root / "demo.sqlite"
         os.environ.update(settings)
-        run_id = store.publish({
-            "repo": repo, "commit": revision, "title": "Authored classroom observations",
-            "tools": {tool: "incomplete" for tool, _ in tools},
-            "findings": [
+        if live:
+            print("Running Semgrep and PMD on the generated Java example…", flush=True)
+            findings = scan(root)
+            if git("show", "HEAD:" + path) != authored_source.strip():
+                raise ValueError("Fixture mismatch")
+        else:
+            findings = [
                 {"file": path, "line": 1, "tool": tool, "rule": rule, "severity": level,
                  "message": "Authored evidence for reviewer walkthrough", "state": "New",
                  "source_ref": "authored-"+tool}
                 for (tool, rule), level in zip(tools, ("warning", "error"))
-            ],
+            ]
+        run_id = store.publish({
+            "repo": repo, "commit": revision,
+            "title": "Java console output" if live else "Authored classroom observations",
+            "tools": {r["tool"]: "complete" if live else "incomplete" for r in findings},
+            "findings": findings,
         })
         password = secrets.token_urlsafe(24)
         for name, role, scope in (("reviewer", "reviewer", repo), ("viewer", "viewer", repo),
@@ -123,7 +136,9 @@ def run(root, fixture, decision):
                     "asvs": [{"id": row["assessment"]["id"], "status": row["assessment"]["status"]}
                              for row in trace["report"]["mapped"]],
                     "observations": len(case["evidence"]), "human_events": len(history),
-                    "decision_authored": bool(decision), "new_scans": 0,
+                    "decision_authored": bool(decision), "new_scans": 2 if live else 0,
+                    **({"artifacts": {r["tool"] + ".sarif": r["source_ref"].split("#")[0]
+                                      for r in findings}} if live else {}),
                     "model_requests": trace["investigate"]["model_requests"]}
     finally:
         store.DB = original
@@ -135,7 +150,7 @@ def run(root, fixture, decision):
 
 
 def export_demo(root, destination, receipt):
-    """Keep only a clean Git checkout and the classroom receipt."""
+    """Keep the checkout, classroom receipt and any fresh reports."""
     destination.mkdir(mode=0o700, parents=True, exist_ok=True)
     output = Path(mkdtemp(prefix="penguin-", dir=destination))
     try:
@@ -149,6 +164,10 @@ def export_demo(root, destination, receipt):
                                            env=environment(), text=True, timeout=10).strip()
         if revision != receipt["commit"]:
             raise ValueError("The exported revision changed")
+        for name in receipt.get("artifacts", {}):
+            if name not in ("semgrep.sarif", "pmd.sarif"):
+                raise ValueError("Unexpected classroom artifact")
+            shutil.copyfile(root / name, output / name)
         (output / "review.json").write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
         return output
     except BaseException:
@@ -158,7 +177,7 @@ def export_demo(root, destination, receipt):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--fixture", choices=tuple(FIXTURES))
+    parser.add_argument("--fixture", choices=(*FIXTURES, "console"))
     parser.add_argument("--decision", choices=("confirmed", "dismissed", "deferred"))
     parser.add_argument("--export", type=Path, help="Keep a Git checkout and review JSON under this folder")
     parser.add_argument("--advisor", action="store_true", help="Ask loopback Qwen for a classroom question")

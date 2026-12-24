@@ -9,6 +9,10 @@ QUESTIONS = {
         "justify_priority": "Comment justifier la priorité malgré les niveaux différents ?",
         "retain_both": "Pourquoi conserver les deux avis dans le dossier ?",
     },
+    "provenance": {
+        "locate_reports": "Comment relier chaque observation à son rapport SARIF ?",
+        "review_location": "Pourquoi deux observations sur cette ligne forment-elles un seul cas ?",
+    },
     "coverage": {
         "missing_evidence": "Quelle preuve manque pour conclure sur le contrôle ASVS ?",
         "review_scope": "Quelles limites de la revue faut-il signaler dans le rapport ?",
@@ -54,12 +58,15 @@ def advise(receipt, send=request):
         return answer["choice"]
 
     levels = [row["severity"] for row in receipt["evidence"]]
-    view = choose("Review coordinator. Select levels for conflicting ratings or coverage for ASVS gaps.",
+    alternate = "coverage" if receipt["asvs"] else "provenance"
+    view = choose(f"Review coordinator. Select levels for conflicting ratings or {alternate} for evidence review.",
                   {"ratings_disagree": len(set(levels)) > 1, "decision": receipt["decision"],
                    "asvs_incomplete": any(r["status"] == "insufficient_evidence" for r in receipt["asvs"])},
-                  QUESTIONS)
+                  ["levels", alternate])
     facts = ({"levels": levels, "priority": receipt["priority"]} if view == "levels"
              else {"coverage": [r["status"] for r in receipt["asvs"]]})
+    if view == "provenance":
+        facts = {"reports": len(receipt["artifacts"]), "observations": len(levels)}
     action = choose("Teaching assistant. Pick a follow-up question for the human reviewer.",
                     {**facts, "decision": receipt["decision"]}, QUESTIONS[view])
     return {"model": MODEL, "digest": DIGEST, "calls": calls, "model_requests": len(calls),

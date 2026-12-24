@@ -8,7 +8,8 @@ if __package__:
 else:
     from vulnerability_metadata import summarize
 
-FAMILIES = {("bandit", "B101"): "assert-check", ("semgrep", "review-python-assert"): "assert-check",
+FAMILIES = {("semgrep", "classroom-console"): "console-output", ("pmd", "SystemPrintln"): "console-output",
+            ("bandit", "B101"): "assert-check", ("semgrep", "review-python-assert"): "assert-check",
             ("bandit", "B324"): "hash-policy", ("semgrep", "review-md5"): "hash-policy",
             ("semgrep", "weak-java-digest"): "hash-policy", ("pmd", "WeakDigestLiteral"): "hash-policy"}
 # OWASP ASVS 5.0.0 release, English V11 source. This record describes applicability.
