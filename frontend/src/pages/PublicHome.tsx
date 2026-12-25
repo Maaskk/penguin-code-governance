@@ -117,12 +117,18 @@ export function PublicHome() {
               <em>Follow the evidence.</em>
             </h1>
             <p className="public-lede">
-              Run security checks on approved revisions, open the exact code
-              behind a finding, and record your decision.
+              Review a project folder, compare scanner reports and export your
+              decision with the supporting evidence.
             </p>
             <div className="public-actions">
               <a className="public-button public-primary" href={SIGN_IN}>
                 Open workspace <Icon name="chevron" size={17} />
+              </a>
+              <a
+                className="public-button public-secondary"
+                href="/workspace/app/repositories"
+              >
+                Start audit
               </a>
               <a className="public-button public-secondary" href="/?compare">
                 Compare SARIF files

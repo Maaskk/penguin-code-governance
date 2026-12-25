@@ -1,3 +1,4 @@
+import { RepositoryAudit } from "./RepositoryAudit";
 import { useMemo, useState, type FormEvent } from "react";
 import {
   Link,
@@ -156,7 +157,7 @@ export function Repositories() {
           <h1>Repositories</h1>
           <p className="lede">
             {personal.data?.enabled
-              ? "Upload npm lockfiles from your repositories and reopen saved reports here."
+              ? "Review project checks or upload a lockfile for a saved dependency report."
               : "Repositories with at least one published scan you are authorized to read."}
           </p>
         </div>
@@ -179,6 +180,7 @@ export function Repositories() {
           </div>
         </dl>
       </header>
+      <RepositoryAudit />
       {personal.data?.enabled && <CheckDependencies />}
       <div className="toolbar list-toolbar">
         <label className="search">

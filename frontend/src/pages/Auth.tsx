@@ -1,3 +1,4 @@
+import { GithubLogin } from "./RepositoryAudit";
 import {
   useEffect,
   useId,
@@ -190,6 +191,7 @@ export function Login() {
       lede="Sign in to your workspace to check dependencies or review your assigned repositories."
       foot={<Link to="/forgot-password">Forgot password?</Link>}
     >
+      <GithubLogin />
       {expired && (
         <div className="auth-banner warn" role="status">
           Your session ended. Sign in again to continue.
@@ -270,6 +272,7 @@ export function SignUp() {
       lede="Start a private workspace and check dependencies from your own repository."
       foot={<Link to="/login">Sign in</Link>}
     >
+      <GithubLogin />
       {status.loading && (
         <p role="status">Checking registration availability…</p>
       )}

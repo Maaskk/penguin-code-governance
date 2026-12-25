@@ -1,0 +1,122 @@
+.repo-audit {
+  background: var(--panel);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  margin: 20px 0;
+  padding: clamp(16px, 3vw, 28px);
+  overflow-wrap: anywhere;
+}
+.repo-audit .ra-header,
+.ra-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.ra-header small {
+  letter-spacing: 0.13em;
+  color: var(--text-2);
+  font-size: 11px;
+  font-weight: 600;
+}
+.ra-header span {
+  border: 1px solid var(--border);
+  border-radius: 30px;
+  padding: 4px 10px;
+  font-size: 12px;
+}
+.repo-audit h2 {
+  margin: 4px 0 10px;
+  font-size: 22px;
+}
+.repo-audit fieldset {
+  border: 0;
+  padding: 0;
+  min-width: 0;
+  margin: 0;
+}
+.repo-audit label {
+  display: grid;
+  gap: 6px;
+  font-weight: 600;
+  font-size: 14px;
+  margin: 12px 0;
+}
+.repo-audit input,
+.repo-audit select,
+.repo-audit textarea {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--border-strong);
+  color: var(--text);
+  background: var(--field);
+  padding: 10px;
+  border-radius: 7px;
+  font: inherit;
+  font-weight: 400;
+}
+.repo-audit p,
+.ra-row small {
+  color: var(--text-2);
+  font-size: 14px;
+  line-height: 1.5;
+}
+.repo-audit .ra-primary {
+  background: var(--accent-hover);
+  color: white;
+  border: 0;
+}
+.repo-audit .button {
+  margin: 6px 0;
+}
+.repo-audit ol {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  padding: 0;
+  gap: 10px;
+  margin: 18px 0 0;
+  list-style: none;
+}
+.repo-audit li {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  font-size: 14px;
+  border-top: 3px solid var(--border);
+  padding-top: 10px;
+}
+.repo-audit li.ready {
+  border-color: var(--ok);
+}
+.ra-result {
+  border-top: 1px solid var(--border);
+  margin-top: 20px;
+  padding-top: 10px;
+}
+.ra-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 4px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+.ra-row small {
+  grid-column: 1/-1;
+}
+.ra-passed {
+  color: var(--ok);
+}
+.ra-failed,
+.repo-audit [role="alert"] {
+  color: var(--error);
+}
+.ra-incomplete {
+  color: var(--warn);
+}
+@media (max-width: 760px) {
+  .repo-audit ol {
+    grid-template-columns: 1fr 1fr;
+  }
+}
