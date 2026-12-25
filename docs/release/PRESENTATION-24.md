@@ -1,5 +1,7 @@
 # Penguin · Projet 24
 
+[Soutenance de 30 minutes et questions du jury](SOUTENANCE-30.md)
+
 ## Avant la projection
 
 Ouvrir [Penguin](https://audit.appsec-review.tech/) et effectuer la connexion Cloudflare Access hors projection. L’accès est réservé à l’équipe. Vérifier la [page de comparaison](https://audit.appsec-review.tech/?compare) avant de démarrer le chronomètre. Préparer Docker et conserver les exports locaux en cas de coupure réseau.
