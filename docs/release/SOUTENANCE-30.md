@@ -1,5 +1,7 @@
 # Penguin · Projet 24 · Soutenance de 30 minutes
 
+[Guide des 24 outils, exemples et limites](OUTILS-24.md)
+
 Prévoir 22 minutes de présentation et 8 minutes de questions. Si les questions arrivent pendant la démonstration, raccourcir la visite du code. Garder le temps consacré à CodeQL et aux limites.
 
 Avant de projeter, ouvrir [Penguin](https://audit.appsec-review.tech/?compare), effectuer la connexion Cloudflare, démarrer Docker et ouvrir le [dépôt du projet](https://github.com/Maaskk/penguin-code-governance). Sur le Mac de présentation, ouvrir le dossier Penguin-Projet-24. Les liens GitHub ci-dessous permettent aussi de consulter les preuves sans relancer les traitements hébergés.
