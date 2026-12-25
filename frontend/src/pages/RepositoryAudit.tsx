@@ -243,11 +243,21 @@ export function RepositoryAudit() {
     install: string;
     more: boolean;
   }>(base + "installations?page=" + accountPage);
-  const [installation, setInstallation] = useState(0);
+  const [chosenInstallation, setInstallation] = useState(0);
+  const singleAccount =
+    accounts.data?.connected &&
+    accounts.data.accounts.length === 1 &&
+    accountPage === 1 &&
+    !accounts.data.more;
+  const installation =
+    chosenInstallation || (singleAccount ? accounts.data!.accounts[0].id : 0);
   const [page, setPage] = useState(1);
   const [repo, setRepo] = useState(0);
   const [files, setFiles] = useState<string[]>([]);
-  const [source, setSource] = useState("folder");
+  const [chosenSource, setSource] = useState("");
+  const source =
+    chosenSource ||
+    (accounts.data?.connected || accounts.error ? "github" : "folder");
   const [trace, setTrace] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [report, setReport] = useState<Report>();
@@ -256,7 +266,9 @@ export function RepositoryAudit() {
   const repos = useResource<{
     repos: { id: number; name: string; branch: string }[];
     more: boolean;
-  }>(installation ? base + "repositories" + query : null);
+  }>(
+    source === "github" && installation ? base + "repositories" + query : null,
+  );
   function reset() {
     setReport(undefined);
     setTrace([]);
@@ -368,6 +380,7 @@ export function RepositoryAudit() {
                 {...{ webkitdirectory: "" }}
                 onChange={(e) => {
                   reset();
+                  setSource("folder");
                   setFiles(
                     Array.from(
                       e.target.files || [],
@@ -398,43 +411,57 @@ export function RepositoryAudit() {
               </>
             ) : (
               <>
+                <p role="status">
+                  {accounts.data.accounts.length
+                    ? "GitHub connected. Choose a repository to review its existing workflow results."
+                    : "GitHub sign-in succeeded. No installations are visible yet. Install Penguin on the account that owns the repository, then refresh access."}
+                </p>
                 <a
                   href={accounts.data.install}
                   target="_blank"
                   rel="noreferrer"
                 >
-                  Manage GitHub repository access ↗
+                  {accounts.data.accounts.length
+                    ? "Manage GitHub repository access ↗"
+                    : "Install Penguin on GitHub ↗"}
                 </a>
                 <button
                   className="button"
                   onClick={() => {
                     reset();
+                    setSource("github");
                     setInstallation(0);
                     setRepo(0);
-                    accounts.reload();
+                    setPage(1);
+                    if (accountPage === 1) accounts.reload();
+                    else setAccountPage(1);
                   }}
                 >
                   Refresh access
                 </button>
-                <label>
-                  GitHub account
-                  <select
-                    value={installation}
-                    onChange={(e) => {
-                      reset();
-                      setInstallation(Number(e.target.value));
-                      setPage(1);
-                      setRepo(0);
-                    }}
-                  >
-                    <option value={0}>Select account</option>
-                    {accounts.data.accounts.map((a) => (
-                      <option key={a.id} value={a.id}>
-                        {a.login}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                {accounts.data.accounts.length > 0 && (
+                  <label>
+                    GitHub account
+                    <select
+                      value={installation}
+                      onChange={(e) => {
+                        reset();
+                        setInstallation(Number(e.target.value));
+                        setPage(1);
+                        setRepo(0);
+                      }}
+                    >
+                      {!singleAccount && (
+                        <option value={0}>Select account</option>
+                      )}
+                      {accounts.data.accounts.map((a) => (
+                        <option key={a.id} value={a.id}>
+                          {a.login}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
                 {(accounts.data.more || accountPage > 1) && (
                   <button
                     className="button"
@@ -455,6 +482,11 @@ export function RepositoryAudit() {
                 {repos.loading && <p>Loading repositories…</p>}
                 {repos.data && (
                   <>
+                    <p role="status">
+                      {repos.data.repos.length === 0
+                        ? "No repositories are visible here. Check repository access on GitHub and refresh."
+                        : repos.data.repos.length + " accessible on this page"}
+                    </p>
                     <label>
                       Repository
                       <select
@@ -495,7 +527,11 @@ export function RepositoryAudit() {
         <button
           className="button ra-primary"
           onClick={audit}
-          disabled={source === "folder" ? !files.length : !repo}
+          disabled={
+            source === "folder"
+              ? !files.length
+              : !repo || !repos.data?.repos.some((r) => r.id === repo)
+          }
         >
           {busy ? "Reviewing…" : "Start audit"}
         </button>

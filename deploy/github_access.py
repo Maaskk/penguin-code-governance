@@ -3,6 +3,7 @@ import base64
 import hashlib
 import http.client
 import json
+import logging
 import os
 from pathlib import Path
 import re
@@ -18,6 +19,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 import session_api as sessions
 from store import database
 
+log = logging.getLogger("uvicorn.error")
 router = APIRouter(prefix="/api/operations")
 CONFIG = Path("/model-config/github-app.json")
 FLOW = "__Host-penguin_github"
@@ -50,6 +52,8 @@ def fetch(path, token=None, form=None):
     try:
         conn.request("POST" if form else "GET", path, urlencode(form) if form else None, headers)
         response = conn.getresponse()
+        if response.status != 200:
+            log.warning("Penguin GitHub %s HTTP %d", "authorization" if form else "read", response.status)
         if response.status in (401, 403, 404):
             raise HTTPException(403, "Check your GitHub installation and permissions, then sign in again.")
         if response.status == 200:
@@ -139,6 +143,7 @@ def finish(request: Request, state: str = "", code: str = ""):
         response = sessions.create_session(db, user, request, personal=True)
         sid = db.execute("SELECT id FROM web_sessions WHERE rowid=last_insert_rowid()").fetchone()[0]
     remember(sid, token)
+    log.info("Penguin GitHub sign-in complete")
     # End the cross-site redirect chain before using the Strict session cookie.
     page = HTMLResponse(f'<meta http-equiv="refresh" content="0;url={WORKSPACE}">'
                         f'<a href="{WORKSPACE}">Continue to Penguin</a>')
@@ -163,6 +168,7 @@ def installations(request: Request, page: int = 1):
         return {"connected": False}
     cfg, token = context(request)
     data = fetch(f"/user/installations?per_page=100&page={max(page,1)}", token)
+    log.info("Penguin GitHub installations %s", "visible" if data["installations"] else "empty")
     return {"connected": True, "install": f"https://github.com/apps/{cfg['slug']}/installations/new",
             "more": page * 100 < data["total_count"],
             "accounts": [{"id": a["id"], "login": a["account"]["login"]} for a in data["installations"]]}
@@ -178,6 +184,7 @@ def repositories_for(token, installation, page):
 def repositories(request: Request, installation: int, page: int = 1):
     _, token = context(request)
     data = repositories_for(token, installation, page)
+    log.info("Penguin GitHub repositories %s", "visible" if data["repositories"] else "empty")
     return {"more": page * 100 < data["total_count"], "repos": [
         {"id": r["id"], "name": r["full_name"], "branch": r["default_branch"]} for r in data["repositories"]]}
 
@@ -192,6 +199,7 @@ def evidence(request: Request, installation: int, repo: int, page: int = 1):
     name, branch = selected["full_name"], selected["default_branch"]
     query = urlencode({"branch": branch, "per_page": 30})
     runs = fetch(f"/repos/{name}/actions/runs?{query}", token)["workflow_runs"]
+    log.info("Penguin GitHub workflow response %s", "received" if runs else "empty")
     return {"name": name, "branch": branch, "runs": [
         {k: row[k] for k in ("id", "name", "workflow_id", "head_sha", "created_at", "status", "conclusion")}
         for row in runs if row["head_branch"] == branch and row["head_repository"]

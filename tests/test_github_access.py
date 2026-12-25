@@ -51,8 +51,20 @@ class GitHubAccess(TestCase):
             first = db.execute("SELECT name FROM github_users WHERE uid=7").fetchone()[0]
             self.assertEqual(db.execute("SELECT repos FROM scopes WHERE name=?", (first,)).fetchone()[0], "[]")
         self.assertEqual(self.client.get(self.base).status_code, 404)
+        with patch.object(gh, "fetch", return_value={"total_count":0, "installations":[]}):
+            empty = self.client.get(self.prefix+"installations").json()
+            self.assertTrue(empty["connected"])
+            self.assertEqual(empty["accounts"], [])
+            self.assertEqual(empty["install"], "https://github.com/apps/penguin/installations/new")
+        with patch.object(gh, "fetch", return_value={"total_count":1, "installations":[
+                {"id":12,"account":{"login":"team"}}]}):
+            self.assertEqual(self.client.get(self.prefix+"installations").json()["accounts"],
+                             [{"id":12, "login":"team"}])
         url = self.prefix+"evidence?installation=12&repo=3"
         repo = {"repositories":[{"id":3,"full_name":"team/demo","default_branch":"main"}]}
+        with patch.object(gh, "fetch", return_value=dict(repo, total_count=1)):
+            result = self.client.get(self.prefix+"repositories?installation=12").json()
+            self.assertEqual(result["repos"], [{"id":3, "name":"team/demo", "branch":"main"}])
         with patch.object(gh, "fetch", side_effect=[repo, {"workflow_runs":[]}]) as fetch:
             self.assertEqual(self.client.get(url).json()["runs"], [])
             self.assertIn("/repos/team/demo/actions/runs?", fetch.call_args.args[0])
