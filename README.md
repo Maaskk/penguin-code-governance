@@ -4,7 +4,7 @@
 
 Quand deux analyseurs signalent la même ligne avec des niveaux de gravité différents, quelle priorité retenir ? Penguin conserve les observations d’origine, les regroupe pour la revue et relie la décision humaine à une révision Git. Le rapport indique les éléments disponibles pour évaluer une exigence OWASP ASVS.
 
-[Scénario de soutenance](docs/release/PRESENTATION-24.md) · [Guide du code](docs/README.md) · [Interface React](frontend/README.md) · [Protocole expérimental](docs/release/BLIND-EVALUATION.md)
+[Application · accès équipe](https://audit.appsec-review.tech/) · [Scénario de soutenance](docs/release/PRESENTATION-24.md) · [Guide du code](docs/README.md) · [Interface React](frontend/README.md) · [Protocole expérimental](docs/release/BLIND-EVALUATION.md)
 
 ![Vue d’ensemble de Penguin avec les dossiers à traiter et leur état](docs/frontend/screenshots/overview.png)
 
