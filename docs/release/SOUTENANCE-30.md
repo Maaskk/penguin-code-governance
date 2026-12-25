@@ -18,6 +18,10 @@ Avant de projeter, ouvrir [Penguin](https://audit.appsec-review.tech/?compare), 
 | 20–22 | Ensemble | Ouvrir le [guide du code](https://github.com/Maaskk/penguin-code-governance/blob/main/docs/README.md). Conclure en distinguant exécution, couverture et décision. « Notre résultat est une décision traçable, avec les désaccords et les incertitudes qui restent à examiner. » |
 | 22–30 | Ensemble | Questions et retour aux fichiers de preuve. Si le jury demande un second essai, changer la décision du cas préparé et comparer les deux reçus. |
 
+## Si le jury propose un autre projet
+
+Pendant les deux minutes de visite du code, ouvrir [Repositories](https://audit.appsec-review.tech/workspace/app/repositories), sélectionner un petit dossier autorisé et choisir **Start audit**. Expliquer les quatre contrôles de structure. Montrer un élément manquant, différer la décision, demander une suggestion à Qwen et exporter le rapport. Le modèle reçoit les catégories de résultat et de décision. La suggestion ne prouve pas qu’un test a été exécuté. Pour le SAST, revenir aux fichiers SARIF et aux traces de la démonstration Java.
+
 ## Deux reçus CodeQL à distinguer
 
 - [Suite hébergée de 13 contrôles](https://github.com/Maaskk/penguin-code-governance/actions/runs/49189785418). Les 13 reçus sont complets sur leurs entrées respectives. CodeQL a traité [app/java à la révision 51a3512](https://github.com/Maaskk/penguin-code-governance/tree/51a3512f2186670aaece82859f79c2b788081aa9/app/java). Le reçu indique zéro observation et zéro diagnostic. ZAP a analysé une réponse enregistrée, avec zéro requête de scanner.

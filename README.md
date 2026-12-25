@@ -12,6 +12,10 @@ Quand deux analyseurs signalent la même ligne avec des niveaux de gravité diff
 
 ## Essayer Penguin
 
+### Examiner un projet
+
+Dans [Repositories](https://audit.appsec-review.tech/workspace/app/repositories), choisir un dossier local puis **Start audit**. Penguin vérifie les chemins du projet et prépare une revue exportable. Le [parcours GitHub](docs/release/GITHUB-ACCESS.md) permet de consulter les exécutions CI existantes après installation de la GitHub App. Ces deux parcours restent distincts du scénario SAST.
+
 ### Comparer deux rapports dans le navigateur
 
 Sur la page d’accueil, choisir **Compare SARIF files**, sélectionner les exports [Semgrep](docs/research/r0/head-semgrep.sarif) et [PMD](docs/research/r0/head-pmd.sarif) du même échantillon OWASP, puis choisir **Compare reports**. Le navigateur recalcule les groupes à chaque import. Les fichiers restent sur le poste.
