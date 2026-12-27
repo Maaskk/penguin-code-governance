@@ -6,7 +6,10 @@ test("folder reviews describe file presence and execution limits", () => {
   assert.match(reviewSummary("folder", "passed"), /matching file paths/);
   assert.match(reviewSummary("folder", "incomplete"), /paths were missing/);
   for (const outcome of ["passed", "incomplete"]) {
-    assert.match(reviewSummary("folder", outcome), /ran no project tests or scanners/);
+    assert.match(
+      reviewSummary("folder", outcome),
+      /ran no project tests or scanners/,
+    );
   }
 });
 

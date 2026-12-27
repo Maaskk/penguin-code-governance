@@ -1,0 +1,3 @@
+frontend/src/** text eol=lf
+frontend/tests/** text eol=lf
+*.sarif text eol=lf
