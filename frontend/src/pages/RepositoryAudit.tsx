@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { post, request, useResource } from "../lib/api";
+import { reviewSummary } from "../lib/reviewSummary";
 import { contractError } from "../lib/operationApi";
 import "./repository-audit.css";
 
@@ -119,16 +120,6 @@ function outcome(rows: Check[]) {
   if (rows.some((r) => r.status === "failed")) return "failed";
   return rows.some((r) => r.status === "incomplete") ? "incomplete" : "passed";
 }
-const explanations = {
-  empty:
-    "No matching workflow runs were returned. Check the default branch and workflow permissions.",
-  incomplete:
-    "Some evidence is missing or unfinished. Verify the items below before deciding.",
-  failed:
-    "At least one workflow failed. Review its log and repeat the relevant test after the fix.",
-  passed:
-    "All listed checks passed within this scope. Review coverage before accepting.",
-};
 function Review({ report }: { report: Report }) {
   const [decision, setDecision] = useState("open");
   const [note, setNote] = useState("");
@@ -136,6 +127,7 @@ function Review({ report }: { report: Report }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const concern = outcome(report.checks);
+  const summary = reviewSummary(report.source, concern);
   async function suggest() {
     setBusy(true);
     setError("");
@@ -154,7 +146,7 @@ function Review({ report }: { report: Report }) {
     const data = {
       ...report,
       concern,
-      summary: explanations[concern],
+      summary,
       decision,
       note,
       advice: advice
@@ -174,7 +166,7 @@ function Review({ report }: { report: Report }) {
       <h3>
         {report.name} · {report.revision}
       </h3>
-      <p>{explanations[concern]}</p>
+      <p>{summary}</p>
       {report.checks.map((r, i) => (
         <div className="ra-row" key={i}>
           <strong>{r.name}</strong>

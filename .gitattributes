@@ -1,0 +1,4 @@
+frontend/src/** text=auto eol=lf
+frontend/tests/** text=auto eol=lf
+*.sarif text eol=lf
+*.png binary

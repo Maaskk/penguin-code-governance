@@ -37,6 +37,8 @@ python3.12 -m venv .venv-frontend
 .venv-frontend/bin/python frontend/scripts/dev_backend.py --port 8765 [--state EMPTY_DIR]
 ```
 
+Run this worker-backed fixture under Linux or WSL with Linux Python. Native Windows Python lacks the POSIX file lock used by the worker. The Academic V1 frontend fixture acceptance workflow runs the same journey on Ubuntu.
+
 It prints the state directory. `<state>/credentials.json` (mode 0600) holds one generated test password for these accounts: `dev-reviewer`, `dev-lead` and `dev-publisher` (reviewers; `dev-publisher` is the engine publisher), `dev-viewer` (read-only), `dev-scoped` (viewer limited to `example/payments-service`) and `dev-empty` (viewer with an empty scope). Set `DEV_WORKSPACE_PASSWORD` to choose the password. Never point the script at a production database, real reports or a hosted model.
 
 ## Browser acceptance journey
