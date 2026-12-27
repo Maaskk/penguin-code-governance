@@ -1,82 +1,130 @@
-# Penguin
+# Penguin - Projet 24
 
-**Revue de code et arbitrage multi-outils** · Projet 24 · Université Hassan II de Casablanca
+## Audit de conformité et arbitrage multi-analyseurs
 
-Quand deux analyseurs signalent la même ligne avec des niveaux de gravité différents, quelle priorité retenir ? Penguin conserve les observations d’origine, les regroupe pour la revue et relie la décision humaine à une révision Git. Le rapport indique les éléments disponibles pour évaluer une exigence OWASP ASVS.
+Université Hassan II de Casablanca
+Faculté des Sciences Ben M'Sick
+Master Data Science et Big Data
 
-[Application · accès équipe](https://audit.appsec-review.tech/) · [Scénario de soutenance](docs/release/PRESENTATION-24.md) · [Guide du code](docs/README.md) · [Interface React](frontend/README.md) · [Protocole expérimental](docs/release/BLIND-EVALUATION.md)
+Réalisé par :
+- ASHAD Ossama
+- EL HADDAJI Hamza
 
-![Vue d’ensemble de Penguin avec les dossiers à traiter et leur état](docs/frontend/screenshots/overview.png)
+Encadré par Pr. Yman Chemlal.
 
-*Capture de l’interface React sur un espace local de démonstration. Les données proviennent de cas pédagogiques et du benchmark public.*
+## Présentation
 
-## Essayer Penguin
+Penguin est une plateforme de revue de code
+et d'arbitrage des résultats d'analyse statique.
+Elle conserve les preuves originales, identifie
+les divergences et accompagne la décision humaine.
 
-### Examiner un projet
+Application : https://audit.appsec-review.tech/
 
-Dans [Repositories](https://audit.appsec-review.tech/workspace/app/repositories), choisir un dossier local puis **Start audit**. Penguin vérifie les chemins du projet et prépare une revue exportable. Le [parcours GitHub](docs/release/GITHUB-ACCESS.md) permet de consulter les exécutions CI existantes après installation de la GitHub App. Ces deux parcours restent distincts du scénario SAST.
+L'accès à la démonstration hébergée nécessite
+une autorisation Cloudflare Access.
 
-### Comparer deux rapports dans le navigateur
+![Accueil](docs/frontend/final/home.png)
 
-Sur la page d’accueil, choisir **Compare SARIF files**, sélectionner les exports [Semgrep](docs/research/r0/head-semgrep.sarif) et [PMD](docs/research/r0/head-pmd.sarif) du même échantillon OWASP, puis choisir **Compare reports**. Le navigateur recalcule les groupes à chaque import. Les fichiers restent sur le poste.
+## Fonctionnalités
 
-| Entrée | Observations | Emplacements | Divergences de niveau |
-| --- | ---: | ---: | ---: |
-| Semgrep et PMD | 50 | 42 | 8 |
-| PMD seul | 8 | 8 | 0 |
+- Analyse des preuves associées à une révision Git.
+- Comparaison des rapports SARIF.
+- Arbitrage entre analyseurs statiques.
+- Revue des dépôts GitHub publics.
+- Consultation des exécutions GitHub Actions.
+- Analyse locale de la structure d'un projet.
+- Assistance par quatre rôles spécialisés.
+- Proposition ASVS et validation humaine.
+- Export JSON des preuves et décisions.
 
-Le comparateur rapproche les premières localisations par chemin et ligne. Une ligne commune peut contenir plusieurs problèmes. La comparaison avec PMD seul illustre l’effet de la couverture sur les divergences visibles.
+![Parcours](docs/frontend/final/guide.png)
 
-### Rejouer la revue sur un dépôt Git local
+## Revue d'un projet GitHub
 
-Depuis la racine du dépôt, avec Python 3.12 et Git, installer les dépendances puis lancer le parcours pédagogique.
+1. Sélectionner un dépôt dans Repositories.
+2. Cliquer sur Run project checks.
+3. Examiner les résultats et les preuves.
+4. Cliquer sur Run AI agents si souhaité.
+5. Examiner les recommandations.
+6. Exporter le résultat.
 
-```bash
-python3.12 -m venv .venv
-source .venv/bin/activate
-python -m pip install -r requirements-release.txt
-python -m benchmark.rc_guided_demo --fixture java --decision deferred --export ../penguin-reviews
-```
+![Revue](docs/frontend/final/project-review.png)
 
-Chaque exécution produit un dépôt Git dans `repository/` et une décision dans `review.json`, sous un nouveau dossier. Remplacer `java` par `python` pour changer de cas. Le worker traite deux observations rédigées pour le cours et vérifie les droits du réviseur. Le reçu indique le nombre d’exécutions de scanners et d’appels au modèle, tous deux à zéro dans ce parcours hors ligne.
+## Arbitrage SAST
 
-Avec Docker et les deux images locales, remplacer `--fixture java` par `--fixture console` pour exécuter Semgrep et PMD sur un exemple Java généré. Ce contrôle de style produit deux rapports SARIF et une revue commune. Voir le [scénario en direct](docs/release/PRESENTATION-24.md).
+Le scénario Live Java compare Semgrep et CodeQL
+sur un exemple pédagogique contrôlé.
 
-Pour une [revue assistée par Qwen](docs/release/PRESENTATION-24.md), ajouter `--advisor`. Le modèle choisit les éléments à consulter puis une question de suivi. Les deux appels figurent dans `advisor.calls` lorsque la revue aboutit.
+Les quatre rôles sont :
 
-## Suivre une revue
+1. Lanceur-Analyseurs.
+2. Déduplicateur.
+3. Évaluateur-Sévérité.
+4. Rédacteur-ASVS.
 
-| Étape | Travail effectué | Code |
-| --- | --- | --- |
-| Collecter | Consigner la révision, les outils et les résultats disponibles | [Worker](deploy/audit_worker.py) |
-| Rapprocher | Conserver les preuves et repérer les doublons possibles | [Regroupement](app/agents.py) |
-| Évaluer | Comparer les niveaux et signaler les désaccords | [Priorité](app/agents.py) · [Niveaux SARIF](app/sarif_levels.py) |
-| Rapporter | Documenter la référence ASVS, les incertitudes et la décision | [Rapport](app/agents.py) · [Historique](deploy/store.py) |
+Les choix du modèle Qwen sont encadrés par
+le code. La décision finale reste humaine.
 
-![Rapport d’une pull request pédagogique avec une couverture partielle et les dossiers de revue](docs/frontend/screenshots/review.png)
+![Arbitrage](docs/frontend/final/arbitration.png)
 
-Dans cet exemple, deux outils ont terminé et le troisième a fourni des données incomplètes. L’onglet **Coverage** permet de vérifier ce point avant de conclure.
+## Architecture
 
-## Architecture et outils
+- Frontend : React, TypeScript, Vite.
+- Backend : Python, FastAPI, SQLite.
+- Analyse : Semgrep, CodeQL, PMD et Bandit
+  selon le scénario et le profil autorisé.
+- Intelligence : agents spécialisés et Qwen.
+- Intégration : GitHub App et GitHub Actions.
+- Déploiement : Docker et Cloudflare Access.
 
-- **Interface** — React, TypeScript, Vite et CSS. Les modèles HTML servent aux rapports autonomes et à l’interface de secours.
-- **Application** — Python, FastAPI, SQLite, worker de traitement et contrôles d’accès par dépôt.
-- **Analyse** — Semgrep, PMD et Bandit selon le profil autorisé. Le [workflow CodeQL](.github/workflows/public-codeql.yml) concerne le périmètre public prévu. Les contrôles GitHub lancés depuis l’application exigent un opérateur et un accès Actions configuré.
-- **Évaluation** — [OWASP Benchmark](docs/research/r0/evaluation.json) et [Juliet](docs/research/juliet-digest-followup.md) utilisent des cohortes distinctes. Les résultats de développement restent spécifiques à ces échantillons.
+![Workflow](docs/frontend/final/workflow.png)
 
-## Développement et tests
+## Évaluation
 
-Les instructions de compilation et de démarrage avec des données de démonstration figurent dans le [guide frontend](frontend/README.md). Pour les tests locaux, utiliser l’environnement Python ci-dessus, Node.js 24 et pnpm 11.
+Les rapports OWASP Benchmark et Juliet
+permettent d'étudier les divergences,
+la couverture et les performances.
 
-```bash
-pnpm install --frozen-lockfile
-pnpm --dir frontend install --frozen-lockfile
-pnpm test
-pnpm --dir frontend test
-pnpm --dir frontend run lint
-APPSEC_HOSTED_OPT_IN=no python -m unittest discover -s tests
-```
+Le scénario Java hébergé exécute des contrôles
+fixes. Les résultats historiques des benchmarks
+ne constituent pas de nouvelles exécutions.
 
-Certaines suites utilisent un [environnement MCP isolé](.github/workflows/rc-backend-regression.yml) ou une image Docker précise. Le [tableau de bord historique](demo/index.html) reste consultable après téléchargement du dépôt.
+## Installation et reproduction
 
-**Équipe Penguin** · Ossama Ashad et Hamza Elhaddaji
+Prérequis : Python 3.12, Git, Node.js 24
+et pnpm 11.25.0.
+
+Consulter les guides suivants :
+
+- [Installation](docs/release/INSTALL.md)
+- [Guide frontend](frontend/README.md)
+- [Guide du code](docs/README.md)
+- [Version web](docs/release/PROJECT-24-WEB.md)
+- [Les 24 outils](docs/release/OUTILS-24.md)
+- [Soutenance](docs/release/SOUTENANCE-30.md)
+- [Évaluation](docs/release/BLIND-EVALUATION.md)
+
+## Tests de la version académique
+
+- Frontend : 41 tests réussis.
+- Revue de projet : 18 tests réussis.
+- Arbitrage console : 1 test réussi.
+- Compilation TypeScript réussie.
+- Build de production réussi.
+
+Ces résultats correspondent à la version
+applicative validée le 27 décembre 2026.
+
+## Limites
+
+La revue d'un dépôt public ne constitue pas
+une analyse SAST exhaustive de son code.
+
+Les services hébergés, les bases CodeQL
+préconstruites et les poids du modèle ne
+sont pas inclus dans l'archive source.
+
+Les propositions ASVS ne constituent pas
+une certification de conformité.
+
