@@ -1,4 +1,6 @@
 const PATHS = {
+  folder: "M3 7V5a1 1 0 011-1h5l3 3h8a1 1 0 011 1v11H3z M3 10h18",
+  refresh: "M20 10a8 8 0 00-14-4l-3 4m0-6v6h6 M4 14a8 8 0 0014 4l3-4m0 6v-6h-6",
   home: "M4 11l8-7 8 7v9h-5v-6H9v6H4z",
   inbox: "M4 13l2.5-8h11L20 13v6H4z M4 13h5l1 2h4l1-2h5",
   repo: "M6 3h11a1 1 0 0 1 1 1v13H7a2 2 0 0 0-2 2V5a2 2 0 0 1 1-2z M5 19a2 2 0 0 0 2 2h11v-4 M9 7h5",

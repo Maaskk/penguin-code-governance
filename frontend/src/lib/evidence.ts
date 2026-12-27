@@ -1,4 +1,5 @@
 export type Observation = {
+  reportSha256?: string;
   tool: string;
   rule: string;
   level: string;
@@ -149,4 +150,115 @@ export function groupEvidence(items: Observation[]): Group[] {
   return [...groups.values()].sort(
     (a, b) => Number(b.disagreement) - Number(a.disagreement),
   );
+}
+
+export type Decision = {
+  identity: "unresolved" | "same" | "separate";
+  outcome: "pending" | "accepted" | "dismissed" | "deferred";
+  priority: string;
+  reviewer: string;
+  reason: string;
+  applicability: "unknown" | "candidate" | "out-of-scope";
+  requirement: string;
+  citation: string;
+};
+
+export const pendingDecision: Decision = {
+  identity: "unresolved",
+  outcome: "pending",
+  priority: "",
+  reviewer: "",
+  reason: "",
+  applicability: "unknown",
+  requirement: "",
+  citation: "",
+};
+
+export function recommend(group: Group) {
+  const levels = ["error", "warning", "note"];
+  const ratings = new Set(group.items.map((row) => row.level));
+  const priority = levels.find((level) => ratings.has(level));
+  const repeated =
+    new Set(group.items.map((row) => row.tool.toLowerCase())).size !==
+    group.items.length;
+  const unresolved = [...ratings].some((level) => !levels.includes(level));
+  let explanation = "The recorded levels agree.";
+  if (ratings.size > 1)
+    explanation =
+      "The levels differ. Penguin keeps the highest reported level for triage.";
+  if (group.items.length === 1)
+    explanation = "Only one observation is available at this location.";
+  if (unresolved)
+    explanation += " A missing or unranked level requires review.";
+  if (repeated)
+    explanation +=
+      " One tool reported this line more than once. Check each observation separately.";
+  return { priority: priority ?? "unrated", explanation, repeated, unresolved };
+}
+
+export function reviewRecord(
+  group: Group,
+  decision: Decision,
+  incomplete: boolean,
+) {
+  const recommendation = recommend(group);
+  const missing: string[] = [];
+  const input = { ...decision };
+  for (const key of ["reviewer", "reason", "requirement", "citation"] as const)
+    input[key] = input[key].trim();
+  if (input.applicability !== "candidate") {
+    input.requirement = "";
+    input.citation = "";
+  } else {
+    if (!/^v\d+\.\d+\.\d+-\d+\.\d+\.\d+$/i.test(input.requirement))
+      missing.push("Enter a versioned ASVS reference such as v5.0.0-11.4.1.");
+    if (!input.citation)
+      missing.push("Cite the evidence for the proposed requirement.");
+  }
+  if (input.outcome !== "pending") {
+    if (!input.reviewer || !input.reason)
+      missing.push("Add the reviewer name and the reason for the decision.");
+    if (input.outcome !== "deferred") {
+      if (incomplete)
+        missing.push("Resolve incomplete coverage or defer the case.");
+      if (group.items.length > 1 && input.identity !== "same")
+        missing.push(
+          "Verify that the observations refer to the same issue or defer the location.",
+        );
+      if (!input.priority) missing.push("Select the reviewed priority.");
+      if (input.applicability === "unknown")
+        missing.push("Record ASVS applicability or defer the case.");
+    }
+  }
+  return {
+    recommendation,
+    reviewer: input,
+    missing,
+    archivedAssessment: courseMapping(group),
+  };
+}
+
+// Restrict this archived course annotation to the exact two admitted reports.
+const courseRecord = {
+  reference: "v5.0.0-11.4.1",
+  source:
+    "https://github.com/OWASP/ASVS/blob/5cf9b032440be53ce345ab3c130fda46ba1ce7a2/5.0/en/0x20-V11-Cryptography.md#L66",
+  receipt: "c0510f9b70e0148cafbd2f17dda7b54028c173c48760d93a8695e5333c97777c",
+  inputs: [
+    "651f13881b4c8bc7e448ef37d000e368ee728fd3b6ca415e36a07a8a859d41de",
+    "fa81c7c8d6424cfd7b2ec86361cfd516eea6c70a60a2c4306214ab2eeb2c39b4",
+  ],
+};
+
+export function courseMapping(group: Group) {
+  if (!group.disagreement || group.items.length !== courseRecord.inputs.length)
+    return null;
+  const sources = new Set(group.items.map((item) => item.reportSha256));
+  if (!courseRecord.inputs.every((hash) => sources.has(hash))) return null;
+  return {
+    ...courseRecord,
+    status: "insufficient_evidence",
+    question:
+      "What evidence shows that this requirement applies to the observed behavior?",
+  };
 }

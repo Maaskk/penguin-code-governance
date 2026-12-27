@@ -12,13 +12,6 @@ import { contractError, runContract, useContract } from "../lib/operationApi";
 import { Icon } from "../ui/icons";
 import { useTitle } from "../Shell";
 
-const AUTH_STAGES = [
-  ["A1", "Collect", "Read scanner receipts"],
-  ["A2", "Correlate", "Group exact matches"],
-  ["A3", "Investigate", "Review supporting evidence"],
-  ["A4", "Report", "Hand off for human review"],
-] as const;
-
 function AuthLayout({
   title,
   lede,
@@ -36,7 +29,7 @@ function AuthLayout({
       <main className="auth-pane" id="content">
         <a className="auth-brand" href="/" aria-label="Penguin AppSec home">
           <span className="brand-mark" aria-hidden="true">
-            §
+            <Icon name="policy" size={21} />
           </span>
           <span>Penguin AppSec</span>
         </a>
@@ -47,26 +40,21 @@ function AuthLayout({
         </div>
         <footer className="auth-foot small muted">
           {foot}
-          <a href="/">Public home</a>
+          <a href="/">Back to home</a>
         </footer>
       </main>
-      <aside className="auth-art" aria-label="Review workflow">
-        <div className="auth-art-content">
-          <span className="auth-art-label">Scope → evidence → decision</span>
-          <h2>Keep every security decision connected to evidence.</h2>
+      <aside className="auth-art" aria-label="About Penguin">
+        <div className="polar-caption">
+          <span>Penguin AppSec</span>
+          <h2>
+            Code review,
+            <br />
+            from both sides.
+          </h2>
           <p>
-            Reviews stay tied to an approved revision, recorded scanner
-            receipts, and a human decision.
+            See where scanners disagree and record the evidence behind your
+            decision.
           </p>
-          <ol className="auth-stage-list">
-            {AUTH_STAGES.map(([code, name, detail]) => (
-              <li key={code}>
-                <span>{code}</span>
-                <strong>{name}</strong>
-                <small>{detail}</small>
-              </li>
-            ))}
-          </ol>
         </div>
       </aside>
     </div>
@@ -187,11 +175,11 @@ export function Login() {
   }
   return (
     <AuthLayout
-      title="Sign in"
-      lede="Sign in to your workspace to check dependencies or review your assigned repositories."
+      title="Welcome back"
+      lede="Sign in to your Penguin workspace."
       foot={<Link to="/forgot-password">Forgot password?</Link>}
     >
-      <GithubLogin />
+      <GithubLogin divider />
       {expired && (
         <div className="auth-banner warn" role="status">
           Your session ended. Sign in again to continue.
@@ -205,6 +193,7 @@ export function Login() {
               value={user}
               onChange={(e) => setUser(e.target.value)}
               autoComplete="username"
+              spellCheck={false}
               required
               autoFocus
             />
@@ -272,7 +261,7 @@ export function SignUp() {
       lede="Start a private workspace and check dependencies from your own repository."
       foot={<Link to="/login">Sign in</Link>}
     >
-      <GithubLogin />
+      <GithubLogin divider />
       {status.loading && (
         <p role="status">Checking registration availability…</p>
       )}
@@ -291,6 +280,7 @@ export function SignUp() {
               <input
                 id={id}
                 autoComplete="username"
+                spellCheck={false}
                 required
                 pattern={String.raw`[a-zA-Z][a-zA-Z0-9_\-]{2,29}`}
                 value={user}

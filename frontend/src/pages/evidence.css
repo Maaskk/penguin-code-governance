@@ -93,3 +93,38 @@
     font-size: 0.8rem;
   }
 }
+.case-decision {
+  border-top: 1px solid var(--border);
+  margin-top: 1rem;
+  padding-top: 1rem;
+}
+.case-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  gap: 0 1rem;
+}
+.case-decision select,
+.case-decision input {
+  display: block;
+  width: 100%;
+  min-height: 2.75rem;
+  margin-top: 0.5rem;
+  padding: 0.55rem;
+  background: var(--panel);
+  color: var(--text);
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+}
+
+.case-decision aside {
+  padding: 0.85rem;
+  border-left: 3px solid var(--accent);
+  background: var(--accent-soft);
+}
+.case-decision a {
+  color: var(--accent);
+  text-decoration: underline;
+}
+.case-decision small {
+  overflow-wrap: anywhere;
+}

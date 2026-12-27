@@ -86,10 +86,6 @@
 .new-audit {
   text-decoration: none;
 }
-.new-audit.active {
-  pointer-events: none;
-  opacity: 0.75;
-}
 
 /* Stepper / wizard */
 .stepper {

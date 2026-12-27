@@ -125,51 +125,6 @@ export function Home() {
         pending={stats?.pending.length}
         mine={stats?.mine.filter((r) => r.status !== "reviewed").length}
       />
-      <section className="home-guide" aria-labelledby="home-guide-title">
-        <div className="home-guide-intro">
-          <span className="home-guide-kicker">
-            A clear path through each review
-          </span>
-          <h2 id="home-guide-title">From approved scope to evidence</h2>
-          <p>
-            Every audit stays tied to an approved revision pair. Nothing runs
-            until a reviewer checks eligibility and confirms consent.
-          </p>
-          <Link className="button primary" to="/audits/new">
-            <Icon name="scan" size={14} /> Start a new audit
-          </Link>
-        </div>
-        <ol className="home-guide-steps">
-          <li>
-            <span>1</span>
-            <div>
-              <strong>Select scope</strong>
-              <small>Choose an approved base and head</small>
-            </div>
-          </li>
-          <li>
-            <span>2</span>
-            <div>
-              <strong>Check eligibility</strong>
-              <small>Check the selected scanner and worker</small>
-            </div>
-          </li>
-          <li>
-            <span>3</span>
-            <div>
-              <strong>Confirm and run</strong>
-              <small>Review consent, then queue the audit</small>
-            </div>
-          </li>
-          <li>
-            <span>4</span>
-            <div>
-              <strong>Inspect evidence</strong>
-              <small>Read scanner receipts and four stages</small>
-            </div>
-          </li>
-        </ol>
-      </section>
       <div className="kpis">
         <Kpi
           icon="alert"
@@ -198,6 +153,32 @@ export function Home() {
         <ProgressKpi reviewed={stats?.life.reviewed} total={items?.length} />
       </div>
 
+      <nav className="polar-shortcuts" aria-label="Review shortcuts">
+        <Link to="/repositories">
+          <Icon name="repo" size={22} />
+          <div>
+            <strong>Check a repository</strong>
+            <small>Public GitHub, Actions or a local folder</small>
+          </div>
+          <Icon name="chevron" size={16} />
+        </Link>
+        <a href="/?compare">
+          <Icon name="layers" size={22} />
+          <div>
+            <strong>Compare reports</strong>
+            <small>Review saved SARIF files in this browser</small>
+          </div>
+          <Icon name="external" size={16} />
+        </a>
+        <Link to="/reports">
+          <Icon name="report" size={22} />
+          <div>
+            <strong>Review decisions</strong>
+            <small>Open saved reports and ASVS proposals</small>
+          </div>
+          <Icon name="chevron" size={16} />
+        </Link>
+      </nav>
       <div className="ov-grid">
         <section className="ov-card ov-span-7" aria-labelledby="repos-h">
           <header className="ov-head">
@@ -287,43 +268,38 @@ function Hero({
     <section className="hero" aria-labelledby="hero-h">
       <div className="hero-copy">
         <span className="hero-eyebrow">
-          <span className="pulse" aria-hidden="true" /> Security review
-          workspace · authorized repositories
+          <Icon name="home" size={15} /> Workspace overview
         </span>
         <h1 id="hero-h">
           {!ready ? (
             "Loading your workspace…"
           ) : pending ? (
             <>
-              <span className="hero-number">{pending}</span> findings are ready
-              for human review
+              <span className="hero-number">{pending}</span>{" "}
+              {pending === 1 ? "finding needs" : "findings need"} review
             </>
           ) : total ? (
-            "All current investigations have a human decision"
+            "All cases reviewed"
           ) : (
-            "Welcome to your review workspace"
+            "Welcome to Penguin"
           )}
         </h1>
         {ready && (
           <p className="hero-sub">
-            {life.reviewed} of {total} investigations decided ·{" "}
-            {life.awaiting_evidence} blocked on evidence · {life.investigating}{" "}
-            in progress
-            {user && (
-              <>
-                {" "}
-                · signed in as <strong>{user}</strong> (
-                {reviewer ? "reviewer" : "viewer"})
-              </>
-            )}
+            {life.reviewed} of {total} reviewed · {life.awaiting_evidence}{" "}
+            waiting for evidence · {life.investigating} in progress
           </p>
         )}
         <div className="hero-actions">
-          <Link className="hero-btn primary" to="/audits/new">
-            <Icon name="scan" size={14} /> Start a new audit
+          <Link className="hero-btn primary" to="/repositories">
+            <Icon name="repo" size={14} />
+            Review my project
+          </Link>
+          <Link className="hero-btn" to="/agents?audit=1">
+            <Icon name="scan" size={14} /> SAST audit
           </Link>
           <Link className="hero-btn" to="/inbox?status=open">
-            Review open findings <Icon name="chevron" size={14} />
+            Open review inbox <Icon name="chevron" size={14} />
           </Link>
           {mine ? (
             <Link className="hero-btn" to="/inbox?owner=me">

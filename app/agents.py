@@ -9,6 +9,7 @@ else:
     from vulnerability_metadata import summarize
 
 FAMILIES = {("semgrep", "classroom-console"): "console-output", ("pmd", "SystemPrintln"): "console-output",
+            ("codeql", "java/penguin-classroom-console"): "console-output",
             ("bandit", "B101"): "assert-check", ("semgrep", "review-python-assert"): "assert-check",
             ("bandit", "B324"): "hash-policy", ("semgrep", "review-md5"): "hash-policy",
             ("semgrep", "weak-java-digest"): "hash-policy", ("pmd", "WeakDigestLiteral"): "hash-policy"}

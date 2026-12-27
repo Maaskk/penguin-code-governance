@@ -14,70 +14,69 @@ const stages: {
   rows: [string, string][];
 }[] = [
   {
-    name: "Collect",
+    name: "Choose",
+    icon: "repo",
+    headline: "Start with your own project.",
+    description:
+      "Paste a public GitHub URL. For private code, choose a local folder or import existing reports.",
+    rows: [
+      ["Public", "GitHub link"],
+      ["Private", "Folder on your computer"],
+      ["Tool reports", "Two SARIF files"],
+    ],
+  },
+  {
+    name: "Check",
     icon: "scan",
-    headline: "Scan an approved revision pair.",
+    headline: "See what the tools actually checked.",
     description:
-      "Preview which scanners can run, confirm scope, and save their receipts.",
+      "File checks look for project structure. Imported results show what your analyzers reported. The Java exercise runs two tools on a fixed example.",
     rows: [
-      ["Scope", "Approved repository revisions"],
-      ["Scanners", "PMD + Semgrep"],
-      ["Evidence", "Tool versions and execution receipts"],
+      ["Project", "Files and setup"],
+      ["Reports", "Locations and severity"],
+      ["Live Java", "Semgrep and CodeQL"],
     ],
   },
   {
-    name: "Correlate",
-    icon: "layers",
-    headline: "Group related observations.",
+    name: "Review",
+    icon: "agent",
+    headline: "Follow the AI recommendations.",
     description:
-      "Compare scanner claims about the same code while preserving each tool’s original result.",
+      "Qwen reviews structured evidence in four steps. Check its suggestion against the original results before deciding.",
     rows: [
-      ["Inputs", "Scanner observations"],
-      ["Comparison", "Source location and rule"],
-      ["Output", "Cases for reviewer triage"],
+      ["Project", "Which check needs attention?"],
+      ["Reports", "Where do tools disagree?"],
+      ["Your role", "Verify the evidence"],
     ],
   },
   {
-    name: "Investigate",
-    icon: "search",
-    headline: "Open the code behind a finding.",
-    description:
-      "Read the line at the scanned revision, compare severities, and inspect the evidence for the case.",
-    rows: [
-      ["Source", "Exact revision and reported line"],
-      ["Evidence", "Original scanner claim"],
-      ["Review", "Severity and supporting context"],
-    ],
-  },
-  {
-    name: "Report",
+    name: "Decide",
     icon: "report",
-    headline: "Record the review decision.",
+    headline: "Save a decision you can explain.",
     description:
-      "Keep the decision, coverage and audit trace together so another reviewer can follow your reasoning.",
+      "If evidence is missing, request it. Record what you verified, then export a copy before leaving.",
     rows: [
-      ["Decision", "Recorded by a reviewer"],
-      ["Coverage", "Per-scanner status"],
-      ["Audit trail", "Four inspectable checkpoints"],
+      ["Decision", "Your choice"],
+      ["Notes", "Evidence and open questions"],
+      ["Download", "JSON review"],
     ],
   },
 ];
-
 const coverage = [
   {
+    icon: "repo",
+    title: "Review my project",
+    body: "Check a public repository or a local folder for signs of tests, automation, documentation and dependency files. Project code stays unexecuted.",
+  },
+  {
+    icon: "layers",
+    title: "Compare my tool reports",
+    body: "Choose two SARIF reports from different tools on the same revision. Review each disagreement with Qwen.",
+  },
+  {
     icon: "scan",
-    title: "Code scanning",
-    body: "Run PMD and Semgrep together on approved Java revisions. Use Bandit on approved Python revisions.",
-  },
-  {
-    icon: "deps",
-    title: "Supply chain",
-    body: "Inspect saved CodeQL and SBOM results, plus project records from Dependency-Track.",
-  },
-  {
-    icon: "policy",
-    title: "Evidence and decisions",
-    body: "Inspect audit receipts and verified source. Publish approved findings to DefectDojo.",
+    title: "Try the Java exercise",
+    body: "Run Semgrep and CodeQL on the included Java example. Follow four AI decisions, then make your own.",
   },
 ] satisfies { icon: IconName; title: string; body: string }[];
 
@@ -94,16 +93,19 @@ export function PublicHome() {
         <Brand />
         <nav className="public-nav" aria-label="Main navigation">
           <a href="#how-it-works" className="public-text-link">
-            Workflow
+            How it works
           </a>
           <a href="#coverage" className="public-text-link">
             Coverage
+          </a>
+          <a className="public-text-link" href="/?compare">
+            Compare reports
           </a>
           <a className="public-nav-signin" href={SIGN_IN}>
             Sign in
           </a>
           <a className="public-nav-signup" href={SIGN_UP}>
-            Sign up
+            Create account
           </a>
         </nav>
       </header>
@@ -112,34 +114,48 @@ export function PublicHome() {
           <div className="public-hero-copy">
             <p className="public-kicker">Application security review</p>
             <h1 id="public-title">
-              Scan code.
+              Review your code
               <br />
-              <em>Follow the evidence.</em>
+              <em>step by step.</em>
             </h1>
             <p className="public-lede">
-              Review a project folder, compare scanner reports and export your
-              decision with the supporting evidence.
+              Start with a project or two tool reports. See what was checked,
+              what the AI recommends and what still needs your judgment.
             </p>
             <div className="public-actions">
-              <a className="public-button public-primary" href={SIGN_IN}>
-                Open workspace <Icon name="chevron" size={17} />
+              <a
+                className="public-button public-primary"
+                href="/workspace/app/repositories"
+              >
+                Review my project <Icon name="chevron" size={17} />
               </a>
               <a
                 className="public-button public-secondary"
-                href="/workspace/app/repositories"
+                href="/workspace/app/agents?audit=1&mode=import"
               >
-                Start audit
-              </a>
-              <a className="public-button public-secondary" href="/?compare">
-                Compare SARIF files
+                <Icon name="layers" size={17} /> Compare reports
               </a>
             </div>
             <p className="public-access-note">
-              <Icon name="lock" size={14} /> Private workspace
+              <Icon name="lock" size={14} /> Report files stay in your browser.
+              AI uses selected details.
             </p>
           </div>
-          <WorkflowPreview />
         </section>
+        <div className="public-process">
+          <div className="workflow-description">
+            <p className="public-kicker">Review process</p>
+            <h2>How Penguin works</h2>
+            <p>
+              Choose a stage to see what Penguin records and where your decision
+              comes in.
+            </p>
+            <a className="public-workspace-link" href={SIGN_IN}>
+              Open workspace <Icon name="chevron" size={17} />
+            </a>
+          </div>
+          <WorkflowPreview />
+        </div>
 
         <section
           id="coverage"
@@ -147,10 +163,10 @@ export function PublicHome() {
           aria-labelledby="public-coverage-title"
         >
           <div className="public-section-heading">
-            <h2 id="public-coverage-title">Inspect what ran.</h2>
+            <h2 id="public-coverage-title">What you can review</h2>
             <p>
-              See scanner coverage, execution receipts, and review decisions on
-              the same revision.
+              Follow the same revision from the original tool results to the
+              final report.
             </p>
           </div>
           <ul className="public-coverage-grid">
@@ -180,7 +196,10 @@ export function PublicHome() {
 function Brand() {
   return (
     <a className="public-brand" href="/" aria-label="Penguin AppSec home">
-      <span aria-hidden="true">§</span>Penguin AppSec
+      <span aria-hidden="true">
+        <Icon name="policy" size={22} />
+      </span>
+      Penguin AppSec
     </a>
   );
 }

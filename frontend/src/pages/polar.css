@@ -1,0 +1,727 @@
+/* The dusk palette is shared by the workspace, SARIF viewer and personal tools. */
+:root {
+  --polar-cta: #ffb37e;
+  --polar-ink: #101f33;
+  --polar-muted: #c5d6e8;
+  --polar-pane: #0a1d36;
+}
+:is(.shell, .evidence-page)
+  :is(.button, button, a, input, select, textarea):focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 3px;
+}
+.shell .topbar {
+  background: #06162a;
+  color: #eaf0fc;
+  border-bottom: 1px solid #243a55;
+  box-shadow: none;
+}
+.shell .topbar .brand-mark,
+.topbar .brand .brand-mark {
+  background: #112941;
+  color: #ffb37e;
+  border-color: #3c516a;
+  border-radius: 10px;
+}
+.topbar .brand-text {
+  font-size: 16px;
+  line-height: 1.23;
+  color: #fff;
+  letter-spacing: -0.025em;
+}
+.topbar .brand-text small {
+  font-size: 10.5px;
+  letter-spacing: 0.04em;
+  color: #a8c1da;
+  font-weight: 400;
+}
+.shell .workspace-nav-link,
+.shell .top-nav-group > summary {
+  color: #c1d2e4;
+  font-size: 13px;
+}
+.shell .workspace-nav-link.active,
+.shell .top-nav-group.active > summary {
+  color: #fff;
+  box-shadow: inset 0 -2px var(--polar-cta);
+  background: #172e49;
+}
+.shell .topbar-end :is(.goto, .account, .theme-toggle, .menu-button) {
+  background: #10253c;
+  color: #e1eefc;
+  border-color: #304561;
+}
+.shell .topbar-end :is(.account, .goto, .theme-toggle, .menu-button):hover {
+  background: #1b3551;
+}
+.shell .topbar-end :is(kbd, .role, .account-name) {
+  color: #d2e4fa;
+  border-color: #50627b;
+  background: transparent;
+}
+.shell .topbar-end .avatar {
+  background: #ffc498;
+  color: #13233c;
+}
+.shell .topbar-end .new-audit,
+.overview .hero-btn.primary,
+.overview .hero-btn.primary:hover,
+.repos-page .access-primary,
+.repos-page .access-primary:link {
+  color: #142135;
+  background: #ffb27c;
+  border: 1px solid #ec9b60;
+}
+.shell .topbar-end .new-audit:hover,
+.overview .hero-btn.primary:hover,
+.repos-page .access-primary:hover {
+  color: #0b1930;
+  background: #ffc298;
+  border-color: #ffc298;
+}
+.shell .page {
+  line-height: 1.53;
+}
+.shell .page h1 {
+  letter-spacing: -0.04em;
+}
+.shell
+  :is(
+    .page-header,
+    .section,
+    .ov-card,
+    .kpi,
+    .repo-tile,
+    .audit-entry,
+    .card,
+    .notice,
+    .repo-audit,
+    .list-hero,
+    .run-hero
+  ) {
+  border-radius: 13px;
+}
+.shell .page :is(.kpi, .ov-card, .section, .repo-tile, .int-card) {
+  border-color: var(--border);
+  box-shadow: var(--shadow);
+}
+.shell .page :is(h2, h3) {
+  letter-spacing: -0.026em;
+}
+.shell
+  .page
+  :is(
+    input:not([type="radio"], [type="checkbox"], [type="range"]),
+    textarea,
+    select,
+    .button,
+    button.primary
+  ) {
+  border-radius: 8px;
+}
+.shell .page :is(.search, .panel, .notice, .empty, .filter-bar, .table-wrap) {
+  border-radius: 10px;
+}
+.shell .page :is(.panel, .card, .section, .table-wrap) {
+  background-color: var(--panel);
+}
+.shell .page :is(.table-scroll, .toolbar, .panel, .card, .section) {
+  min-width: 0;
+}
+.shell .page .button.primary:not(:disabled):hover {
+  background: var(--accent-hover);
+  color: var(--accent-ink);
+}
+.shell .page .button.primary:not(:disabled) {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+.shell .overview > .hero,
+.shell .repos-page > .repo-intro,
+.evidence-page > header {
+  background-color: #06182f;
+  background-image:
+    linear-gradient(
+      90deg,
+      rgba(4, 19, 40, 0.98),
+      rgba(5, 22, 44, 0.78) 37%,
+      rgba(4, 20, 42, 0.05) 77%
+    ),
+    url("../assets/glacier.png");
+  background-size: cover;
+  background-position: center 53%;
+  background-repeat: no-repeat;
+  color: #fff;
+  border-radius: 17px;
+  padding: clamp(22px, 3.1vw, 42px);
+  border: 1px solid #2f4664;
+  overflow: hidden;
+  isolation: isolate;
+}
+.shell .overview > .hero {
+  background-position: center 46%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  min-height: 284px;
+  align-items: center;
+  gap: 25px;
+}
+.overview .hero .hero-copy {
+  align-self: center;
+  min-width: 0;
+}
+.overview .hero h1,
+.shell .repo-intro h1,
+.evidence-page > header h1 {
+  font-weight: 500;
+  color: #fff;
+  line-height: 1.1;
+  letter-spacing: -0.05em;
+  font-size: clamp(30px, 3.18vw, 48px);
+  margin: 12px 0;
+  text-wrap: balance;
+}
+.overview .hero h1 {
+  max-width: 21ch;
+}
+.overview .hero .hero-number {
+  color: #ffbc8e;
+}
+.overview .hero .hero-eyebrow,
+.page.repos-page .polar-kicker,
+.evidence-page > header > span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #ffc69e;
+  letter-spacing: 0.12em;
+  font: 500 11px/1.5 var(--mono);
+  text-transform: uppercase;
+}
+.overview .hero .hero-sub,
+.evidence-page > header p,
+.page.repos-page .repo-intro p {
+  color: #e0edf9;
+  line-height: 1.6;
+  font-size: 15px;
+  margin: 8px 0;
+  max-width: 53ch;
+}
+.overview .hero .hero-btn {
+  background: #0a213ae8;
+  color: white;
+  border-color: #7e92a8;
+  min-height: 41px;
+  border-radius: 8px;
+}
+.overview .hero .hero-btn:hover {
+  background: #2c425d;
+  color: white;
+}
+.overview .hero .hero-chart {
+  color-scheme: dark;
+  background: #06162bea;
+  box-shadow: 0 9px 28px #00142c45;
+  border: 1px solid #d3e6ff36;
+  padding: 20px;
+  --text: #fff;
+  --text-2: #d8e7fa;
+  --text-3: #b2c7e3;
+  --border: #253f60;
+  --accent: #ffc49e;
+  border-radius: 14px;
+  --c-open: #ffb27a;
+  --c-investigating: #77b2ed;
+  --c-awaiting: #ffd58e;
+  --c-reviewed: #5fddbd;
+}
+.overview .hero .hero-chart .donut-total {
+  fill: white;
+}
+.overview .hero .hero-chart .donut-caption {
+  fill: #cee2f6;
+}
+.polar-shortcuts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+.polar-shortcuts a {
+  display: flex;
+  align-items: center;
+  padding: 18px;
+  gap: 13px;
+  border: 1px solid var(--border);
+  background: var(--panel);
+  border-radius: 13px;
+  color: var(--text);
+  box-shadow: var(--shadow);
+}
+.polar-shortcuts a:hover {
+  border-color: var(--accent);
+  text-decoration: none;
+}
+.polar-shortcuts a > svg:first-child {
+  padding: 9px;
+  border-radius: 11px;
+  width: 39px;
+  height: 39px;
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+.polar-shortcuts a > div {
+  display: grid;
+  gap: 4px;
+}
+.polar-shortcuts a small {
+  font-size: 13px;
+  color: var(--text-2);
+  line-height: 1.4;
+}
+.polar-shortcuts a > svg:last-child {
+  margin-left: auto;
+  color: var(--text-3);
+}
+.polar-shortcuts a strong {
+  font-size: 16px;
+  font-weight: 600;
+}
+.shell .page > .page-header,
+.shell .page > .list-hero,
+.shell .page > .run-hero {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow);
+  color: var(--text);
+  padding: clamp(20px, 2.35vw, 32px);
+  border-radius: 14px;
+}
+.shell .page > .page-header:before,
+.shell .page > .list-hero:before,
+.shell .page > .run-hero:before {
+  display: block;
+  content: "";
+  position: absolute;
+  inset: 0 0 0 auto;
+  z-index: -1;
+  width: 39%;
+  height: 100%;
+  background: url("../assets/glacier.png") 69% 48% / cover no-repeat;
+  opacity: 0.14;
+  mask-image: linear-gradient(90deg, transparent, #000);
+  pointer-events: none;
+}
+.shell .page > .page-header .eyebrow,
+.shell .page > .list-hero .list-eyebrow {
+  background: transparent;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  color: var(--accent);
+  font-weight: 600;
+  letter-spacing: 0.085em;
+}
+.shell .page :is(.list-hero, .page-header, .run-hero) h1 {
+  font-weight: 600;
+  font-size: clamp(25px, 2.4vw, 36px);
+  color: var(--text);
+  letter-spacing: -0.04em;
+}
+.shell .page :is(.list-hero, .page-header, .run-hero) .lede {
+  color: var(--text-2);
+  max-width: 70ch;
+}
+.shell .page :is(.list-stats, .run-hero-side) :is(dd, dt) {
+  color: var(--text);
+}
+.shell .repos-page .repo-intro {
+  position: relative;
+  align-items: flex-end;
+  margin-bottom: 21px;
+  gap: 18px;
+  background-position: 60% 53%;
+}
+.shell .repos-page .repo-intro p {
+  margin: 0;
+  max-width: 57ch;
+}
+.shell .repos-page .repo-intro h1 {
+  font-size: clamp(29px, 2.7vw, 41px);
+  margin: 9px 0;
+}
+.shell .repos-page .report-link {
+  background: #091d37ed;
+  color: #fff;
+  border-color: #abc5dd8f;
+}
+.shell .repos-page .report-link:hover {
+  background: #173454;
+  border-color: #fff;
+}
+.repo-audit .project-commands .access-refresh {
+  min-height: 44px;
+  border-radius: 9px;
+}
+.repo-audit .access-form .access-helper {
+  font-size: 13px;
+}
+.repo-audit .project-commands {
+  margin: 15px 0 5px;
+}
+.repo-audit
+  .access-form
+  .project-commands
+  :is(.access-refresh, .access-primary) {
+  margin: 0;
+}
+.repo-audit .access-form .project-history {
+  background: var(--raised);
+  padding: 16px 21px;
+  border-radius: 13px;
+  border: 1px solid var(--border);
+}
+.project-history h3 {
+  font-size: 17px;
+  line-height: 1.4;
+  margin: 0 0 10px;
+}
+.project-history svg {
+  vertical-align: middle;
+}
+.project-history summary {
+  font-weight: 600;
+  color: var(--accent);
+}
+.project-history code {
+  overflow-wrap: anywhere;
+}
+.project-history a.access-refresh {
+  font-size: 14px;
+  min-height: 42px;
+}
+.project-history .access-primary,
+.project-history select {
+  margin: 6px 0;
+}
+.repo-audit .access-layout:has(.project-history) {
+  align-items: start;
+}
+.repo-audit .access-layout:has(.project-history) .access-steps {
+  margin-top: 7px;
+}
+.repo-audit .access-steps li {
+  border-top: none;
+}
+.auth-public .auth-art {
+  background-color: #071931;
+}
+.evidence-page {
+  margin: 30px auto 64px;
+  width: min(1000px, 92%);
+}
+.evidence-page > header {
+  margin: 20px 0;
+  background-position: 64% 58%;
+}
+.evidence-page > header p {
+  max-width: min(60ch, 74%);
+  font-size: 15px;
+}
+.evidence-page > header h1 {
+  font-size: clamp(27px, 3.5vw, 41px);
+}
+.evidence-page > form {
+  padding: clamp(20px, 3vw, 32px);
+  box-shadow: var(--shadow);
+}
+.evidence-page > form input {
+  border-radius: 10px;
+  background: var(--raised);
+  color: var(--text);
+  padding: 19px;
+  border: 1px dashed var(--border-strong);
+}
+.evidence-page input::file-selector-button {
+  background: var(--panel);
+  color: var(--text);
+  border: 1px solid var(--border-strong);
+  border-radius: 7px;
+  padding: 9px 14px;
+  margin-right: 10px;
+  cursor: pointer;
+}
+.evidence-page > form button.primary {
+  min-height: 43px;
+  padding-inline: 16px;
+  border-radius: 8px;
+}
+.evidence-page article {
+  box-shadow: var(--shadow);
+}
+@media (max-width: 1080px) {
+  .shell .overview > .hero {
+    grid-template-columns: 1fr;
+    min-height: 0;
+  }
+  .shell .overview .hero-chart {
+    display: flex;
+    justify-content: flex-start;
+    max-width: 505px;
+    width: 100%;
+  }
+  .shell .overview .hero-actions {
+    flex-wrap: wrap;
+  }
+  .polar-shortcuts {
+    grid-template-columns: 1fr;
+  }
+  .polar-shortcuts a {
+    padding: 13px 18px;
+  }
+}
+@media (max-width: 730px) {
+  .shell .overview > .hero,
+  .shell .repos-page > .repo-intro,
+  .evidence-page > header {
+    background-position: 68% center;
+    background-image:
+      linear-gradient(90deg, #041831ee, #041831aa), url("../assets/glacier.png");
+    padding: 22px;
+  }
+  .evidence-page > header p {
+    max-width: 100%;
+  }
+  .shell .overview .hero-chart {
+    display: grid;
+    grid-template-columns: minmax(0, 112px) minmax(0, 1fr);
+    padding: 11px;
+    gap: 10px;
+  }
+  .shell .overview .hero .hero-number {
+    color: #ffbe92;
+  }
+  .shell .overview .hero .hero-actions .hero-btn {
+    height: auto;
+    min-height: 42px;
+    white-space: normal;
+  }
+  .shell .overview .hero-chart .hero-legend li {
+    grid-template-columns: 9px 1fr auto;
+    gap: 6px;
+  }
+  .shell .overview .hero-chart .lg-pct {
+    display: none;
+  }
+  .shell .overview .hero-chart .donut {
+    width: 100%;
+    max-width: 110px;
+    min-width: 0;
+    height: auto;
+  }
+  .shell .overview .hero-chart .hero-legend {
+    width: auto;
+    min-width: 0;
+  }
+  .shell .overview .hero-chart .hero-legend li > * {
+    font-size: 11px;
+    overflow-wrap: anywhere;
+  }
+  .shell .page > .page-header:before,
+  .shell .page > .list-hero:before,
+  .shell .page > .run-hero:before {
+    display: none;
+  }
+  .project-commands > * {
+    width: 100%;
+    justify-content: center;
+  }
+}
+@media (max-width: 460px) {
+  .shell .overview .hero-chart {
+    grid-template-columns: 1fr;
+  }
+  .shell .overview .hero-chart .donut {
+    display: none;
+  }
+  .shell .overview .hero-chart .hero-legend li {
+    grid-template-columns: 10px 1fr 35px;
+  }
+  .shell .overview .hero-actions {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .shell .repos-page .repo-intro .report-link {
+    min-height: 42px;
+  }
+  .shell .repos-page .report-link {
+    width: 100%;
+  }
+}
+@media print {
+  .shell .page > .page-header:before,
+  .shell .page > .list-hero:before,
+  .shell .page > .run-hero:before {
+    display: none;
+  }
+  .shell .overview > .hero,
+  .shell .repos-page > .repo-intro,
+  .evidence-page > header {
+    background: white;
+    color: #111;
+  }
+  .shell .overview > .hero :is(h1, p),
+  .shell .repos-page > .repo-intro :is(h1, p),
+  .evidence-page > header :is(h1, p) {
+    color: #111;
+  }
+}
+.shell .topbar-end .new-audit[aria-current="page"] {
+  opacity: 1;
+}
+.shell .an-avatar {
+  color: var(--accent-ink);
+}
+.audit-feedback:empty {
+  display: none;
+}
+.quality-panel,
+.quality-progress,
+.lab [role="alert"] {
+  margin: 16px 0;
+  padding: clamp(14px, 2vw, 24px);
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--accent);
+  border-radius: 12px;
+  overflow-wrap: anywhere;
+}
+.lab [role="alert"] {
+  border-left-color: var(--error);
+}
+.quality-panel progress {
+  width: 100%;
+  accent-color: var(--accent);
+  height: 10px;
+}
+.quality-panel small {
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+.quality-panel h2,
+.quality-panel h3 {
+  margin: 6px 0;
+  font-size: 21px;
+}
+.quality-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(192px, 100%), 1fr));
+  gap: 12px;
+  margin: 16px 0;
+}
+.quality-grid article {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.quality-grid article strong {
+  flex: 1;
+}
+#human-review {
+  scroll-margin-top: 100px;
+}
+.ra-result {
+  overflow-wrap: anywhere;
+}
+.review-guide,
+.audit-intro,
+.next-guide {
+  line-height: 1.55;
+}
+.review-guide {
+  padding: 24px clamp(18px, 3vw, 36px) 0;
+}
+.review-guide h2,
+.ra-result h2,
+.audit-intro h2 {
+  margin: 0;
+  font-size: clamp(19px, 2.5vw, 24px);
+  letter-spacing: -0.02em;
+}
+.review-guide p,
+.next-guide p,
+.scope-breakdown p,
+.audit-intro p {
+  margin: 8px 0;
+  color: var(--muted);
+  max-width: 80ch;
+}
+.audit-intro a,
+.next-guide a {
+  color: var(--accent);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.next-guide,
+.scope-breakdown {
+  margin: 20px 0;
+  padding: 18px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+.scope-breakdown summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.scope-breakdown table {
+  width: 100%;
+  table-layout: fixed;
+  font-size: 14px;
+  border-collapse: collapse;
+}
+.scope-breakdown :is(th, td) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  padding: 9px 4px;
+  text-align: right;
+  border-bottom: 1px solid var(--border);
+}
+.scope-breakdown :is(th, td):first-child {
+  text-align: left;
+  width: 40%;
+}
+.repo-audit .folder-ai {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  line-height: 1.5;
+}
+.repo-audit .folder-ai input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  margin: 2px 0;
+}
+.lab-picker .audit-intro {
+  margin-bottom: 20px;
+}
+@media (max-width: 500px) {
+  .scope-breakdown {
+    padding: 10px;
+  }
+  .scope-breakdown table {
+    font-size: 12px;
+  }
+  .scope-breakdown :is(th, td):first-child {
+    width: 31%;
+  }
+}

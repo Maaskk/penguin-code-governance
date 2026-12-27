@@ -1,3 +1,4 @@
+import { Arbitration } from "./pages/Arbitration";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -46,6 +47,8 @@ import "./style.css";
 import "./ui/showcase.css";
 import "./ui/review-refresh.css";
 import "./pages/public-home.css";
+import "./pages/access.css";
+import "./pages/polar.css";
 
 /** Classic-workspace bookmarks (/?run=…&case=…#observation-2) keep working. */
 function Entry() {
@@ -80,7 +83,8 @@ function WorkspaceApp() {
           <Route path="activity" element={<Activity />} />
           <Route path="pull-requests" element={<PullRequests />} />
           <Route path="pull-requests/:ident" element={<PullRequestDetail />} />
-          <Route path="agents" element={<Agents />} />
+
+          <Route path="agents" element={<AgentPage />} />
           <Route path="intelligence" element={<Intelligence />} />
           <Route path="dependencies" element={<Dependencies />} />
           <Route path="research" element={<Research />} />
@@ -100,6 +104,13 @@ function WorkspaceApp() {
   );
 }
 
+function AgentPage() {
+  return new URLSearchParams(useLocation().search).has("audit") ? (
+    <Arbitration />
+  ) : (
+    <Agents />
+  );
+}
 applyPrefs();
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

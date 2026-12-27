@@ -138,7 +138,7 @@ await step("overview shows live queue totals", async () => {
   await reviewer.getByText("Assigned to you", { exact: true }).waitFor();
   await reviewer
     .locator(".hero h1")
-    .getByText(/findings are ready for human review/)
+    .getByText(/findings? needs? review/)
     .waitFor();
   const value = await reviewer.locator(".kpi .kpi-value").first().innerText();
   assert.match(value, /^\d+$/);

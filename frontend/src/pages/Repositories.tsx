@@ -149,139 +149,140 @@ export function Repositories() {
   const owners = [...new Set(shown.map((g) => g.repo.split("/")[0]))];
   return (
     <div className="page repos-page">
-      <header className="list-hero">
+      <header className="repo-intro">
         <div>
-          <span className="list-eyebrow">
-            <Icon name="repo" size={14} /> Work
+          <span className="polar-kicker">
+            <Icon name="repo" size={15} /> Project review
           </span>
           <h1>Repositories</h1>
-          <p className="lede">
-            {personal.data?.enabled
-              ? "Review project checks or upload a lockfile for a saved dependency report."
-              : "Repositories with at least one published scan you are authorized to read."}
+          <p>
+            Start here for your own code. Already have results from two analysis
+            tools? Compare them with AI.
           </p>
         </div>
-        <dl className="list-stats" aria-label="Repository totals">
-          <div>
-            <dt>Repositories</dt>
-            <dd>{runs.data ? groups.length : "–"}</dd>
-          </div>
-          <div>
-            <dt>Owners</dt>
-            <dd>
-              {runs.data
-                ? new Set(groups.map((g) => g.repo.split("/")[0])).size
-                : "–"}
-            </dd>
-          </div>
-          <div>
-            <dt>Scans</dt>
-            <dd>{runs.data ? runs.data.runs.length : "–"}</dd>
-          </div>
-        </dl>
+        <Link className="report-link" to="/agents?audit=1">
+          <Icon name="agent" size={17} />
+          Try Live Java
+        </Link>
+        <Link className="report-link" to="/agents?audit=1&mode=import">
+          <Icon name="layers" size={17} />
+          Compare my reports
+        </Link>
       </header>
-      <RepositoryAudit />
-      {personal.data?.enabled && <CheckDependencies />}
-      <div className="toolbar list-toolbar">
-        <label className="search">
-          <Icon name="search" size={14} />
-          <span className="sr-only">Find a repository</span>
-          <input
-            data-page-search
-            type="search"
-            placeholder="Find a repository"
-            value={q}
-            onChange={(e) =>
-              setParams(e.target.value ? { q: e.target.value } : {}, {
-                replace: true,
-              })
-            }
-          />
-        </label>
-        {runs.data && (
-          <span className="small muted">
-            {plural(shown.length, "repository", "repositories")}
-          </span>
-        )}
-      </div>
-      <Load res={runs} context="repositories" rows={6}>
-        {(d) => (
+      <RepositoryAudit
+        dependencies={
+          personal.data?.enabled ? <CheckDependencies /> : undefined
+        }
+      />
+      <section className="saved-repos" aria-label="Saved repository reports">
+        <h2>Saved reports</h2>
+        {(!runs.data || groups.length > 0 || q) && (
           <>
-            {d.truncated && (
-              <Notice tone="warn" title="Showing the newest 1,000 scans only">
-                Older scans exist; repository counts below are lower bounds.
-              </Notice>
-            )}
-            {shown.length ? (
-              owners.map((owner) => (
-                <section key={owner} className="owner-group" aria-label={owner}>
-                  <h2 className="owner-title">
-                    <Icon name="user" size={14} />
-                    {owner}
-                  </h2>
-                  <div className="repo-grid">
-                    {shown
-                      .filter((g) => g.repo.split("/")[0] === owner)
-                      .map((g) => (
-                        <Link
-                          key={g.repo}
-                          to={repoPath(g.repo)}
-                          className="repo-tile"
-                        >
-                          <span className="rt-head">
-                            <RepoAvatar repo={g.repo} size={40} />
-                            <span className="rt-name">
-                              <strong>
-                                {g.repo.split("/").slice(1).join("/")}
-                              </strong>
-                              <small>{owner}</small>
-                            </span>
-                            <Icon name="chevron" size={14} />
-                          </span>
-                          <span className="rt-stats">
-                            <span>
-                              <b>{g.runs.length}</b>{" "}
-                              {g.runs.length === 1 ? "scan" : "scans"}
-                            </span>
-                            <span>
-                              <b>{g.revisions}</b>{" "}
-                              {g.revisions === 1 ? "revision" : "revisions"}
-                            </span>
-                            <span>
-                              <b>{g.runs[0].findings}</b> latest cases
-                            </span>
-                          </span>
-                          <span className="rt-spark">
-                            <CaseSpark runs={g.runs} />
-                          </span>
-                          <span className="rt-latest">
-                            <span className="rev-chip">
-                              <Icon name="commit" size={12} />
-                              {shortSha(g.runs[0].commit, 10)}
-                            </span>
-                            <span className="rt-title">{g.runs[0].title}</span>
-                          </span>
-                        </Link>
-                      ))}
-                  </div>
-                </section>
-              ))
-            ) : (
-              <Empty
-                title={
-                  q ? "No repository matches" : "No authorized repositories"
-                }
-              >
-                {q
-                  ? "Try a shorter name."
-                  : personal.data?.enabled
-                    ? "Run your first dependency check above."
-                    : "Your account has no repository scope with published scans."}
-              </Empty>
-            )}
+            <div className="toolbar list-toolbar">
+              <label className="search">
+                <Icon name="search" size={14} />
+                <span className="sr-only">Find a repository</span>
+                <input
+                  data-page-search
+                  type="search"
+                  placeholder="Find a repository"
+                  value={q}
+                  onChange={(e) =>
+                    setParams(e.target.value ? { q: e.target.value } : {}, {
+                      replace: true,
+                    })
+                  }
+                />
+              </label>
+              {runs.data && (
+                <span className="small muted">
+                  {plural(shown.length, "repository", "repositories")}
+                </span>
+              )}
+            </div>
           </>
         )}
-      </Load>
+        <Load res={runs} context="repositories" rows={6}>
+          {(d) => (
+            <>
+              {d.truncated && (
+                <Notice tone="warn" title="Showing the newest 1,000 scans only">
+                  Older scans exist; repository counts below are lower bounds.
+                </Notice>
+              )}
+              {shown.length ? (
+                owners.map((owner) => (
+                  <section
+                    key={owner}
+                    className="owner-group"
+                    aria-label={owner}
+                  >
+                    <h2 className="owner-title">
+                      <Icon name="user" size={14} />
+                      {owner}
+                    </h2>
+                    <div className="repo-grid">
+                      {shown
+                        .filter((g) => g.repo.split("/")[0] === owner)
+                        .map((g) => (
+                          <Link
+                            key={g.repo}
+                            to={repoPath(g.repo)}
+                            className="repo-tile"
+                          >
+                            <span className="rt-head">
+                              <RepoAvatar repo={g.repo} size={40} />
+                              <span className="rt-name">
+                                <strong>
+                                  {g.repo.split("/").slice(1).join("/")}
+                                </strong>
+                                <small>{owner}</small>
+                              </span>
+                              <Icon name="chevron" size={14} />
+                            </span>
+                            <span className="rt-stats">
+                              <span>
+                                <b>{g.runs.length}</b>{" "}
+                                {g.runs.length === 1 ? "scan" : "scans"}
+                              </span>
+                              <span>
+                                <b>{g.revisions}</b>{" "}
+                                {g.revisions === 1 ? "revision" : "revisions"}
+                              </span>
+                              <span>
+                                <b>{g.runs[0].findings}</b> latest cases
+                              </span>
+                            </span>
+                            <span className="rt-spark">
+                              <CaseSpark runs={g.runs} />
+                            </span>
+                            <span className="rt-latest">
+                              <span className="rev-chip">
+                                <Icon name="commit" size={12} />
+                                {shortSha(g.runs[0].commit, 10)}
+                              </span>
+                              <span className="rt-title">
+                                {g.runs[0].title}
+                              </span>
+                            </span>
+                          </Link>
+                        ))}
+                    </div>
+                  </section>
+                ))
+              ) : (
+                <Empty
+                  title={q ? "No repository matches" : "No saved reports yet"}
+                >
+                  {q
+                    ? "Try a shorter name."
+                    : "Published scans appear here. Export project reviews as JSON to keep your own copy."}
+                </Empty>
+              )}
+            </>
+          )}
+        </Load>
+      </section>
     </div>
   );
 }

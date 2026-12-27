@@ -12,7 +12,13 @@ export async function request<T>(
   path: string,
   init: RequestInit = {},
 ): Promise<T> {
-  const timeout = AbortSignal.timeout(TIMEOUT_MS);
+  const timeout = AbortSignal.timeout(
+    path === "/api/operations/github.advice"
+      ? 70000
+      : path.startsWith("/api/operations/github.project?")
+        ? 45000
+        : TIMEOUT_MS,
+  );
   const signal = init.signal
     ? AbortSignal.any([init.signal, timeout])
     : timeout;

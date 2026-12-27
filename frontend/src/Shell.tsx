@@ -44,6 +44,7 @@ export const NAV: {
   {
     group: "Tools",
     items: [
+      { to: "/agents?audit=1", label: "SAST arbitration", icon: "agent" },
       { to: "/agents", label: "Agent Studio", icon: "agent" },
       { to: "/integrations", label: "Integrations", icon: "plug" },
       { to: "/dependencies", label: "Dependencies", icon: "deps" },
@@ -375,11 +376,10 @@ export function Shell() {
       <header className="topbar">
         <Link className="brand" to="/overview">
           <span className="brand-mark" aria-hidden="true">
-            §
+            <Icon name="policy" size={21} />
           </span>
           <span className="brand-text">
-            Security workspace
-            <small>Evidence-first review</small>
+            Penguin AppSec<small>Security workspace</small>
           </span>
         </Link>
         <nav className="primary-nav" aria-label="Workspace navigation">
@@ -393,12 +393,12 @@ export function Shell() {
         </nav>
         <div className="topbar-end">
           <NavLink
-            to="/audits/new"
+            to="/agents?audit=1"
             className="button primary new-audit"
-            aria-label="New audit"
+            aria-label="SAST audit"
           >
             <Icon name="scan" size={14} />
-            <span>New audit</span>
+            <span>SAST audit</span>
           </NavLink>
           <button
             type="button"
