@@ -1,0 +1,72 @@
+name: Classroom comparison of console output
+on:
+  push:
+    branches: [hamza/verify-project-phases]
+    paths: [.github/workflows/console-pair.yml]
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Generate the fixed public style lesson
+        run: |
+          mkdir -p "$RUNNER_TEMP/lesson" "$RUNNER_TEMP/query" "$RUNNER_TEMP/result"
+          python - <<'PY'
+          import ast,os,pathlib
+          mod=ast.parse(pathlib.Path('benchmark/classroom_console.py').read_text())
+          data={x.targets[0].id:ast.literal_eval(x.value) for x in mod.body if isinstance(x,ast.Assign) and isinstance(x.targets[0],ast.Name) and x.targets[0].id in ('SOURCE','RULE')}
+          folder=pathlib.Path(os.environ['RUNNER_TEMP'])/'lesson'
+          (folder/'Example.java').write_text(data['SOURCE'])
+          (folder/'lesson.yml').write_text(data['RULE'])
+          PY
+      - name: Semgrep on Example.java
+        run: |
+          docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges -v "$RUNNER_TEMP/lesson:/src:ro" -w /src semgrep/semgrep@sha256:6b9720fe4840fd9469f9189ce61a8cfa5ff6200c786e7ef5a822c3ec58f880c8 semgrep scan --quiet --metrics=off --disable-version-check --config lesson.yml --sarif Example.java > "$RUNNER_TEMP/result/semgrep.sarif"
+      - name: CodeQL on the same teaching example
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 https://github.com/github/codeql-action/releases/download/codeql-bundle-v2.27.6/codeql-bundle-linux64.tar.zst -o bundle.tar.zst
+          echo 'ebdb5704296af9751b378a03b24fe1f7ede5727455905bb64a9a82939beb1b4b  bundle.tar.zst' | sha256sum -c
+          tar --zstd -xf bundle.tar.zst
+          rm bundle.tar.zst
+          printf 'name: penguin/console-lesson\nversion: 0.0.1\ndependencies:\n  codeql/java-all: "*"\n' >query/qlpack.yml
+          cat >query/Console.ql <<'QL'
+          /**
+           * @name Classroom console output
+           * @description Identify the println call in the generated teaching example.
+           * @kind problem
+           * @problem.severity warning
+           * @id java/penguin-classroom-console
+           */
+          import java
+          from MethodCall call
+          where call.getMethod().hasName("println") and call.getFile().getBaseName() = "Example.java"
+          select call, "Console output in the classroom example."
+          QL
+          codeql/codeql pack install query
+          codeql/codeql database create db --language=java --source-root=lesson --command="javac Example.java" --threads=2
+          codeql/codeql database analyze db query/Console.ql --format=sarifv2.1.0 --output=result/codeql.sarif --threads=2
+      - name: Check the locations and report the effective levels
+        run: |
+          python - <<'PY'
+          import json,os,pathlib
+          for tool,expected in [('semgrep','note'),('codeql','warning')]:
+              run=json.loads((pathlib.Path(os.environ['RUNNER_TEMP'])/'result'/f'{tool}.sarif').read_bytes())['runs'][0]
+              row,=run['results']
+              loc=row['locations'][0]['physicalLocation']
+              rule=next(x for x in run['tool']['driver']['rules'] if x['id']==row['ruleId'])
+              level=row.get('level',rule.get('defaultConfiguration',{}).get('level','warning'))
+              print(tool,level,loc['artifactLocation']['uri'],loc['region']['startLine'])
+              assert level==expected and loc['artifactLocation']['uri'].split('/')[-1]=='Example.java' and loc['region']['startLine']==1
+          PY
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: console-lesson-sarif
+          path: ${{ runner.temp }}/result/*.sarif
+          retention-days: 7
